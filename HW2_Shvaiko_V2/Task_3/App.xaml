@@ -1,4 +1,4 @@
-﻿<Application x:Class="Task_2.App"
+<Application x:Class="Task_2.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Task_2"
@@ -25,7 +25,7 @@
                  в данном случае - от названия города, срабатывает на Ольгино 
             -->
             <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Path=IsPlaying, Mode=TwoWay}" Value="true">
+                <DataTrigger Binding="{Binding Path=IsPlaying}" Value="true">
                     <Setter TargetName="TxbArtist" Property="Foreground" Value= "DarkGreen"/>
                     <Setter TargetName="TxbTitle" Property="Foreground" Value= "DarkGreen"/>
                     <Setter TargetName="TxbDuration" Property="Foreground" Value= "DarkGreen"/>
