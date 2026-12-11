@@ -1,16 +1,11 @@
-using System;
-using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
-using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Security.RightsManagement;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows;
 
 namespace Task_2.Models
 {
+    /// <summary>
+    /// Чистая доменная модель аудиодорожки без зависимостей от файловой системы и UI.
+    /// </summary>
     public class TrackItem : INotifyPropertyChanged
     {
         private int _id;
@@ -40,47 +35,34 @@ namespace Task_2.Models
             }
         }
 
-        //полный путь к треку
         public string Path { get; set; }
-        public string  Artist { get; set; }
+        public string Artist { get; set; }
         public string Album { get; set; }
-        public string Title { get; set;}
-
+        public string Title { get; set; }
         public string Duration { get; set; }
-
         public string BitRate { get; set; }
         public string Khz { get; set; }
 
-        public TrackItem(string path)
+        public TrackItem() { }
+
+        public TrackItem(
+            string path,
+            string artist,
+            string album,
+            string title,
+            string duration,
+            string bitRate,
+            string khz)
         {
             _isPlaying = false;
             Path = path;
-            try
-            {
-                TagLib.File tagFile = TagLib.File.Create(Path);
-                Artist = tagFile.Tag.FirstAlbumArtist == null
-                    ? string.Join(",", tagFile.Tag.Performers)
-                    : tagFile.Tag.FirstAlbumArtist;
-                Album = tagFile.Tag.Album;
-                Title = tagFile.Tag.Title;
-                Duration = tagFile.Properties.Duration.ToString("mm\\:ss");
-                BitRate = tagFile.Properties.AudioBitrate.ToString();
-                Khz = (tagFile.Properties.AudioSampleRate / 1000).ToString("F1");
-            }
-            catch (FileNotFoundException ex)
-            {
-                MessageBox.Show(ex.Message,
-                    "Внимание!", MessageBoxButton.OK, MessageBoxImage.Exclamation);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show(e.Message,
-                    "Внимание!", MessageBoxButton.OK, MessageBoxImage.Exclamation);
-            }
-            
-        }//Track
-
-        public TrackItem() { }
+            Artist = artist;
+            Album = album;
+            Title = title;
+            Duration = duration;
+            BitRate = bitRate;
+            Khz = khz;
+        }
 
         /// <summary>
         /// Возвращает копию трека для сериализации с нейтральным состоянием IsPlaying = false.
@@ -102,7 +84,5 @@ namespace Task_2.Models
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
-       /* public override string ToString() =>$"{Artist} - {Title}                                 {Duration}"  ;*/
-        
-    }//Track
-}//Task_2.Models
+    }
+}

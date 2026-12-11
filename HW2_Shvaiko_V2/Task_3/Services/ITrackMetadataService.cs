@@ -1,0 +1,37 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using Task_2.Models;
+
+namespace Task_2.Services
+{
+    /// <summary>
+    /// Результат пакетного чтения метаданных треков.
+    /// </summary>
+    public sealed class TrackLoadResult
+    {
+        public IReadOnlyList<TrackItem> Tracks { get; }
+        public IReadOnlyList<string> Errors { get; }
+
+        public TrackLoadResult(IReadOnlyList<TrackItem> tracks, IReadOnlyList<string> errors)
+        {
+            Tracks = tracks ?? Array.Empty<TrackItem>();
+            Errors = errors ?? Array.Empty<string>();
+        }
+    }
+
+    /// <summary>
+    /// Сервис асинхронного чтения аудиометаданных с диска.
+    /// </summary>
+    public interface ITrackMetadataService
+    {
+        Task<TrackLoadResult> LoadFromFilesAsync(
+            IEnumerable<string> filePaths,
+            CancellationToken cancellationToken = default);
+
+        Task<TrackLoadResult> LoadFromFolderAsync(
+            string folderPath,
+            CancellationToken cancellationToken = default);
+    }
+}

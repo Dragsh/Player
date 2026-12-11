@@ -1,20 +1,20 @@
-using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.IO;
 using System.Linq;
-using System.Xml.Serialization;
 
 namespace Task_2.Models
 {
+    /// <summary>
+    /// Упорядоченная коллекция треков в памяти без логики сериализации и файлового I/O.
+    /// </summary>
     public class PlayList
     {
-        public ObservableCollection<TrackItem> Tracks { get; set; }
+        public ObservableCollection<TrackItem> Tracks { get; }
 
         public PlayList()
         {
             Tracks = new ObservableCollection<TrackItem>();
-        }//PlayList()
+        }
 
         /// <summary>
         /// Добавляет трек в конец плейлиста и назначает ему актуальный порядковый Id.
@@ -24,6 +24,16 @@ namespace Task_2.Models
             if (track == null) return;
             track.Id = Tracks.Count;
             Tracks.Add(track);
+        }
+
+        /// <summary>
+        /// Добавляет последовательность треков в конец плейлиста.
+        /// </summary>
+        public void AddTracks(IEnumerable<TrackItem> tracks)
+        {
+            if (tracks == null) return;
+            foreach (TrackItem track in tracks)
+                AddTrack(track);
         }
 
         /// <summary>
@@ -46,56 +56,36 @@ namespace Task_2.Models
         }
 
         /// <summary>
-        /// Возвращает индекс трека по ссылке в коллекции или -1, если он не найден.
+        /// Полностью заменяет содержимое плейлиста переданными треками, сбрасывая IsPlaying и нормализуя Id.
         /// </summary>
-        public int IndexOf(TrackItem track) => track == null ? -1 : Tracks.IndexOf(track);
-
-        /// <summary>
-        /// Сохраняет плейлист в XML с нейтральным состоянием IsPlaying = false, не изменяя живые объекты.
-        /// </summary>
-        public void SaveXml(string fileName)
-        {
-            var snapshot = new ObservableCollection<TrackItem>(
-                Tracks.Select(t => t.CloneForPersistence()));
-
-            string directory = Path.GetDirectoryName(fileName);
-            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                Directory.CreateDirectory(directory);
-
-            XmlSerializer formatter = new XmlSerializer(typeof(ObservableCollection<TrackItem>));
-            using (FileStream fs = new FileStream(fileName, FileMode.Create, FileAccess.Write))
-                formatter.Serialize(fs, snapshot);
-        } // SaveXml
-
-        /// <summary>
-        /// Загружает плейлист из XML, сбрасывая IsPlaying и нормализуя Id.
-        /// </summary>
-        public void LoadXml(string fileName)
+        public void ReplaceAll(IEnumerable<TrackItem> tracks)
         {
             Tracks.Clear();
+            if (tracks == null) return;
 
-            if (!File.Exists(fileName) || new FileInfo(fileName).Length == 0)
-                return;
-
-            XmlSerializer formatter = new XmlSerializer(typeof(ObservableCollection<TrackItem>));
-            ObservableCollection<TrackItem> loaded;
-            using (FileStream fs = new FileStream(fileName, FileMode.Open, FileAccess.Read))
-                loaded = (ObservableCollection<TrackItem>)formatter.Deserialize(fs);
-
-            if (loaded == null) return;
-
-            foreach (TrackItem item in loaded)
+            foreach (TrackItem item in tracks)
             {
                 if (item == null) continue;
                 item.IsPlaying = false;
                 AddTrack(item);
             }
-        } // LoadXml
+        }
+
+        /// <summary>
+        /// Возвращает индекс трека по ссылке в коллекции или -1, если он не найден.
+        /// </summary>
+        public int IndexOf(TrackItem track) => track == null ? -1 : Tracks.IndexOf(track);
+
+        /// <summary>
+        /// Возвращает снимок треков с нейтральным IsPlaying = false для последующего сохранения.
+        /// </summary>
+        public IReadOnlyList<TrackItem> CreatePersistenceSnapshot() =>
+            Tracks.Select(t => t.CloneForPersistence()).ToList();
 
         private void Reindex()
         {
             for (int i = 0; i < Tracks.Count; i++)
                 Tracks[i].Id = i;
         }
-    }//PlayList
-}//Task_2.Models
+    }
+}

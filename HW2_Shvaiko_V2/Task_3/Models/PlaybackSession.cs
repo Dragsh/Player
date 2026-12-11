@@ -46,6 +46,7 @@ namespace Task_2.Models
     public class PlaybackSession
     {
         private readonly List<TrackItem> _shuffleHistory = new List<TrackItem>();
+        private readonly Random _random;
         private readonly Func<int, int, int> _nextRandomInclusive;
 
         public PlayList PlayList { get; }
@@ -57,7 +58,16 @@ namespace Task_2.Models
         public PlaybackSession(PlayList playList, Func<int, int, int> nextRandomInclusive = null)
         {
             PlayList = playList ?? throw new ArgumentNullException(nameof(playList));
-            _nextRandomInclusive = nextRandomInclusive ?? Utils.GetRand;
+            if (nextRandomInclusive != null)
+            {
+                _nextRandomInclusive = nextRandomInclusive;
+            }
+            else
+            {
+                _random = new Random();
+                _nextRandomInclusive = (minInclusive, maxInclusive) =>
+                    _random.Next(minInclusive, maxInclusive + 1);
+            }
         }
 
         public PlaybackTransition Play()
@@ -266,12 +276,15 @@ namespace Task_2.Models
             return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
         }
 
-        public PlaybackTransition LoadFromXml(string fileName)
+        /// <summary>
+        /// Заменяет содержимое плейлиста на переданный набор треков и сбрасывает текущую сессию.
+        /// </summary>
+        public PlaybackTransition LoadTracks(IEnumerable<TrackItem> tracks)
         {
             _shuffleHistory.Clear();
             SetCurrentTrack(null);
             IsPlaying = false;
-            PlayList.LoadXml(fileName);
+            PlayList.ReplaceAll(tracks);
             return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
         }
 

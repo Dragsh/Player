@@ -1,0 +1,57 @@
+using System;
+
+namespace Task_2.Services
+{
+    public sealed class PlaybackPositionEventArgs : EventArgs
+    {
+        public TimeSpan Position { get; }
+        public TimeSpan Duration { get; }
+
+        public PlaybackPositionEventArgs(TimeSpan position, TimeSpan duration)
+        {
+            Position = position;
+            Duration = duration;
+        }
+    }
+
+    public sealed class MediaErrorEventArgs : EventArgs
+    {
+        public string Message { get; }
+
+        public MediaErrorEventArgs(string message)
+        {
+            Message = message;
+        }
+    }
+
+    /// <summary>
+    /// Абстракция аудиодвижка, изолирующая WPF MediaPlayer и таймер прогресса.
+    /// </summary>
+    public interface IAudioPlayerService : IDisposable
+    {
+        event EventHandler MediaOpened;
+        event EventHandler MediaEnded;
+        event EventHandler<MediaErrorEventArgs> MediaFailed;
+        event EventHandler<PlaybackPositionEventArgs> PositionChanged;
+
+        /// <summary>
+        /// Громкость в диапазоне от 0 до 100.
+        /// </summary>
+        double Volume { get; set; }
+
+        /// <summary>
+        /// Баланс каналов в диапазоне от -100 до 100.
+        /// </summary>
+        double Balance { get; set; }
+
+        TimeSpan Position { get; set; }
+        TimeSpan Duration { get; }
+        bool HasMedia { get; }
+
+        void Load(string filePath);
+        void Play();
+        void Pause();
+        void Stop();
+        void Unload();
+    }
+}

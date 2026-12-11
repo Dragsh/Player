@@ -100,7 +100,14 @@
     <Compile Include="Models\PlaybackSession.cs" />
     <Compile Include="Models\PlayList.cs" />
     <Compile Include="Models\TrackItem.cs" />
-    <Compile Include="Models\Utils.cs" />
+    <Compile Include="Services\IAudioPlayerService.cs" />
+    <Compile Include="Services\IDialogService.cs" />
+    <Compile Include="Services\IPlaylistStorageService.cs" />
+    <Compile Include="Services\ITrackMetadataService.cs" />
+    <Compile Include="Services\TagLibTrackMetadataService.cs" />
+    <Compile Include="Services\WpfAudioPlayerService.cs" />
+    <Compile Include="Services\WpfDialogService.cs" />
+    <Compile Include="Services\XmlPlaylistStorageService.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
     </Compile>
