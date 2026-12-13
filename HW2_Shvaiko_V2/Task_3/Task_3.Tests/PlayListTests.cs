@@ -22,7 +22,9 @@ namespace Task_3.Tests
 
             Assert.AreEqual(2, playlist.Tracks.Count);
             Assert.AreEqual(0, first.Id);
+            Assert.AreEqual(1, first.DisplayNumber);
             Assert.AreEqual(1, second.Id);
+            Assert.AreEqual(2, second.DisplayNumber);
         }
 
         [TestMethod]
@@ -39,7 +41,9 @@ namespace Task_3.Tests
             Assert.AreSame(t1, playlist.Tracks[0]);
             Assert.AreSame(t2, playlist.Tracks[1]);
             Assert.AreEqual(0, t1.Id);
+            Assert.AreEqual(1, t1.DisplayNumber);
             Assert.AreEqual(1, t2.Id);
+            Assert.AreEqual(2, t2.DisplayNumber);
         }
 
         [TestMethod]
@@ -58,7 +62,9 @@ namespace Task_3.Tests
             Assert.AreSame(t1, playlist.Tracks[0]);
             Assert.AreSame(t2, playlist.Tracks[1]);
             Assert.AreEqual(0, t1.Id);
+            Assert.AreEqual(1, t1.DisplayNumber);
             Assert.AreEqual(1, t2.Id);
+            Assert.AreEqual(2, t2.DisplayNumber);
         }
 
         [TestMethod]
@@ -121,6 +127,23 @@ namespace Task_3.Tests
             Assert.AreEqual(0, playlist.IndexOf(track));
             Assert.AreEqual(-1, playlist.IndexOf(absent));
             Assert.AreEqual(-1, playlist.IndexOf(null));
+        }
+
+        [TestMethod]
+        public void TrackItem_DisplayNumber_IsOneBasedAndRaisesPropertyChanged()
+        {
+            TrackItem track = TestData.CreateTrack("Sample");
+            var changed = new List<string>();
+            track.PropertyChanged += (s, e) => changed.Add(e.PropertyName);
+
+            Assert.AreEqual(0, track.Id);
+            Assert.AreEqual(1, track.DisplayNumber);
+
+            track.Id = 4;
+
+            Assert.AreEqual(5, track.DisplayNumber);
+            CollectionAssert.Contains(changed, nameof(TrackItem.Id));
+            CollectionAssert.Contains(changed, nameof(TrackItem.DisplayNumber));
         }
     }
 }

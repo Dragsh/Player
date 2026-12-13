@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using Task_3.Models;
 using Task_3.Services;
 using Task_3.ViewModels;
@@ -88,6 +90,18 @@ namespace Task_3
             string[] filenames = (string[])e.Data.GetData(DataFormats.FileDrop, true);
             e.Handled = true;
             await _viewModel.AddFilesAsync(filenames);
+        }
+
+        private void LbxTreksItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left) return;
+
+            if (sender is ListBoxItem item && item.DataContext is TrackItem track)
+            {
+                item.IsSelected = true;
+                _viewModel.PlaySelectedCommand.Execute(track);
+                e.Handled = true;
+            }
         }
     }
 }

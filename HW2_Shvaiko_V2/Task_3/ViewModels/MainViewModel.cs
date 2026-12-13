@@ -254,10 +254,13 @@ namespace Task_3.ViewModels
                 _audioPlayer.Position = TimeSpan.FromSeconds(Math.Max(0, ProgressValue));
         }
 
-        private void PlaySelectedTrack()
+        private void PlaySelectedTrack(object parameter)
         {
-            if (SelectedTrack == null) return;
-            ApplyTransition(_session.SelectAndPlay(SelectedTrack));
+            TrackItem track = parameter as TrackItem ?? SelectedTrack;
+            if (track == null || _playList.IndexOf(track) < 0) return;
+
+            SelectedTrack = track;
+            ApplyTransition(_session.SelectAndPlay(track));
         }
 
         private void RemoveSelectedTrack()

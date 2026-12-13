@@ -12,7 +12,7 @@
                     <ColumnDefinition Width="60"/> 
                 </Grid.ColumnDefinitions>
                 <DockPanel Grid.Column="0"  Height="18" LastChildFill="True"  >
-                    <TextBlock x:Name="TxbIdTrack" FontSize="14" DockPanel.Dock="Left"  Text="{Binding Path=Id}" Width="Auto"  TextAlignment="Left" />
+                    <TextBlock x:Name="TxbIdTrack" FontSize="14" DockPanel.Dock="Left"  Text="{Binding Path=DisplayNumber}" Width="Auto"  TextAlignment="Left" />
                     <TextBlock x:Name="TxbDot" FontSize="14" DockPanel.Dock="Left" Width="Auto" Text=". "  TextAlignment="Left"/>
                     <TextBlock x:Name="TxbArtist" FontSize="14" DockPanel.Dock="Left"  Text="{Binding Path=Artist}" Width="Auto"  TextAlignment="Left"/>
                     <TextBlock x:Name="TxbDeffise" FontSize="14" DockPanel.Dock="Left" Width="Auto" Text="-"  TextAlignment="Left"/>

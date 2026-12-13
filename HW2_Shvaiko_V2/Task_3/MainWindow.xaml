@@ -189,9 +189,11 @@
                      SelectedItem="{Binding SelectedTrack, Mode=TwoWay}"
                      AllowDrop="True" 
                      PreviewDrop="LbxTreks_OnPreviewDrop" PreviewDragEnter="LbxTreks_OnPreviewDragEnter" PreviewDragOver="LbxTreks_OnPreviewDragEnter">
-                <ListBox.InputBindings>
-                    <MouseBinding Gesture="LeftDoubleClick" Command="{Binding PlaySelectedCommand}" />
-                </ListBox.InputBindings>
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick" />
+                    </Style>
+                </ListBox.ItemContainerStyle>
             </ListBox>
         </GroupBox>
 

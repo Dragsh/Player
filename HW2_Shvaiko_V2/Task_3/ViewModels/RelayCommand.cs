@@ -9,8 +9,8 @@ namespace Task_3.ViewModels
     /// </summary>
     public sealed class RelayCommand : ICommand
     {
-        private readonly Action _execute;
-        private readonly Func<bool> _canExecute;
+        private readonly Action<object> _execute;
+        private readonly Func<object, bool> _canExecute;
 
         public event EventHandler CanExecuteChanged
         {
@@ -19,14 +19,22 @@ namespace Task_3.ViewModels
         }
 
         public RelayCommand(Action execute, Func<bool> canExecute = null)
+            : this(
+                execute != null ? new Action<object>(_ => execute()) : null,
+                canExecute != null ? new Func<object, bool>(_ => canExecute()) : null)
+        {
+            if (execute == null) throw new ArgumentNullException(nameof(execute));
+        }
+
+        public RelayCommand(Action<object> execute, Func<object, bool> canExecute = null)
         {
             _execute = execute ?? throw new ArgumentNullException(nameof(execute));
             _canExecute = canExecute;
         }
 
-        public bool CanExecute(object parameter) => _canExecute == null || _canExecute();
+        public bool CanExecute(object parameter) => _canExecute == null || _canExecute(parameter);
 
-        public void Execute(object parameter) => _execute();
+        public void Execute(object parameter) => _execute(parameter);
 
         public void RaiseCanExecuteChanged() => CommandManager.InvalidateRequerySuggested();
     }

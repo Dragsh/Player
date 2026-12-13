@@ -21,8 +21,14 @@ namespace Task_3.Models
                 if (_id == value) return;
                 _id = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayNumber));
             }
         }
+
+        /// <summary>
+        /// Порядковый номер трека для отображения в интерфейсе (с 1).
+        /// </summary>
+        public int DisplayNumber => _id + 1;
 
         public bool IsPlaying
         {

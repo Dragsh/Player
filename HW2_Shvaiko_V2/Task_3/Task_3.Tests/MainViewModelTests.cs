@@ -85,6 +85,27 @@ namespace Task_3.Tests
         }
 
         [TestMethod]
+        public void PlaySelectedCommand_WithTrackParameter_SelectsAndPlaysTrack()
+        {
+            TrackItem t1 = TestData.CreateTrack("One");
+            TrackItem t2 = TestData.CreateTrack("Two");
+            TrackItem outside = TestData.CreateTrack("Outside");
+            _playList.AddTracks(new[] { t1, t2 });
+            _viewModel.SelectedTrack = t1;
+
+            _viewModel.PlaySelectedCommand.Execute(t2);
+
+            Assert.AreSame(t2, _viewModel.SelectedTrack);
+            Assert.AreSame(t2, _session.CurrentTrack);
+            Assert.AreEqual(1, _audioPlayer.PlayCalls);
+            Assert.AreEqual(t2.Path, _audioPlayer.LoadedPaths[0]);
+
+            _viewModel.PlaySelectedCommand.Execute(outside);
+            Assert.AreSame(t2, _viewModel.SelectedTrack);
+            Assert.AreEqual(1, _audioPlayer.PlayCalls);
+        }
+
+        [TestMethod]
         public void VolumeBalanceAndModes_SynchronizeWithUnderlyingServicesAndSession()
         {
             var changedProperties = new List<string>();
