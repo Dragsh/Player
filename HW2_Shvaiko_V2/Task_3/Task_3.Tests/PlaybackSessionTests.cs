@@ -244,5 +244,71 @@ namespace Task_3.Tests
             Assert.AreEqual(1, playlist.Tracks.Count);
             Assert.AreSame(loaded, playlist.Tracks[0]);
         }
+
+        [TestMethod]
+        public void Pause_WhenStoppedOrPaused_ReturnsNoneAndDoesNotEnterPausedState()
+        {
+            var playlist = new PlayList();
+            playlist.AddTrack(TestData.CreateTrack("Only"));
+            var session = new PlaybackSession(playlist);
+
+            Assert.AreSame(PlaybackTransition.None, session.Pause());
+            Assert.AreEqual(PlaybackState.Stopped, session.State);
+            Assert.IsFalse(session.IsPaused);
+
+            session.Play();
+            PlaybackTransition paused = session.Pause();
+            Assert.IsTrue(paused.ShouldPause);
+            Assert.AreEqual(PlaybackState.Paused, session.State);
+            Assert.IsTrue(session.IsPaused);
+
+            Assert.AreSame(PlaybackTransition.None, session.Pause());
+            Assert.AreEqual(PlaybackState.Paused, session.State);
+        }
+
+        [TestMethod]
+        public void HandleMediaFailed_TransitionsToStoppedState()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("Broken");
+            playlist.AddTrack(t0);
+            var session = new PlaybackSession(playlist);
+            session.Play();
+
+            PlaybackTransition failed = session.HandleMediaFailed();
+
+            Assert.AreEqual(PlaybackState.Stopped, session.State);
+            Assert.IsFalse(session.IsPlaying);
+            Assert.IsFalse(session.IsPaused);
+            Assert.AreSame(t0, session.CurrentTrack);
+            Assert.IsTrue(failed.ShouldStop);
+        }
+
+        [TestMethod]
+        public void ShuffleHistory_IsBoundedByMaxShuffleHistory()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("T0");
+            TrackItem t1 = TestData.CreateTrack("T1");
+            playlist.AddTracks(new[] { t0, t1 });
+
+            var session = new PlaybackSession(playlist, (min, max) => 0) { IsShuffle = true };
+            session.SelectAndPlay(t0);
+
+            for (int i = 0; i < PlaybackSession.MaxShuffleHistory + 50; i++)
+                session.Next();
+
+            int backSteps = 0;
+            TrackItem prev = session.CurrentTrack;
+            for (int i = 0; i < PlaybackSession.MaxShuffleHistory + 10; i++)
+            {
+                session.Previous();
+                if (!ReferenceEquals(session.CurrentTrack, prev))
+                    backSteps++;
+                prev = session.CurrentTrack;
+            }
+
+            Assert.IsTrue(backSteps > 0);
+        }
     }
 }

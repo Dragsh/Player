@@ -5,246 +5,288 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:Task_3"
         mc:Ignorable="d"
-        Title="Simple Winamp" Height="450" Width="400" MaxWidth="400" MinWidth="400" FontSize="14" ResizeMode ="CanResize"  FontFamily="Verdana"
-        ShowInTaskbar ="True"   Icon="Imagies/songplaylist.ico" Loaded="Window_Loaded" Closing="Window_Closing">
+        Title="Simple Winamp" Height="450" Width="400" MinWidth="400" MinHeight="340" FontSize="14" ResizeMode="CanResize" FontFamily="Verdana"
+        ShowInTaskbar="True" Icon="Imagies/songplaylist.ico" Loaded="Window_Loaded" Closing="Window_Closing">
     <Grid x:Name="GridMain">
         <Grid.RowDefinitions>
-            <RowDefinition Height="155"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="40"/>
         </Grid.RowDefinitions>
-        <StackPanel Grid.Row="0" Orientation="Vertical" Margin="5">
-            <StackPanel Orientation="Horizontal">
-                <StackPanel Orientation="Vertical">
-                    <Border  Margin="5" BorderBrush="Blue" CornerRadius="2" BorderThickness="1">
-                        <TextBlock x:Name="TxbTimeTrekStatus" Height="40" Width="100" Text="{Binding CurrentTimeText}" FontFamily="Segoe" FontSize="18" FontWeight="Bold"
-                                   VerticalAlignment="Center" HorizontalAlignment="Center" TextAlignment="Center" Padding="5,10,5,0"   />
+
+        <StackPanel Grid.Row="0" Orientation="Vertical" Margin="5,5,5,2">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Top">
+                    <Border Margin="4" BorderBrush="Blue" CornerRadius="2" BorderThickness="1">
+                        <TextBlock x:Name="TxbTimeTrekStatus"
+                                   Height="40"
+                                   MinWidth="100"
+                                   Text="{Binding CurrentTimeText}"
+                                   FontFamily="Segoe UI"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   VerticalAlignment="Center"
+                                   HorizontalAlignment="Center"
+                                   TextAlignment="Center"
+                                   Padding="6,8,6,0">
+                            <TextBlock.Foreground>
+                                <SolidColorBrush Color="Black"/>
+                            </TextBlock.Foreground>
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                            <DataTrigger.EnterActions>
+                                                <BeginStoryboard x:Name="PauseBlinkStoryboard">
+                                                    <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                        <ColorAnimation Storyboard.TargetProperty="(TextBlock.Foreground).(SolidColorBrush.Color)"
+                                                                        From="Black"
+                                                                        To="White"
+                                                                        Duration="0:0:0.8"/>
+                                                    </Storyboard>
+                                                </BeginStoryboard>
+                                            </DataTrigger.EnterActions>
+                                            <DataTrigger.ExitActions>
+                                                <StopStoryboard BeginStoryboardName="PauseBlinkStoryboard"/>
+                                            </DataTrigger.ExitActions>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </Border>
 
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock x:Name="TextBlockBitRate" Width="22" Text="{Binding BitRateText}" FontSize="11" TextAlignment="Center" Margin="7,0,0,0"/>
-                        <TextBlock  Width="25" Text="kbps" FontSize="10" TextAlignment="Center" Margin="0,0,4,0" Padding="0,1,0,0"/>
-                        <TextBlock x:Name="TextBlock_kHz" Width="24" Text="{Binding KhzText}" FontSize="10" TextAlignment="Center" Margin="0,0,0,0" Padding="0,1,0,0"/>
-                        <TextBlock  Width="20" Text="kHz" FontSize="10" TextAlignment="Center" Margin="0,0,0,0" Padding="0,1,0,0"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="2,0,2,0">
+                        <TextBlock x:Name="TextBlockBitRate" MinWidth="24" Text="{Binding BitRateText}" FontSize="10" TextAlignment="Right"/>
+                        <TextBlock Text=" kbps  " FontSize="10" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TextBlock_kHz" MinWidth="26" Text="{Binding KhzText}" FontSize="10" TextAlignment="Right"/>
+                        <TextBlock Text=" kHz" FontSize="10" VerticalAlignment="Center"/>
                     </StackPanel>
-
                 </StackPanel>
 
-                
-
-                <StackPanel Margin="5" Orientation="Vertical" Width="auto">
-                    <Border Margin="5" BorderBrush="Blue" CornerRadius="2" BorderThickness="1">
-                       <Canvas x:Name="Canvas" Background="Transparent" Height="25" Width="250"
-                       VerticalAlignment="Center" HorizontalAlignment="Center">
-                            <TextBlock x:Name="TxbTrekInfo" VerticalAlignment="Center" FontSize="15"  FontWeight="Bold" Foreground="#555"
-                                       Text="{Binding TrackInfoText}" HorizontalAlignment="Center"  Canvas.Right="0" Margin="0,3,0,0">
-                           <TextBlock.Triggers>
-                               <EventTrigger RoutedEvent="TextBlock.Loaded">
-                                   <EventTrigger.Actions>
-                                       <BeginStoryboard>
-                                           <Storyboard>
-                                               <DoubleAnimation Storyboard.TargetProperty="(Canvas.Left)" From="0" To="250" 
-                                                                Duration="0:0:10" RepeatBehavior="Forever"/>
-                                           </Storyboard>
-                                       </BeginStoryboard>
-                                   </EventTrigger.Actions>
-                               </EventTrigger>
-                           </TextBlock.Triggers>
-                       </TextBlock>
-                       </Canvas>
-
+                <StackPanel Grid.Column="1" Margin="4,0,0,0" Orientation="Vertical">
+                    <Border Margin="4" BorderBrush="Blue" CornerRadius="2" BorderThickness="1" ToolTip="{Binding TrackInfoText}">
+                        <Canvas x:Name="MarqueeCanvas"
+                                Background="Transparent"
+                                Height="25"
+                                ClipToBounds="True"
+                                SizeChanged="Marquee_SizeChanged">
+                            <TextBlock x:Name="TxbTrekInfo"
+                                       Canvas.Top="3"
+                                       FontSize="14"
+                                       FontWeight="Bold"
+                                       Foreground="#555"
+                                       Text="{Binding TrackInfoText}"
+                                       SizeChanged="Marquee_SizeChanged"/>
+                        </Canvas>
                     </Border>
-                    <Grid Height="28" Margin="5,1,5,1">
+
+                    <Grid Height="28" Margin="4,1,4,1">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="140"/>
-                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="3*"/>
+                            <ColumnDefinition Width="2*"/>
                         </Grid.ColumnDefinitions>
 
-                        <Slider AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="0" Cursor="Hand" IsMoveToPointEnabled="True"  Grid.Column="0" Minimum="0" Maximum="100" Margin="5" ToolTip="Громкость" Foreground="Aqua" 
-                                Value="{Binding Volume, Mode=TwoWay}" Grid.ColumnSpan="2">
-                        </Slider>
+                        <Slider x:Name="VolumeSlider"
+                                Grid.Column="0"
+                                AutoToolTipPlacement="TopLeft"
+                                AutoToolTipPrecision="0"
+                                Cursor="Hand"
+                                IsMoveToPointEnabled="True"
+                                Minimum="0"
+                                Maximum="100"
+                                Margin="2,4,6,4"
+                                ToolTip="Громкость"
+                                Foreground="Aqua"
+                                Value="{Binding Volume, Mode=TwoWay}"/>
 
-                        <Slider AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="0" Cursor="Hand" Grid.Column="2" Minimum="-100" Maximum="100" Margin="5" ToolTip="Баланс" Foreground="Aqua"
-                                Value="{Binding Balance, Mode=TwoWay}">
-                        </Slider>
-
+                        <Slider x:Name="BalanceSlider"
+                                Grid.Column="1"
+                                AutoToolTipPlacement="TopLeft"
+                                AutoToolTipPrecision="0"
+                                Cursor="Hand"
+                                IsMoveToPointEnabled="True"
+                                TickPlacement="BottomRight"
+                                Ticks="0"
+                                Minimum="-100"
+                                Maximum="100"
+                                Margin="2,4,2,4"
+                                ToolTip="Баланс (двойной клик — по центру)"
+                                Foreground="Aqua"
+                                MouseDoubleClick="BalanceSlider_MouseDoubleClick"
+                                Value="{Binding Balance, Mode=TwoWay}"/>
                     </Grid>
                 </StackPanel>
+            </Grid>
 
-
-            </StackPanel>
-
-            <!--Позиция в файле-->
-            <Slider x:Name="SbProgress" Thumb.DragStarted="SliderProgres_DragStarted"  AutoToolTipPlacement="TopLeft" AutoToolTipPrecision="0" Cursor="Hand" IsMoveToPointEnabled="True"
+            <!-- Позиция в файле -->
+            <Slider x:Name="SbProgress"
+                    IsEnabled="{Binding HasLoadedMedia}"
+                    Thumb.DragStarted="SliderProgres_DragStarted"
                     Thumb.DragCompleted="SliderProgres_DragCompleted"
-                    Minimum="0" Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue, Mode=TwoWay}" Margin="5" ToolTip="Перемотка по времени" Foreground="Aqua" />
-            <ToolBar Margin="5,0,5,0">
-                <Button Command="{Binding PreviousCommand}">
-                    <Image Source="Imagies/backbutton.png" ToolTip="Предыдущий трек"/>
-                    <Button.Triggers>
-                        <EventTrigger RoutedEvent="Button.Click">
-                            <EventTrigger.Actions>
-                                <BeginStoryboard>
-                                    <Storyboard BeginTime="00:00:00" 
-                                                RepeatBehavior="Forever"
-                                                Storyboard.TargetName="TxbTimeTrekStatus" 
-                                                Storyboard.TargetProperty="(Foreground).(SolidColorBrush.Color)">
-                                        <ColorAnimation From="Black" To="Black" Duration="0:0:0"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger.Actions>
-                        </EventTrigger>
-                    </Button.Triggers>
+                    PreviewMouseLeftButtonUp="SbProgress_PreviewMouseLeftButtonUp"
+                    PreviewKeyUp="SbProgress_PreviewKeyUp"
+                    AutoToolTipPlacement="TopLeft"
+                    AutoToolTipPrecision="0"
+                    Cursor="Hand"
+                    IsMoveToPointEnabled="True"
+                    Minimum="0"
+                    Maximum="{Binding ProgressMaximum}"
+                    Value="{Binding ProgressValue, Mode=TwoWay}"
+                    Margin="4,4,4,2"
+                    ToolTip="Перемотка по времени"
+                    Foreground="Aqua"/>
 
-                </Button>
-                <Button Command="{Binding PlayCommand}">
-                    <Image Source="Imagies/playbutton.png" ToolTip="Воспроизвести"/>
-                    <Button.Triggers>
-                        <EventTrigger RoutedEvent="Button.Click">
-                            <EventTrigger.Actions>
-                                <BeginStoryboard>
-                                    <Storyboard BeginTime="00:00:00" 
-                                                RepeatBehavior="Forever"
-                                                Storyboard.TargetName="TxbTimeTrekStatus" 
-                                                Storyboard.TargetProperty="(Foreground).(SolidColorBrush.Color)">
-                                        <ColorAnimation From="Black" To="Black" Duration="0:0:0"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger.Actions>
-                        </EventTrigger>
-                    </Button.Triggers>
-                </Button>
-                <Button Command="{Binding PauseCommand}">
-                    <Image Source="Imagies/pausebutton.png" ToolTip="Пауза"/>
-                    <Button.Triggers>
-                        <EventTrigger RoutedEvent="Button.Click">
-                            <EventTrigger.Actions>
-                                <BeginStoryboard>
-                                    <Storyboard BeginTime="00:00:00" 
-                                                RepeatBehavior="Forever"
-                                                Storyboard.TargetName="TxbTimeTrekStatus" 
-                                                Storyboard.TargetProperty="(Foreground).(SolidColorBrush.Color)">
-                                        <ColorAnimation From="Black" To="White" Duration="0:0:2"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger.Actions>
-                        </EventTrigger>
-                        
-                    </Button.Triggers>
+            <!-- Панель управления воспроизведением -->
+            <Border Background="#FFF4F4F4" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,1" Padding="4,2" Margin="4,2,4,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-                </Button>
-                <Button Command="{Binding StopCommand}">
-                    <Image Source="Imagies/squareinsideacircle.png" Height="31" Width="28" ToolTip="Остановить"/>
-                    <Button.Triggers>
-                        <EventTrigger RoutedEvent="Button.Click">
-                            <EventTrigger.Actions>
-                                <BeginStoryboard>
-                                    <Storyboard BeginTime="00:00:00" 
-                                                RepeatBehavior="Forever"
-                                                Storyboard.TargetName="TxbTimeTrekStatus" 
-                                                Storyboard.TargetProperty="(Foreground).(SolidColorBrush.Color)">
-                                        <ColorAnimation From="Black" To="Black" Duration="0:0:0"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger.Actions>
-                        </EventTrigger>
-                    </Button.Triggers>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding PreviousCommand}" ToolTip="Предыдущий трек">
+                            <Image Source="Imagies/backbutton.png" Height="26" Width="26"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding PlayCommand}" ToolTip="Воспроизвести">
+                            <Image Source="Imagies/playbutton.png" Height="26" Width="26"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding PauseCommand}" ToolTip="Пауза">
+                            <Image Source="Imagies/pausebutton.png" Height="26" Width="26"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding StopCommand}" ToolTip="Остановить">
+                            <Image Source="Imagies/squareinsideacircle.png" Height="26" Width="26"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding NextCommand}" ToolTip="Следующий трек">
+                            <Image Source="Imagies/nextbutton_120635.png" Height="26" Width="26"/>
+                        </Button>
+                    </StackPanel>
 
-                </Button>
-                <Button Command="{Binding NextCommand}">
-                    <Image Source="Imagies/nextbutton_120635.png" Height="31" Width="28" ToolTip="Следующий трек"/>
-                    <Button.Triggers>
-                        <EventTrigger RoutedEvent="Button.Click">
-                            <EventTrigger.Actions>
-                                <BeginStoryboard>
-                                    <Storyboard BeginTime="00:00:00" 
-                                                RepeatBehavior="Forever"
-                                                Storyboard.TargetName="TxbTimeTrekStatus" 
-                                                Storyboard.TargetProperty="(Foreground).(SolidColorBrush.Color)">
-                                        <ColorAnimation From="Black" To="Black" Duration="0:0:0"/>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger.Actions>
-                        </EventTrigger>
-                    </Button.Triggers>
-                </Button>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Margin="0,0,8,0" ToolTip="Перемешать плейлист">
+                            <Image Source="Imagies/intersectingarr.png" Height="18" Width="18"/>
+                            <CheckBox x:Name="CheckBoxShaffl" HorizontalAlignment="Center" IsChecked="{Binding IsShuffle, Mode=TwoWay}"/>
+                        </StackPanel>
 
-                <StackPanel Margin="120,0,0,0" >
-                    <Image Source="Imagies/intersectingarr.png" Height="23" Width="20" ToolTip="Перемешать плейлист" />
-                    <CheckBox x:Name="CheckBoxShaffl" HorizontalAlignment="Center" IsChecked="{Binding IsShuffle, Mode=TwoWay}"/>
-                </StackPanel>
-
-                <StackPanel Margin="4,0,0,0"  >
-                    <Image Source="Imagies/twocirclingarrows.png" Height="23" Width="20" ToolTip="Повтор плейлиста" />
-                    <CheckBox x:Name="CheckBoxRepit" HorizontalAlignment="Center" IsChecked="{Binding IsRepeat, Mode=TwoWay}"/>
-                </StackPanel>
-
-            </ToolBar>
-
+                        <StackPanel ToolTip="Повтор плейлиста">
+                            <Image Source="Imagies/twocirclingarrows.png" Height="18" Width="18"/>
+                            <CheckBox x:Name="CheckBoxRepit" HorizontalAlignment="Center" IsChecked="{Binding IsRepeat, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
         </StackPanel>
-        <GroupBox Grid.Row="1" Margin="5" Header="Плейлист" BorderBrush="Blue"  BorderThickness="1">
-            <ListBox x:Name="LbxTreks" ItemTemplate="{DynamicResource TrackTemplate}"
+
+        <GroupBox Grid.Row="1" Margin="5,2,5,2" Header="Плейлист" BorderBrush="Blue" BorderThickness="1">
+            <ListBox x:Name="LbxTreks"
+                     ItemTemplate="{StaticResource TrackTemplate}"
                      ItemsSource="{Binding Tracks}"
                      SelectedItem="{Binding SelectedTrack, Mode=TwoWay}"
-                     AllowDrop="True" 
-                     PreviewDrop="LbxTreks_OnPreviewDrop" PreviewDragEnter="LbxTreks_OnPreviewDragEnter" PreviewDragOver="LbxTreks_OnPreviewDragEnter">
+                     HorizontalContentAlignment="Stretch"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AllowDrop="True"
+                     PreviewDrop="LbxTreks_OnPreviewDrop"
+                     PreviewDragEnter="LbxTreks_OnPreviewDragEnter"
+                     PreviewDragOver="LbxTreks_OnPreviewDragEnter">
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
-                        <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick" />
+                        <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick"/>
                     </Style>
                 </ListBox.ItemContainerStyle>
             </ListBox>
         </GroupBox>
 
-        <ToolBar Grid.Row="2" Margin="5">
-            <Button Command="{Binding OpenFilesCommand}">
-                <Image Source="Imagies/songplaylist.png" ToolTip="Добавить трек"/>
-                <Button.ContextMenu>
-                    <ContextMenu>
-                        <MenuItem  Width="20" Command="{Binding LoadFolderCommand}">
-                            <MenuItem.Icon>
-                                <Image Source="Imagies/lockiconsymbol.png" ToolTip="Добавить папку"/>
-                            </MenuItem.Icon>
-                            
-                        </MenuItem>
-                    </ContextMenu>
-                </Button.ContextMenu>
-            </Button>
-            <Button Command="{Binding RemoveSelectedTrackCommand}">
-                <Image Source="Imagies/trashbinsymbol.png" ToolTip="Удалить трек"/>
-                <Button.ContextMenu>
-                        <ContextMenu>
-                            <MenuItem  Width="20" Command="{Binding ClearPlaylistCommand}">
-                                <MenuItem.Icon>
-                                    <Image Source="Imagies/emptycontainer.png" ToolTip="Удалить всё"/>
-                                </MenuItem.Icon>
+        <!-- Нижняя статусная строка -->
+        <Border Grid.Row="2" Background="#FFF4F4F4" BorderBrush="#FFD0D0D0" BorderThickness="0,1,0,0" Margin="5,2,5,5" Padding="2,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="74"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
 
+                <Button Grid.Column="0" Style="{StaticResource IconButtonStyle}" Command="{Binding OpenFilesCommand}" ToolTip="Добавить трек (ПКМ — добавить папку)">
+                    <Image Source="Imagies/songplaylist.png" Height="20" Width="20"/>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Добавить папку..." Command="{Binding LoadFolderCommand}">
+                                <MenuItem.Icon>
+                                    <Image Source="Imagies/lockiconsymbol.png" Height="16" Width="16"/>
+                                </MenuItem.Icon>
                             </MenuItem>
                         </ContextMenu>
                     </Button.ContextMenu>
-            </Button>
-            <Border Margin="4" BorderBrush="Blue" CornerRadius="2" BorderThickness="1">
-                <Label x:Name="LblStatusTrek" Width="104"  FontSize="12"  Content="{Binding StatusText}" HorizontalContentAlignment="Center" VerticalAlignment="Center" VerticalContentAlignment="Center"
-                       HorizontalAlignment="Center" Height="24" />
-            </Border>
-            <TextBlock Width="14" x:Name="TbSbTotalTracks" Text="{Binding TotalTracks}" ToolTip="Количество треков" Background="Black" Margin="4" Foreground="LightGreen" TextAlignment="Center"/>
+                </Button>
 
+                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Command="{Binding RemoveSelectedTrackCommand}" ToolTip="Удалить трек (ПКМ — очистить плейлист)">
+                    <Image Source="Imagies/trashbinsymbol.png" Height="20" Width="20"/>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Очистить плейлист" Command="{Binding ClearPlaylistCommand}">
+                                <MenuItem.Icon>
+                                    <Image Source="Imagies/emptycontainer.png" Height="16" Width="16"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
 
-            <ProgressBar x:Name="ProgressPosition" Width="100" Background="Black"
-                         Minimum="0" Maximum="{Binding ProgressMaximum}" Value="{Binding ProgressValue, Mode=OneWay}"
-                         Height="8" Margin="5,5"/>
+                <Border Grid.Column="2" Margin="4,2" BorderBrush="Blue" CornerRadius="2" BorderThickness="1" VerticalAlignment="Center" Height="24">
+                    <TextBlock x:Name="LblStatusTrek"
+                               FontSize="11"
+                               Text="{Binding StatusText}"
+                               ToolTip="{Binding StatusText}"
+                               TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="4,0"/>
+                </Border>
 
-            <Button Command="{Binding SavePlaylistCommand}">
-                <Image Source="Imagies/listoffiles.png" ToolTip="Сохранить плейлист" />
-            </Button>
-            <Button Command="{Binding LoadPlaylistCommand}">
-                <Image Source="Imagies/cabinetdrawers.png" ToolTip="Загрузить плейлист" />
-            </Button>
+                <Border Grid.Column="3"
+                        Background="Black"
+                        CornerRadius="2"
+                        Padding="5,2"
+                        Margin="2,2"
+                        VerticalAlignment="Center"
+                        ToolTip="Количество треков">
+                    <TextBlock x:Name="TbSbTotalTracks"
+                               MinWidth="18"
+                               FontSize="12"
+                               Text="{Binding TotalTracks}"
+                               Foreground="LightGreen"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
 
-        </ToolBar>
+                <ProgressBar x:Name="ProgressPosition"
+                             Grid.Column="4"
+                             Background="Black"
+                             Minimum="0"
+                             Maximum="{Binding ProgressMaximum}"
+                             Value="{Binding ProgressValue, Mode=OneWay}"
+                             Height="8"
+                             VerticalAlignment="Center"
+                             Margin="4,0"/>
 
+                <Button Grid.Column="5" Style="{StaticResource IconButtonStyle}" Command="{Binding SavePlaylistCommand}" ToolTip="Сохранить плейлист">
+                    <Image Source="Imagies/listoffiles.png" Height="20" Width="20"/>
+                </Button>
 
-
+                <Button Grid.Column="6" Style="{StaticResource IconButtonStyle}" Command="{Binding LoadPlaylistCommand}" ToolTip="Загрузить плейлист">
+                    <Image Source="Imagies/cabinetdrawers.png" Height="20" Width="20"/>
+                </Button>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

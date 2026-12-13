@@ -47,6 +47,7 @@
     <Compile Include="MainViewModelTests.cs" />
     <Compile Include="PlaybackSessionTests.cs" />
     <Compile Include="PlayListTests.cs" />
+    <Compile Include="ServicesTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

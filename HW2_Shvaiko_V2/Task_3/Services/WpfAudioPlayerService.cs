@@ -13,7 +13,10 @@ namespace Task_3.Services
         private readonly MediaPlayer _player;
         private readonly DispatcherTimer _timer;
         private bool _hasMedia;
+        private bool _isOpening;
         private bool _disposed;
+        private int _loadGeneration;
+        private int _activeGeneration;
         private double _volume = 50;
         private double _balance;
 
@@ -28,7 +31,8 @@ namespace Task_3.Services
             set
             {
                 _volume = Clamp(value, 0, 100);
-                _player.Volume = _volume / 100.0;
+                if (!_disposed)
+                    _player.Volume = _volume / 100.0;
             }
         }
 
@@ -38,35 +42,40 @@ namespace Task_3.Services
             set
             {
                 _balance = Clamp(value, -100, 100);
-                _player.Balance = _balance / 100.0;
+                if (!_disposed)
+                    _player.Balance = _balance / 100.0;
             }
         }
 
         public TimeSpan Position
         {
-            get => _hasMedia ? _player.Position : TimeSpan.Zero;
+            get => !_disposed && _hasMedia ? _player.Position : TimeSpan.Zero;
             set
             {
-                if (!_hasMedia) return;
-                _player.Position = value < TimeSpan.Zero ? TimeSpan.Zero : value;
-                RaisePositionChanged();
+                if (_disposed || !_hasMedia) return;
+
+                TimeSpan clamped = value < TimeSpan.Zero ? TimeSpan.Zero : value;
+                TimeSpan duration = Duration;
+                if (duration > TimeSpan.Zero && clamped > duration)
+                    clamped = duration;
+
+                _player.Position = clamped;
+                if (!_isOpening)
+                    RaisePositionChanged();
             }
         }
 
         public TimeSpan Duration =>
-            _hasMedia && _player.NaturalDuration.HasTimeSpan
+            !_disposed && _hasMedia && _player.NaturalDuration.HasTimeSpan
                 ? _player.NaturalDuration.TimeSpan
                 : TimeSpan.Zero;
 
-        public bool HasMedia => _hasMedia;
+        public bool HasMedia => !_disposed && _hasMedia;
 
         public WpfAudioPlayerService()
         {
-            _player = new MediaPlayer
-            {
-                Volume = _volume / 100.0,
-                Balance = _balance / 100.0
-            };
+            _player = new MediaPlayer();
+            ApplyAudioSettings();
 
             _player.MediaOpened += OnPlayerMediaOpened;
             _player.MediaEnded += OnPlayerMediaEnded;
@@ -81,47 +90,60 @@ namespace Task_3.Services
 
         public void Load(string filePath)
         {
-            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            if (_disposed) return;
+
+            if (!TryResolveAudioUri(filePath, out Uri mediaUri, out string errorMessage))
             {
                 Unload();
-                MediaFailed?.Invoke(this, new MediaErrorEventArgs($"Аудиофайл не найден: \"{filePath}\"."));
+                MediaFailed?.Invoke(this, new MediaErrorEventArgs(errorMessage));
                 return;
             }
 
             _timer.Stop();
             _player.Stop();
+
+            _activeGeneration = ++_loadGeneration;
             _hasMedia = true;
-            _player.Open(new Uri(filePath, UriKind.Absolute));
-            RaisePositionChanged();
+            _isOpening = true;
+
+            ApplyAudioSettings();
+            _player.Open(mediaUri);
         }
 
         public void Play()
         {
-            if (!_hasMedia) return;
+            if (_disposed || !_hasMedia) return;
+            ApplyAudioSettings();
             _player.Play();
             _timer.Start();
         }
 
         public void Pause()
         {
-            if (!_hasMedia) return;
+            if (_disposed || !_hasMedia) return;
             _player.Pause();
             _timer.Stop();
-            RaisePositionChanged();
+            if (!_isOpening)
+                RaisePositionChanged();
         }
 
         public void Stop()
         {
+            if (_disposed) return;
             _timer.Stop();
             if (!_hasMedia) return;
             _player.Stop();
             _player.Position = TimeSpan.Zero;
-            RaisePositionChanged();
+            if (!_isOpening)
+                RaisePositionChanged();
         }
 
         public void Unload()
         {
+            if (_disposed) return;
+            _loadGeneration++;
             _timer.Stop();
+            _isOpening = false;
             _hasMedia = false;
             _player.Stop();
             _player.Close();
@@ -132,6 +154,8 @@ namespace Task_3.Services
         {
             if (_disposed) return;
             _disposed = true;
+            _hasMedia = false;
+            _isOpening = false;
 
             _timer.Stop();
             _timer.Tick -= OnTimerTick;
@@ -139,24 +163,37 @@ namespace Task_3.Services
             _player.MediaOpened -= OnPlayerMediaOpened;
             _player.MediaEnded -= OnPlayerMediaEnded;
             _player.MediaFailed -= OnPlayerMediaFailed;
+            _player.Stop();
             _player.Close();
         }
 
         private void OnPlayerMediaOpened(object sender, EventArgs e)
         {
+            if (_disposed || !_hasMedia || _activeGeneration != _loadGeneration)
+                return;
+
+            _isOpening = false;
+            ApplyAudioSettings();
             MediaOpened?.Invoke(this, EventArgs.Empty);
             RaisePositionChanged();
         }
 
         private void OnPlayerMediaEnded(object sender, EventArgs e)
         {
+            if (_disposed || !_hasMedia || _activeGeneration != _loadGeneration)
+                return;
+
             _timer.Stop();
             MediaEnded?.Invoke(this, EventArgs.Empty);
         }
 
         private void OnPlayerMediaFailed(object sender, ExceptionEventArgs e)
         {
+            if (_disposed || _activeGeneration != _loadGeneration)
+                return;
+
             _timer.Stop();
+            _isOpening = false;
             _hasMedia = false;
             string message = e.ErrorException != null ? e.ErrorException.Message : "Ошибка воспроизведения файла.";
             MediaFailed?.Invoke(this, new MediaErrorEventArgs(message));
@@ -164,7 +201,16 @@ namespace Task_3.Services
 
         private void OnTimerTick(object sender, EventArgs e)
         {
+            if (_disposed || !_hasMedia || _isOpening)
+                return;
+
             RaisePositionChanged();
+        }
+
+        private void ApplyAudioSettings()
+        {
+            _player.Volume = _volume / 100.0;
+            _player.Balance = _balance / 100.0;
         }
 
         private void RaisePositionChanged()
@@ -172,8 +218,46 @@ namespace Task_3.Services
             PositionChanged?.Invoke(this, new PlaybackPositionEventArgs(Position, Duration));
         }
 
+        private static bool TryResolveAudioUri(string filePath, out Uri mediaUri, out string errorMessage)
+        {
+            mediaUri = null;
+            errorMessage = null;
+
+            if (string.IsNullOrWhiteSpace(filePath))
+            {
+                errorMessage = "Путь к аудиофайлу не указан.";
+                return false;
+            }
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(filePath);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                errorMessage = $"Некорректный путь к аудиофайлу: \"{filePath}\".";
+                return false;
+            }
+
+            if (!File.Exists(fullPath))
+            {
+                errorMessage = $"Аудиофайл не найден: \"{filePath}\".";
+                return false;
+            }
+
+            if (!Uri.TryCreate(fullPath, UriKind.Absolute, out mediaUri))
+            {
+                errorMessage = $"Не удалось сформировать путь для воспроизведения: \"{filePath}\".";
+                return false;
+            }
+
+            return true;
+        }
+
         private static double Clamp(double value, double min, double max)
         {
+            if (double.IsNaN(value)) return min;
             if (value < min) return min;
             if (value > max) return max;
             return value;

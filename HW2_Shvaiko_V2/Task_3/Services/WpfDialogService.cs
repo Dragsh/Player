@@ -41,7 +41,9 @@ namespace Task_3.Services
                 Title = "Сохранить плейлист",
                 InitialDirectory = Environment.CurrentDirectory,
                 Filter = "XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*",
-                FilterIndex = 0,
+                FilterIndex = 1,
+                DefaultExt = ".xml",
+                AddExtension = true,
                 FileName = defaultFileName
             };
 
@@ -55,7 +57,7 @@ namespace Task_3.Services
                 Title = "Открыть плейлист",
                 InitialDirectory = Environment.CurrentDirectory,
                 Filter = "XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*",
-                FilterIndex = 0
+                FilterIndex = 1
             };
 
             return dialog.ShowDialog() == true ? dialog.FileName : null;

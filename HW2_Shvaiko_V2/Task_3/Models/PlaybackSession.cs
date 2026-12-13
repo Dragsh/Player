@@ -4,6 +4,16 @@ using System.Collections.Generic;
 namespace Task_3.Models
 {
     /// <summary>
+    /// Текущее состояние воспроизведения сессии.
+    /// </summary>
+    public enum PlaybackState
+    {
+        Stopped,
+        Playing,
+        Paused
+    }
+
+    /// <summary>
     /// Результат операции над очередью воспроизведения, описывающий требуемую реакцию UI/плеера.
     /// </summary>
     public sealed class PlaybackTransition
@@ -45,13 +55,17 @@ namespace Task_3.Models
     /// </summary>
     public class PlaybackSession
     {
+        public const int MaxShuffleHistory = 500;
+
         private readonly List<TrackItem> _shuffleHistory = new List<TrackItem>();
         private readonly Random _random;
         private readonly Func<int, int, int> _nextRandomInclusive;
 
         public PlayList PlayList { get; }
         public TrackItem CurrentTrack { get; private set; }
-        public bool IsPlaying { get; private set; }
+        public PlaybackState State { get; private set; } = PlaybackState.Stopped;
+        public bool IsPlaying => State == PlaybackState.Playing;
+        public bool IsPaused => State == PlaybackState.Paused;
         public bool IsShuffle { get; set; }
         public bool IsRepeat { get; set; }
 
@@ -74,36 +88,33 @@ namespace Task_3.Models
         {
             if (PlayList.Tracks.Count == 0)
             {
-                IsPlaying = false;
+                State = PlaybackState.Stopped;
                 return PlaybackTransition.None;
             }
 
             if (CurrentTrack == null)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
-                IsPlaying = true;
+                State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
 
-            IsPlaying = true;
+            State = PlaybackState.Playing;
             return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
         }
 
         public PlaybackTransition Pause()
         {
-            if (CurrentTrack == null)
-            {
-                IsPlaying = false;
+            if (CurrentTrack == null || State != PlaybackState.Playing)
                 return PlaybackTransition.None;
-            }
 
-            IsPlaying = false;
+            State = PlaybackState.Paused;
             return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: false, shouldPause: true, shouldStop: false, clearSource: false);
         }
 
         public PlaybackTransition Stop()
         {
-            IsPlaying = false;
+            State = PlaybackState.Stopped;
             if (CurrentTrack == null)
                 return PlaybackTransition.None;
 
@@ -116,10 +127,10 @@ namespace Task_3.Models
                 return PlaybackTransition.None;
 
             if (IsShuffle && CurrentTrack != null && !ReferenceEquals(CurrentTrack, track))
-                _shuffleHistory.Add(CurrentTrack);
+                PushShuffleHistory(CurrentTrack);
 
             SetCurrentTrack(track);
-            IsPlaying = true;
+            State = PlaybackState.Playing;
             return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
         }
 
@@ -132,14 +143,16 @@ namespace Task_3.Models
             if (CurrentTrack == null)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
-                IsPlaying = preservePlaying;
+                State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: preservePlaying, shouldPause: false, shouldStop: !preservePlaying, clearSource: false);
             }
 
             TrackItem nextTrack;
             if (IsShuffle)
             {
-                _shuffleHistory.Add(CurrentTrack);
+                if (PlayList.Tracks.Count > 1)
+                    PushShuffleHistory(CurrentTrack);
+
                 nextTrack = PickRandomTrackExcludingCurrent();
             }
             else
@@ -150,7 +163,7 @@ namespace Task_3.Models
             }
 
             SetCurrentTrack(nextTrack);
-            IsPlaying = preservePlaying;
+            State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
             return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: preservePlaying, shouldPause: false, shouldStop: !preservePlaying, clearSource: false);
         }
 
@@ -163,7 +176,7 @@ namespace Task_3.Models
             if (CurrentTrack == null)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
-                IsPlaying = preservePlaying;
+                State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: preservePlaying, shouldPause: false, shouldStop: !preservePlaying, clearSource: false);
             }
 
@@ -182,7 +195,7 @@ namespace Task_3.Models
             }
 
             SetCurrentTrack(prevTrack);
-            IsPlaying = preservePlaying;
+            State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
             return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: preservePlaying, shouldPause: false, shouldStop: !preservePlaying, clearSource: false);
         }
 
@@ -190,7 +203,7 @@ namespace Task_3.Models
         {
             if (PlayList.Tracks.Count == 0 || CurrentTrack == null)
             {
-                IsPlaying = false;
+                State = PlaybackState.Stopped;
                 return new PlaybackTransition(null, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
             }
 
@@ -200,18 +213,18 @@ namespace Task_3.Models
                 {
                     if (IsRepeat)
                     {
-                        IsPlaying = true;
+                        State = PlaybackState.Playing;
                         return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
                     }
 
-                    IsPlaying = false;
+                    State = PlaybackState.Stopped;
                     return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
                 }
 
-                _shuffleHistory.Add(CurrentTrack);
+                PushShuffleHistory(CurrentTrack);
                 TrackItem nextRandom = PickRandomTrackExcludingCurrent();
                 SetCurrentTrack(nextRandom);
-                IsPlaying = true;
+                State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
 
@@ -219,18 +232,27 @@ namespace Task_3.Models
             if (currentIndex >= 0 && currentIndex < PlayList.Tracks.Count - 1)
             {
                 SetCurrentTrack(PlayList.Tracks[currentIndex + 1]);
-                IsPlaying = true;
+                State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
 
             if (IsRepeat)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
-                IsPlaying = true;
+                State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
 
-            IsPlaying = false;
+            State = PlaybackState.Stopped;
+            return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
+        }
+
+        /// <summary>
+        /// Синхронизирует состояние сессии при ошибке загрузки или воспроизведения текущего файла.
+        /// </summary>
+        public PlaybackTransition HandleMediaFailed()
+        {
+            State = PlaybackState.Stopped;
             return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
         }
 
@@ -254,7 +276,7 @@ namespace Task_3.Models
 
             if (PlayList.Tracks.Count == 0)
             {
-                IsPlaying = false;
+                State = PlaybackState.Stopped;
                 return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
             }
 
@@ -263,7 +285,7 @@ namespace Task_3.Models
                 : PlayList.Tracks.Count - 1;
 
             SetCurrentTrack(PlayList.Tracks[neighborIndex]);
-            IsPlaying = wasPlaying;
+            State = wasPlaying ? PlaybackState.Playing : PlaybackState.Stopped;
             return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: wasPlaying, shouldPause: false, shouldStop: !wasPlaying, clearSource: false);
         }
 
@@ -271,7 +293,7 @@ namespace Task_3.Models
         {
             _shuffleHistory.Clear();
             SetCurrentTrack(null);
-            IsPlaying = false;
+            State = PlaybackState.Stopped;
             PlayList.Clear();
             return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
         }
@@ -283,7 +305,7 @@ namespace Task_3.Models
         {
             _shuffleHistory.Clear();
             SetCurrentTrack(null);
-            IsPlaying = false;
+            State = PlaybackState.Stopped;
             PlayList.ReplaceAll(tracks);
             return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
         }
@@ -297,6 +319,19 @@ namespace Task_3.Models
 
             if (CurrentTrack != null)
                 CurrentTrack.IsPlaying = true;
+        }
+
+        private void PushShuffleHistory(TrackItem track)
+        {
+            if (track == null) return;
+
+            if (_shuffleHistory.Count > 0 && ReferenceEquals(_shuffleHistory[_shuffleHistory.Count - 1], track))
+                return;
+
+            if (_shuffleHistory.Count >= MaxShuffleHistory)
+                _shuffleHistory.RemoveAt(0);
+
+            _shuffleHistory.Add(track);
         }
 
         private TrackItem PickRandomTrackExcludingCurrent()

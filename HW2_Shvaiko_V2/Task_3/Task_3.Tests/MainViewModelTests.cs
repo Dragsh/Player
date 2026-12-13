@@ -31,7 +31,6 @@ namespace Task_3.Tests
             _dialogService = new FakeDialogService();
 
             _viewModel = new MainViewModel(
-                _playList,
                 _session,
                 _metadataService,
                 _playlistStorage,
@@ -51,20 +50,26 @@ namespace Task_3.Tests
             Assert.AreEqual(1, _audioPlayer.LoadedPaths.Count);
             Assert.AreEqual(t1.Path, _audioPlayer.LoadedPaths[0]);
             Assert.AreEqual(1, _audioPlayer.PlayCalls);
-            Assert.AreEqual("Band A-Song 1(04:10)", _viewModel.TrackInfoText);
+            Assert.IsTrue(_viewModel.IsPlaying);
+            Assert.IsFalse(_viewModel.IsPaused);
+            Assert.AreEqual("Band A - Song 1 (04:10)", _viewModel.TrackInfoText);
             Assert.AreEqual("256", _viewModel.BitRateText);
             Assert.AreEqual("48,0", _viewModel.KhzText);
 
             _viewModel.NextCommand.Execute(null);
             Assert.AreEqual(t2.Path, _audioPlayer.LoadedPaths[1]);
             Assert.AreEqual(2, _audioPlayer.PlayCalls);
-            Assert.AreEqual("Band B-Song 2(02:50)", _viewModel.TrackInfoText);
+            Assert.AreEqual("Band B - Song 2 (02:50)", _viewModel.TrackInfoText);
 
             _viewModel.PauseCommand.Execute(null);
             Assert.AreEqual(1, _audioPlayer.PauseCalls);
+            Assert.IsTrue(_viewModel.IsPaused);
+            Assert.IsFalse(_viewModel.IsPlaying);
 
             _viewModel.StopCommand.Execute(null);
             Assert.AreEqual(1, _audioPlayer.StopCalls);
+            Assert.IsFalse(_viewModel.IsPaused);
+            Assert.IsFalse(_viewModel.IsPlaying);
             Assert.AreEqual(0, _viewModel.ProgressValue);
             Assert.AreEqual("00:00", _viewModel.CurrentTimeText);
         }
@@ -274,6 +279,183 @@ namespace Task_3.Tests
 
             tcs.SetResult(true);
             Assert.IsTrue(command.CanExecute(null));
+        }
+
+        [TestMethod]
+        public void EmptyPlaylist_DisablesPlaybackAndModificationCommands()
+        {
+            Assert.IsFalse(_viewModel.PlayCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.PauseCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.StopCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.NextCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.PreviousCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.RemoveSelectedTrackCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.ClearPlaylistCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.SavePlaylistCommand.CanExecute(null));
+            Assert.IsFalse(_viewModel.HasLoadedMedia);
+
+            _viewModel.PauseCommand.Execute(null);
+            Assert.IsFalse(_viewModel.IsPaused);
+            Assert.AreEqual(0, _audioPlayer.PauseCalls);
+        }
+
+        [TestMethod]
+        public void MissingOrCorruptedTrack_ResetsStateAndAllowsRetryOnPlay()
+        {
+            TrackItem missing = TestData.CreateTrack("Missing", path: @"Z:\Disconnected\missing.mp3");
+            _playList.AddTrack(missing);
+
+            _audioPlayer.FailLoadWithMessage = p => $"Аудиофайл не найден: \"{p}\".";
+            _viewModel.PlayCommand.Execute(null);
+
+            Assert.IsFalse(_viewModel.IsPlaying);
+            Assert.IsFalse(_viewModel.IsPaused);
+            Assert.IsFalse(_viewModel.HasLoadedMedia);
+            Assert.AreEqual(0, _audioPlayer.PlayCalls);
+            Assert.AreEqual(1, _dialogService.WarningMessages.Count);
+
+            // Имитируем подключение диска: повторный Play должен перезагрузить и запустить трек.
+            _audioPlayer.FailLoadWithMessage = null;
+            _viewModel.PlayCommand.Execute(null);
+
+            Assert.IsTrue(_viewModel.IsPlaying);
+            Assert.IsTrue(_viewModel.HasLoadedMedia);
+            Assert.AreEqual(2, _audioPlayer.LoadedPaths.Count);
+            Assert.AreEqual(1, _audioPlayer.PlayCalls);
+        }
+
+        [TestMethod]
+        public void SeekTo_ClickSeekClampsToDurationAndIgnoresStaleDragAfterAutoAdvance()
+        {
+            TrackItem t1 = TestData.CreateTrack("First");
+            TrackItem t2 = TestData.CreateTrack("Second");
+            _playList.AddTracks(new[] { t1, t2 });
+            _viewModel.PlayCommand.Execute(null);
+            _audioPlayer.RaiseMediaOpened(TimeSpan.FromSeconds(120));
+
+            // Клик по дорожке ползунка (без BeginSeek/EndSeek) + выход за верхнюю границу.
+            _viewModel.SeekTo(150);
+            Assert.AreEqual(TimeSpan.FromSeconds(120), _audioPlayer.Position);
+            Assert.AreEqual(120, _viewModel.ProgressValue, 0.001);
+
+            // Начинаем перетаскивание, но во время drag трек заканчивается и переходит на t2.
+            _viewModel.BeginSeek();
+            _viewModel.ProgressValue = 115;
+            _audioPlayer.RaiseMediaEnded();
+            _audioPlayer.RaiseMediaOpened(TimeSpan.FromSeconds(200));
+            _audioPlayer.Position = TimeSpan.Zero;
+
+            // Отпускание бегунка от старого трека НЕ должно перематывать новый трек.
+            _viewModel.EndSeek();
+            Assert.AreSame(t2, _session.CurrentTrack);
+            Assert.AreEqual(TimeSpan.Zero, _audioPlayer.Position);
+        }
+
+        [TestMethod]
+        public void LoadPlaylistCommand_MissingFile_WarnsAndPreservesCurrentPlaylist()
+        {
+            TrackItem existing = TestData.CreateTrack("KeepMe");
+            _playList.AddTrack(existing);
+            _dialogService.OpenFileToReturn = @"C:\Playlists\missing.xml";
+
+            _viewModel.LoadPlaylistCommand.Execute(null);
+
+            Assert.AreEqual(1, _viewModel.TotalTracks);
+            Assert.AreSame(existing, _viewModel.Tracks[0]);
+            Assert.AreEqual(1, _dialogService.WarningMessages.Count);
+            Assert.AreEqual(0, _dialogService.InfoMessages.Count);
+        }
+
+        [TestMethod]
+        public void LoadPlaylistCommand_FilteredMissingTracks_ShowsDisconnectedDriveWarning()
+        {
+            TrackItem present = TestData.CreateTrack("Present");
+            _playlistStorage.StoredPlaylists[@"C:\Playlists\mixed.xml"] = new[] { present };
+            _playlistStorage.MissingPathsByPlaylist[@"C:\Playlists\mixed.xml"] = new[]
+            {
+                @"E:\ExternalDrive\Song1.mp3",
+                @"E:\ExternalDrive\Song2.mp3"
+            };
+            _dialogService.OpenFileToReturn = @"C:\Playlists\mixed.xml";
+
+            _viewModel.LoadPlaylistCommand.Execute(null);
+
+            Assert.AreEqual(1, _viewModel.TotalTracks);
+            Assert.AreSame(present, _viewModel.Tracks[0]);
+            Assert.AreEqual(1, _dialogService.WarningMessages.Count);
+            StringAssert.Contains(_dialogService.WarningMessages[0].Message, "диск с этими файлами не подключен");
+            StringAssert.Contains(_dialogService.WarningMessages[0].Message, "2");
+        }
+
+        [TestMethod]
+        public async Task InitializeAsync_DoesNotOverwritePlaylistModifiedByUserDuringStartup()
+        {
+            var loadTcs = new TaskCompletionSource<PlaylistLoadResult>();
+            _playlistStorage.OnLoadAsync = (path, token) => loadTcs.Task;
+
+            Task initTask = _viewModel.InitializeAsync();
+
+            TrackItem userTrack = TestData.CreateTrack("UserAdded");
+            _metadataService.OnLoadFromFilesAsync = _ =>
+                Task.FromResult(new TrackLoadResult(new[] { userTrack }, Array.Empty<string>()));
+            await _viewModel.AddFilesAsync(new[] { userTrack.Path });
+
+            TrackItem oldDefault = TestData.CreateTrack("OldDefault");
+            loadTcs.SetResult(new PlaylistLoadResult(true, new[] { oldDefault }));
+            await initTask;
+
+            Assert.AreEqual(1, _viewModel.TotalTracks);
+            Assert.AreSame(userTrack, _viewModel.Tracks[0]);
+        }
+
+        [TestMethod]
+        public void Shutdown_IsIdempotentAndDisposesAudioPlayerOnce()
+        {
+            _playList.AddTrack(TestData.CreateTrack("One"));
+
+            _viewModel.Shutdown();
+            _viewModel.Shutdown();
+
+            Assert.AreEqual(1, _audioPlayer.DisposeCalls);
+            Assert.AreEqual(1, _playlistStorage.SavedCalls.Count);
+        }
+
+        [TestMethod]
+        public void CanAcceptDroppedPaths_ValidatesExtensionsWithoutDiskIo()
+        {
+            Assert.IsTrue(_viewModel.CanAcceptDroppedPaths(new[] { @"Z:\Fake\track.mp3" }));
+            Assert.IsTrue(_viewModel.CanAcceptDroppedPaths(new[] { @"Z:\Fake\cover.jpg", @"Z:\Fake\track.MP3" }));
+            Assert.IsTrue(_viewModel.CanAcceptDroppedPaths(new[] { @"Z:\Fake\MusicFolder" }));
+            Assert.IsFalse(_viewModel.CanAcceptDroppedPaths(new[] { @"Z:\Fake\notes.txt", @"Z:\Fake\cover.jpg" }));
+            Assert.IsFalse(_viewModel.CanAcceptDroppedPaths(null));
+        }
+
+        [TestMethod]
+        public void LongDurationFormatting_DisplaysHoursInCurrentTimeAndStatus()
+        {
+            _audioPlayer.RaiseMediaOpened(TimeSpan.FromHours(1) + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(9));
+            _audioPlayer.RaisePositionChanged(
+                TimeSpan.FromHours(1) + TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(3),
+                TimeSpan.FromHours(1) + TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(9));
+
+            Assert.AreEqual("01:02:03", _viewModel.CurrentTimeText);
+            Assert.AreEqual("01:02:03 / 01:05:09", _viewModel.StatusText);
+        }
+
+        [TestMethod]
+        public void VolumeAndBalance_ClampOutOfRangeValuesAndResetBalance()
+        {
+            _viewModel.Volume = 150;
+            Assert.AreEqual(100, _audioPlayer.Volume, 0.001);
+
+            _viewModel.Volume = -10;
+            Assert.AreEqual(0, _audioPlayer.Volume, 0.001);
+
+            _viewModel.Balance = -200;
+            Assert.AreEqual(-100, _audioPlayer.Balance, 0.001);
+
+            _viewModel.ResetBalance();
+            Assert.AreEqual(0, _audioPlayer.Balance, 0.001);
         }
     }
 }

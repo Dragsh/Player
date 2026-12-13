@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml;
 using System.Xml.Serialization;
 using Task_3.Models;
 
@@ -11,14 +12,16 @@ namespace Task_3.Services
 {
     /// <summary>
     /// XML-хранилище плейлиста, совместимое с форматом ArrayOfTrackItem.
+    /// Обеспечивает атомарную запись, безопасную десериализацию и фильтрацию отсутствующих файлов.
     /// </summary>
     public sealed class XmlPlaylistStorageService : IPlaylistStorageService
     {
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(List<TrackItem>));
+        private readonly Func<string, bool> _fileExists;
 
         public string DefaultPlaylistPath { get; }
 
-        public XmlPlaylistStorageService(string defaultPlaylistPath = null)
+        public XmlPlaylistStorageService(string defaultPlaylistPath = null, Func<string, bool> fileExists = null)
         {
             DefaultPlaylistPath = string.IsNullOrWhiteSpace(defaultPlaylistPath)
                 ? Path.Combine(
@@ -26,6 +29,7 @@ namespace Task_3.Services
                     "SimpleWinamp",
                     "playListSave.xml")
                 : defaultPlaylistPath;
+            _fileExists = fileExists ?? File.Exists;
         }
 
         public async Task SaveAsync(
@@ -35,6 +39,16 @@ namespace Task_3.Services
         {
             if (string.IsNullOrWhiteSpace(filePath))
                 throw new ArgumentException("Путь к файлу плейлиста не может быть пустым.", nameof(filePath));
+
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(filePath);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                throw new ArgumentException($"Некорректный путь к файлу плейлиста: \"{filePath}\".", nameof(filePath), ex);
+            }
 
             List<TrackItem> snapshot = (tracks ?? Enumerable.Empty<TrackItem>())
                 .Where(t => t != null)
@@ -48,36 +62,60 @@ namespace Task_3.Services
                 buffer = memoryStream.ToArray();
             }
 
-            string directory = Path.GetDirectoryName(filePath);
+            string directory = Path.GetDirectoryName(fullPath);
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
                 Directory.CreateDirectory(directory);
 
-            using (var fs = new FileStream(
-                filePath,
-                FileMode.Create,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize: 4096,
-                useAsync: true))
+            string tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+            try
             {
-                await fs.WriteAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
+                using (var fs = new FileStream(
+                    tempPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 4096,
+                    useAsync: true))
+                {
+                    await fs.WriteAsync(buffer, 0, buffer.Length, cancellationToken).ConfigureAwait(false);
+                    await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                ReplaceFileAtomically(tempPath, fullPath);
+            }
+            finally
+            {
+                TryDeleteTempFile(tempPath);
             }
         }
 
-        public async Task<IReadOnlyList<TrackItem>> LoadAsync(
+        public async Task<PlaylistLoadResult> LoadAsync(
             string filePath,
             CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
-                return Array.Empty<TrackItem>();
+            if (string.IsNullOrWhiteSpace(filePath))
+                return PlaylistLoadResult.NotFound();
 
-            var info = new FileInfo(filePath);
+            string fullPath;
+            try
+            {
+                fullPath = Path.GetFullPath(filePath);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                throw new InvalidDataException($"Некорректный путь к файлу плейлиста: \"{filePath}\".", ex);
+            }
+
+            if (!File.Exists(fullPath))
+                return PlaylistLoadResult.NotFound();
+
+            var info = new FileInfo(fullPath);
             if (info.Length == 0)
-                return Array.Empty<TrackItem>();
+                throw new InvalidDataException($"Файл плейлиста \"{Path.GetFileName(fullPath)}\" пуст или повреждён.");
 
             byte[] buffer;
             using (var fs = new FileStream(
-                filePath,
+                fullPath,
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read,
@@ -89,19 +127,111 @@ namespace Task_3.Services
                 buffer = memoryStream.ToArray();
             }
 
-            using (var memoryStream = new MemoryStream(buffer))
+            List<TrackItem> loaded = DeserializeTracks(buffer, Path.GetFileName(fullPath));
+            var validTracks = new List<TrackItem>();
+            var missingPaths = new List<string>();
+
+            foreach (TrackItem item in loaded)
             {
-                var loaded = Serializer.Deserialize(memoryStream) as List<TrackItem>;
-                if (loaded == null)
-                    return Array.Empty<TrackItem>();
+                if (item == null) continue;
 
-                foreach (TrackItem item in loaded)
+                item.IsPlaying = false;
+                item.NormalizeMetadata();
+
+                if (IsExistingAudioFile(item.Path))
                 {
-                    if (item != null)
-                        item.IsPlaying = false;
+                    validTracks.Add(item);
                 }
+                else
+                {
+                    string displayMissing = !string.IsNullOrWhiteSpace(item.Path)
+                        ? item.Path
+                        : (!string.IsNullOrWhiteSpace(item.Title) ? item.Title : "(путь не указан)");
+                    missingPaths.Add(displayMissing);
+                }
+            }
 
-                return loaded.Where(t => t != null).ToList();
+            return new PlaylistLoadResult(fileExists: true, validTracks, missingPaths);
+        }
+
+        private bool IsExistingAudioFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+
+            try
+            {
+                return _fileExists(path);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException || ex is IOException)
+            {
+                return false;
+            }
+        }
+
+        private static List<TrackItem> DeserializeTracks(byte[] buffer, string fileName)
+        {
+            var settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null
+            };
+
+            try
+            {
+                using (var memoryStream = new MemoryStream(buffer))
+                using (XmlReader reader = XmlReader.Create(memoryStream, settings))
+                {
+                    if (!Serializer.CanDeserialize(reader))
+                        throw new InvalidDataException($"Файл \"{fileName}\" не является корректным плейлистом Simple Winamp.");
+
+                    var loaded = Serializer.Deserialize(reader) as List<TrackItem>;
+                    return loaded ?? new List<TrackItem>();
+                }
+            }
+            catch (InvalidDataException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException || ex is XmlException)
+            {
+                throw new InvalidDataException(
+                    $"Не удалось прочитать плейлист \"{fileName}\": файл повреждён или имеет неверный формат XML.",
+                    ex);
+            }
+        }
+
+        private static void ReplaceFileAtomically(string tempPath, string destinationPath)
+        {
+            if (File.Exists(destinationPath))
+            {
+                try
+                {
+                    File.Replace(tempPath, destinationPath, destinationBackupFileName: null);
+                    return;
+                }
+                catch (Exception ex) when (ex is IOException || ex is PlatformNotSupportedException || ex is UnauthorizedAccessException)
+                {
+                    File.Copy(tempPath, destinationPath, overwrite: true);
+                    return;
+                }
+            }
+
+            File.Move(tempPath, destinationPath);
+        }
+
+        private static void TryDeleteTempFile(string tempPath)
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
     }

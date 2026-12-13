@@ -26,6 +26,11 @@ namespace Task_3.Services
     /// </summary>
     public interface ITrackMetadataService
     {
+        /// <summary>
+        /// Быстрая проверка по имени/расширению (без обращения к диску), поддерживается ли файл.
+        /// </summary>
+        bool IsSupportedAudioFile(string filePath);
+
         Task<TrackLoadResult> LoadFromFilesAsync(
             IEnumerable<string> filePaths,
             CancellationToken cancellationToken = default);

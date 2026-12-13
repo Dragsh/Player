@@ -144,6 +144,26 @@ namespace Task_3.Tests
             Assert.AreEqual(5, track.DisplayNumber);
             CollectionAssert.Contains(changed, nameof(TrackItem.Id));
             CollectionAssert.Contains(changed, nameof(TrackItem.DisplayNumber));
+            CollectionAssert.Contains(changed, nameof(TrackItem.DisplayHeader));
+        }
+
+        [TestMethod]
+        public void TrackItem_DisplayTitleAndNormalizeMetadata_HandleEmptyArtistAndNullFields()
+        {
+            var raw = new TrackItem { Path = @"C:\Music\Instrumental.mp3" };
+            raw.NormalizeMetadata();
+
+            Assert.AreEqual("Instrumental", raw.Title);
+            Assert.AreEqual("Instrumental", raw.DisplayTitle);
+            Assert.AreEqual("1. Instrumental", raw.DisplayHeader);
+            Assert.AreEqual("00:00", raw.Duration);
+            Assert.AreEqual("000", raw.BitRate);
+            Assert.AreEqual("00,0", raw.Khz);
+
+            TrackItem full = TestData.CreateTrack("Bohemian Rhapsody", "Queen");
+            Assert.AreEqual("Queen - Bohemian Rhapsody", full.DisplayTitle);
+            Assert.AreEqual("1. Queen - Bohemian Rhapsody", full.DisplayHeader);
+            StringAssert.Contains(full.ToolTipText, "Queen - Bohemian Rhapsody");
         }
     }
 }

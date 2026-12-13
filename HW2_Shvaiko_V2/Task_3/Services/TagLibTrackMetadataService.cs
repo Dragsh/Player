@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
 using Task_3.Models;
@@ -13,6 +14,23 @@ namespace Task_3.Services
     /// </summary>
     public sealed class TagLibTrackMetadataService : ITrackMetadataService
     {
+        private const string SupportedExtension = ".mp3";
+
+        public bool IsSupportedAudioFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return false;
+
+            try
+            {
+                return string.Equals(Path.GetExtension(filePath), SupportedExtension, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
         public Task<TrackLoadResult> LoadFromFilesAsync(
             IEnumerable<string> filePaths,
             CancellationToken cancellationToken = default)
@@ -21,7 +39,7 @@ namespace Task_3.Services
                 .Where(p => !string.IsNullOrWhiteSpace(p))
                 .ToList();
 
-            return Task.Run(() => ReadTracks(paths, cancellationToken), cancellationToken);
+            return Task.Run(() => ReadPaths(paths, cancellationToken), cancellationToken);
         }
 
         public Task<TrackLoadResult> LoadFromFolderAsync(
@@ -50,6 +68,46 @@ namespace Task_3.Services
             }, cancellationToken);
         }
 
+        private TrackLoadResult ReadPaths(
+            IEnumerable<string> inputPaths,
+            CancellationToken cancellationToken)
+        {
+            var filesToRead = new List<string>();
+            var errors = new List<string>();
+
+            foreach (string path in inputPaths)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (Directory.Exists(path))
+                {
+                    filesToRead.AddRange(CollectMp3Files(path, errors, cancellationToken));
+                }
+                else if (File.Exists(path))
+                {
+                    if (!IsSupportedAudioFile(path))
+                    {
+                        errors.Add($"Неподдерживаемый формат файла: \"{Path.GetFileName(path)}\".");
+                        continue;
+                    }
+
+                    filesToRead.Add(path);
+                }
+                else
+                {
+                    errors.Add($"Файл не найден: \"{path}\".");
+                }
+            }
+
+            TrackLoadResult readResult = ReadTracks(filesToRead, cancellationToken);
+            if (errors.Count > 0)
+                errors.AddRange(readResult.Errors);
+            else
+                errors = readResult.Errors.ToList();
+
+            return new TrackLoadResult(readResult.Tracks, errors);
+        }
+
         private static TrackLoadResult ReadTracks(
             IEnumerable<string> filePaths,
             CancellationToken cancellationToken)
@@ -71,18 +129,28 @@ namespace Task_3.Services
                 {
                     using (TagLib.File tagFile = TagLib.File.Create(path))
                     {
-                        string artist = string.IsNullOrWhiteSpace(tagFile.Tag.FirstAlbumArtist)
-                            ? string.Join(", ", tagFile.Tag.Performers ?? Array.Empty<string>())
-                            : tagFile.Tag.FirstAlbumArtist;
+                        TagLib.Tag tag = tagFile.Tag;
+                        TagLib.Properties props = tagFile.Properties;
 
-                        string title = string.IsNullOrWhiteSpace(tagFile.Tag.Title)
+                        string artist = string.Empty;
+                        if (tag != null)
+                        {
+                            artist = string.IsNullOrWhiteSpace(tag.FirstAlbumArtist)
+                                ? string.Join(", ", tag.Performers ?? Array.Empty<string>())
+                                : tag.FirstAlbumArtist;
+                        }
+
+                        string title = tag == null || string.IsNullOrWhiteSpace(tag.Title)
                             ? Path.GetFileNameWithoutExtension(path)
-                            : tagFile.Tag.Title;
+                            : tag.Title;
 
-                        string album = tagFile.Tag.Album ?? string.Empty;
-                        string duration = tagFile.Properties.Duration.ToString(@"mm\:ss");
-                        string bitRate = tagFile.Properties.AudioBitrate.ToString();
-                        string khz = (tagFile.Properties.AudioSampleRate / 1000.0).ToString("F1");
+                        string album = tag?.Album ?? string.Empty;
+                        TimeSpan rawDuration = props?.Duration ?? TimeSpan.Zero;
+                        string duration = DurationFormatter.Format(rawDuration);
+                        string bitRate = props != null ? props.AudioBitrate.ToString() : "000";
+                        string khz = props != null
+                            ? (props.AudioSampleRate / 1000.0).ToString("F1")
+                            : "00,0";
 
                         tracks.Add(new TrackItem(path, artist, album, title, duration, bitRate, khz));
                     }
@@ -117,7 +185,7 @@ namespace Task_3.Services
                     foreach (string subDir in Directory.EnumerateDirectories(currentDir))
                         pending.Push(subDir);
                 }
-                catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
+                catch (Exception ex) when (ex is UnauthorizedAccessException || ex is SecurityException || ex is IOException)
                 {
                     errors.Add($"\"{currentDir}\": {ex.Message}");
                 }

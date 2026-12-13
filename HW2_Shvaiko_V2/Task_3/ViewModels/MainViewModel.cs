@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Task_3.Models;
@@ -13,7 +15,7 @@ namespace Task_3.ViewModels
     /// <summary>
     /// Главная ViewModel плеера, координирующая состояние воспроизведения, плейлист и сервисы.
     /// </summary>
-    public sealed class MainViewModel : ViewModelBase
+    public sealed class MainViewModel : ViewModelBase, IDisposable
     {
         private const string DefaultTrackInfo = "Трек";
         private const string DefaultBitRate = "000";
@@ -21,6 +23,7 @@ namespace Task_3.ViewModels
         private const string DefaultTimeText = "00:00";
         private const string NotPlayingStatus = "Not playing...";
         private const string NoFileSelectedStatus = "No file selected...";
+        private const int MaxMissingPreviewItems = 5;
 
         private readonly PlayList _playList;
         private readonly PlaybackSession _session;
@@ -28,10 +31,15 @@ namespace Task_3.ViewModels
         private readonly IPlaylistStorageService _playlistStorage;
         private readonly IAudioPlayerService _audioPlayer;
         private readonly IDialogService _dialogService;
+        private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
 
         private TrackItem _selectedTrack;
+        private TrackItem _seekTrack;
         private bool _isDraggingProgress;
-        private double _progressMaximum = 100;
+        private bool _hasUserModifiedPlaylist;
+        private bool _shutdownCompleted;
+        private bool _disposed;
+        private double _progressMaximum;
         private double _progressValue;
         private string _currentTimeText = DefaultTimeText;
         private string _statusText = NotPlayingStatus;
@@ -39,14 +47,28 @@ namespace Task_3.ViewModels
         private string _bitRateText = DefaultBitRate;
         private string _khzText = DefaultKhz;
 
-        public ObservableCollection<TrackItem> Tracks => _playList.Tracks;
+        public ReadOnlyObservableCollection<TrackItem> Tracks => _playList.Tracks;
 
         public int TotalTracks => _playList.Tracks.Count;
+
+        public PlaybackState PlaybackState => _session.State;
+
+        public bool IsPlaying => _session.IsPlaying;
+
+        public bool IsPaused => _session.IsPaused;
+
+        public bool HasLoadedMedia => _audioPlayer.HasMedia;
+
+        public bool IsSeeking => _isDraggingProgress;
 
         public TrackItem SelectedTrack
         {
             get => _selectedTrack;
-            set => SetProperty(ref _selectedTrack, value);
+            set
+            {
+                if (SetProperty(ref _selectedTrack, value))
+                    RaiseCommandsCanExecuteChanged();
+            }
         }
 
         public bool IsShuffle
@@ -76,8 +98,9 @@ namespace Task_3.ViewModels
             get => _audioPlayer.Volume;
             set
             {
-                if (Math.Abs(_audioPlayer.Volume - value) < 0.001) return;
-                _audioPlayer.Volume = value;
+                double clamped = Clamp(value, 0, 100);
+                if (Math.Abs(_audioPlayer.Volume - clamped) < 0.001) return;
+                _audioPlayer.Volume = clamped;
                 OnPropertyChanged();
             }
         }
@@ -87,8 +110,9 @@ namespace Task_3.ViewModels
             get => _audioPlayer.Balance;
             set
             {
-                if (Math.Abs(_audioPlayer.Balance - value) < 0.001) return;
-                _audioPlayer.Balance = value;
+                double clamped = Clamp(value, -100, 100);
+                if (Math.Abs(_audioPlayer.Balance - clamped) < 0.001) return;
+                _audioPlayer.Balance = clamped;
                 OnPropertyChanged();
             }
         }
@@ -96,7 +120,7 @@ namespace Task_3.ViewModels
         public double ProgressMaximum
         {
             get => _progressMaximum;
-            private set => SetProperty(ref _progressMaximum, value);
+            private set => SetProperty(ref _progressMaximum, value < 0 ? 0 : value);
         }
 
         public double ProgressValue
@@ -104,8 +128,17 @@ namespace Task_3.ViewModels
             get => _progressValue;
             set
             {
-                if (SetProperty(ref _progressValue, value))
-                    CurrentTimeText = TimeSpan.FromSeconds(Math.Max(0, value)).ToString(@"mm\:ss");
+                double clamped = Clamp(value, 0, _progressMaximum > 0 ? _progressMaximum : Math.Max(0, value));
+                if (SetProperty(ref _progressValue, clamped))
+                {
+                    CurrentTimeText = DurationFormatter.Format(TimeSpan.FromSeconds(clamped));
+                    if (_isDraggingProgress && _progressMaximum > 0)
+                    {
+                        StatusText = string.Format("{0} / {1}",
+                            CurrentTimeText,
+                            DurationFormatter.Format(TimeSpan.FromSeconds(_progressMaximum)));
+                    }
+                }
             }
         }
 
@@ -153,15 +186,14 @@ namespace Task_3.ViewModels
         public ICommand LoadPlaylistCommand { get; }
 
         public MainViewModel(
-            PlayList playList,
             PlaybackSession session,
             ITrackMetadataService metadataService,
             IPlaylistStorageService playlistStorage,
             IAudioPlayerService audioPlayer,
             IDialogService dialogService)
         {
-            _playList = playList ?? throw new ArgumentNullException(nameof(playList));
             _session = session ?? throw new ArgumentNullException(nameof(session));
+            _playList = _session.PlayList;
             _metadataService = metadataService ?? throw new ArgumentNullException(nameof(metadataService));
             _playlistStorage = playlistStorage ?? throw new ArgumentNullException(nameof(playlistStorage));
             _audioPlayer = audioPlayer ?? throw new ArgumentNullException(nameof(audioPlayer));
@@ -174,50 +206,64 @@ namespace Task_3.ViewModels
             _audioPlayer.MediaFailed += AudioPlayer_MediaFailed;
             _audioPlayer.PositionChanged += AudioPlayer_PositionChanged;
 
-            PlayCommand = new RelayCommand(() => ApplyTransition(_session.Play()));
-            PauseCommand = new RelayCommand(() => ApplyTransition(_session.Pause()));
-            StopCommand = new RelayCommand(() => ApplyTransition(_session.Stop()));
-            NextCommand = new RelayCommand(() => ApplyTransition(_session.Next()));
-            PreviousCommand = new RelayCommand(() => ApplyTransition(_session.Previous()));
-            PlaySelectedCommand = new RelayCommand(PlaySelectedTrack);
-            RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTrack);
-            ClearPlaylistCommand = new RelayCommand(() => ApplyTransition(_session.Clear()));
+            PlayCommand = new RelayCommand(() => ApplyTransition(_session.Play()), () => TotalTracks > 0);
+            PauseCommand = new RelayCommand(() => ApplyTransition(_session.Pause()), () => IsPlaying);
+            StopCommand = new RelayCommand(() => ApplyTransition(_session.Stop()), () => _session.CurrentTrack != null);
+            NextCommand = new RelayCommand(() => ApplyTransition(_session.Next()), () => TotalTracks > 0);
+            PreviousCommand = new RelayCommand(() => ApplyTransition(_session.Previous()), () => TotalTracks > 0);
+            PlaySelectedCommand = new RelayCommand(PlaySelectedTrack, CanPlaySelectedTrack);
+            RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTrack, () => SelectedTrack != null);
+            ClearPlaylistCommand = new RelayCommand(ClearPlaylist, () => TotalTracks > 0);
 
             OpenFilesCommand = new AsyncRelayCommand(OpenFilesAsync, onException: ShowWarning);
             LoadFolderCommand = new AsyncRelayCommand(LoadFolderAsync, onException: ShowWarning);
-            SavePlaylistCommand = new AsyncRelayCommand(SavePlaylistAsync, onException: ShowWarning);
+            SavePlaylistCommand = new AsyncRelayCommand(SavePlaylistAsync, () => TotalTracks > 0, onException: ShowWarning);
             LoadPlaylistCommand = new AsyncRelayCommand(LoadPlaylistAsync, onException: ShowWarning);
         }
 
         public async Task InitializeAsync()
         {
+            if (_disposed) return;
+
             try
             {
-                IReadOnlyList<TrackItem> tracks = await _playlistStorage.LoadAsync(_playlistStorage.DefaultPlaylistPath);
-                ApplyTransition(_session.LoadTracks(tracks));
+                PlaylistLoadResult result = await _playlistStorage.LoadAsync(
+                    _playlistStorage.DefaultPlaylistPath,
+                    _lifetimeCts.Token);
+
+                if (_disposed || _hasUserModifiedPlaylist || !result.FileExists)
+                    return;
+
+                ApplyTransition(_session.LoadTracks(result.Tracks));
+                NotifyMissingTracksIfAny(result);
+            }
+            catch (OperationCanceledException)
+            {
             }
             catch (Exception ex)
             {
-                _dialogService.ShowWarning(ex.Message);
+                if (!_disposed)
+                    _dialogService.ShowWarning(ex.Message);
             }
         }
 
+        /// <summary>
+        /// Сохраняет текущий плейлист по умолчанию и освобождает все ресурсы (идемпотентно).
+        /// </summary>
         public void Shutdown()
         {
-            ((INotifyCollectionChanged)_playList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
+            if (_shutdownCompleted) return;
+            _shutdownCompleted = true;
 
-            _audioPlayer.MediaOpened -= AudioPlayer_MediaOpened;
-            _audioPlayer.MediaEnded -= AudioPlayer_MediaEnded;
-            _audioPlayer.MediaFailed -= AudioPlayer_MediaFailed;
-            _audioPlayer.PositionChanged -= AudioPlayer_PositionChanged;
+            IReadOnlyList<TrackItem> snapshot = _playList.CreatePersistenceSnapshot();
+            string defaultPath = _playlistStorage.DefaultPlaylistPath;
 
-            _session.Stop();
-            _audioPlayer.Dispose();
+            Dispose();
 
             try
             {
-                _playlistStorage
-                    .SaveAsync(_playList.CreatePersistenceSnapshot(), _playlistStorage.DefaultPlaylistPath)
+                // Выполнение в пуле потоков предотвращает deadlock UI-потока при любом адаптере IPlaylistStorageService.
+                Task.Run(() => _playlistStorage.SaveAsync(snapshot, defaultPath))
                     .GetAwaiter()
                     .GetResult();
             }
@@ -227,31 +273,121 @@ namespace Task_3.ViewModels
             }
         }
 
-        public async Task AddFilesAsync(IEnumerable<string> fileNames)
+        public void Dispose()
         {
-            if (fileNames == null) return;
+            if (_disposed) return;
+            _disposed = true;
 
             try
             {
-                TrackLoadResult result = await _metadataService.LoadFromFilesAsync(fileNames);
+                _lifetimeCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            ((INotifyCollectionChanged)_playList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
+
+            _audioPlayer.MediaOpened -= AudioPlayer_MediaOpened;
+            _audioPlayer.MediaEnded -= AudioPlayer_MediaEnded;
+            _audioPlayer.MediaFailed -= AudioPlayer_MediaFailed;
+            _audioPlayer.PositionChanged -= AudioPlayer_PositionChanged;
+
+            _session.Stop();
+            _audioPlayer.Dispose();
+            _lifetimeCts.Dispose();
+        }
+
+        /// <summary>
+        /// Быстрая проверка путей для Drag&amp;Drop без синхронного файлового I/O.
+        /// </summary>
+        public bool CanAcceptDroppedPaths(IEnumerable<string> paths)
+        {
+            if (paths == null) return false;
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
+
+                if (_metadataService.IsSupportedAudioFile(path))
+                    return true;
+
+                try
+                {
+                    if (string.IsNullOrEmpty(Path.GetExtension(path)))
+                        return true;
+                }
+                catch (ArgumentException)
+                {
+                }
+            }
+
+            return false;
+        }
+
+        public async Task AddFilesAsync(IEnumerable<string> fileNames)
+        {
+            if (_disposed || fileNames == null) return;
+
+            _hasUserModifiedPlaylist = true;
+            try
+            {
+                TrackLoadResult result = await _metadataService.LoadFromFilesAsync(fileNames, _lifetimeCts.Token);
+                if (_disposed) return;
                 ApplyTrackLoadResult(result);
+            }
+            catch (OperationCanceledException)
+            {
             }
             catch (Exception ex)
             {
-                _dialogService.ShowWarning(ex.Message);
+                if (!_disposed)
+                    _dialogService.ShowWarning(ex.Message);
             }
         }
 
         public void BeginSeek()
         {
+            if (!_audioPlayer.HasMedia) return;
             _isDraggingProgress = true;
+            _seekTrack = _session.CurrentTrack;
         }
 
         public void EndSeek()
         {
+            if (!_isDraggingProgress) return;
+
             _isDraggingProgress = false;
-            if (_audioPlayer.HasMedia)
-                _audioPlayer.Position = TimeSpan.FromSeconds(Math.Max(0, ProgressValue));
+            TrackItem seekTrack = _seekTrack;
+            _seekTrack = null;
+
+            if (!_audioPlayer.HasMedia || !ReferenceEquals(seekTrack, _session.CurrentTrack))
+                return;
+
+            SeekTo(ProgressValue);
+        }
+
+        public void SeekTo(double seconds)
+        {
+            if (!_audioPlayer.HasMedia) return;
+
+            double max = _progressMaximum > 0 ? _progressMaximum : _audioPlayer.Duration.TotalSeconds;
+            double clamped = Clamp(seconds, 0, max > 0 ? max : Math.Max(0, seconds));
+
+            ProgressValue = clamped;
+            _audioPlayer.Position = TimeSpan.FromSeconds(clamped);
+        }
+
+        public void ResetBalance()
+        {
+            Balance = 0;
+        }
+
+        private bool CanPlaySelectedTrack(object parameter)
+        {
+            TrackItem track = parameter as TrackItem ?? SelectedTrack;
+            return track != null && _playList.IndexOf(track) >= 0;
         }
 
         private void PlaySelectedTrack(object parameter)
@@ -266,16 +402,35 @@ namespace Task_3.ViewModels
         private void RemoveSelectedTrack()
         {
             if (SelectedTrack == null) return;
-            ApplyTransition(_session.RemoveTrack(SelectedTrack));
+            _hasUserModifiedPlaylist = true;
+            TrackItem toRemove = SelectedTrack;
+            ApplyTransition(_session.RemoveTrack(toRemove));
+
+            if (ReferenceEquals(SelectedTrack, toRemove))
+                SelectedTrack = null;
+        }
+
+        private void ClearPlaylist()
+        {
+            _hasUserModifiedPlaylist = true;
+            ApplyTransition(_session.Clear());
         }
 
         private async Task OpenFilesAsync()
         {
             IReadOnlyList<string> fileNames = _dialogService.PickAudioFiles();
-            if (fileNames.Count == 0) return;
+            if (fileNames == null || fileNames.Count == 0) return;
 
-            TrackLoadResult result = await _metadataService.LoadFromFilesAsync(fileNames);
-            ApplyTrackLoadResult(result);
+            _hasUserModifiedPlaylist = true;
+            try
+            {
+                TrackLoadResult result = await _metadataService.LoadFromFilesAsync(fileNames, _lifetimeCts.Token);
+                if (_disposed) return;
+                ApplyTrackLoadResult(result);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
         private async Task LoadFolderAsync()
@@ -283,8 +438,16 @@ namespace Task_3.ViewModels
             string folder = _dialogService.PickFolder();
             if (string.IsNullOrWhiteSpace(folder)) return;
 
-            TrackLoadResult result = await _metadataService.LoadFromFolderAsync(folder);
-            ApplyTrackLoadResult(result);
+            _hasUserModifiedPlaylist = true;
+            try
+            {
+                TrackLoadResult result = await _metadataService.LoadFromFolderAsync(folder, _lifetimeCts.Token);
+                if (_disposed) return;
+                ApplyTrackLoadResult(result);
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
         private async Task SavePlaylistAsync()
@@ -292,8 +455,15 @@ namespace Task_3.ViewModels
             string fileName = _dialogService.PickSavePlaylistFile();
             if (string.IsNullOrWhiteSpace(fileName)) return;
 
-            await _playlistStorage.SaveAsync(_playList.CreatePersistenceSnapshot(), fileName);
-            _dialogService.ShowInfo($"Плейлист сохранён \"{Path.GetFileName(fileName)}\"", "Отлично!");
+            try
+            {
+                await _playlistStorage.SaveAsync(_playList.CreatePersistenceSnapshot(), fileName, _lifetimeCts.Token);
+                if (_disposed) return;
+                _dialogService.ShowInfo($"Плейлист сохранён \"{Path.GetFileName(fileName)}\"", "Отлично!");
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
         private async Task LoadPlaylistAsync()
@@ -301,9 +471,27 @@ namespace Task_3.ViewModels
             string fileName = _dialogService.PickOpenPlaylistFile();
             if (string.IsNullOrWhiteSpace(fileName)) return;
 
-            IReadOnlyList<TrackItem> tracks = await _playlistStorage.LoadAsync(fileName);
-            ApplyTransition(_session.LoadTracks(tracks));
-            _dialogService.ShowInfo($"Плейлист загружен \"{Path.GetFileName(fileName)}\"", "Отлично!");
+            try
+            {
+                PlaylistLoadResult result = await _playlistStorage.LoadAsync(fileName, _lifetimeCts.Token);
+                if (_disposed) return;
+
+                if (!result.FileExists)
+                {
+                    _dialogService.ShowWarning($"Файл плейлиста не найден: \"{fileName}\".");
+                    return;
+                }
+
+                _hasUserModifiedPlaylist = true;
+                ApplyTransition(_session.LoadTracks(result.Tracks));
+                NotifyMissingTracksIfAny(result);
+                _dialogService.ShowInfo(
+                    $"Плейлист загружен \"{Path.GetFileName(fileName)}\" (треков: {result.Tracks.Count}).",
+                    "Отлично!");
+            }
+            catch (OperationCanceledException)
+            {
+            }
         }
 
         private void ApplyTrackLoadResult(TrackLoadResult result)
@@ -314,31 +502,97 @@ namespace Task_3.ViewModels
                 _dialogService.ShowWarning(string.Join(Environment.NewLine, result.Errors));
         }
 
+        private void NotifyMissingTracksIfAny(PlaylistLoadResult result)
+        {
+            if (result == null || result.MissingTrackPaths.Count == 0)
+                return;
+
+            IEnumerable<string> preview = result.MissingTrackPaths
+                .Take(MaxMissingPreviewItems)
+                .Select(FormatMissingEntry);
+
+            string details = string.Join(Environment.NewLine, preview);
+            int remaining = result.MissingTrackPaths.Count - MaxMissingPreviewItems;
+            string more = remaining > 0
+                ? $"{Environment.NewLine}... и ещё {remaining}"
+                : string.Empty;
+
+            _dialogService.ShowWarning(
+                $"Из плейлиста удалено отсутствующих треков: {result.MissingTrackPaths.Count}, так как диск с этими файлами не подключен (или файлы перемещены/удалены).{Environment.NewLine}{Environment.NewLine}{details}{more}",
+                "Отсутствующие файлы");
+        }
+
+        private static string FormatMissingEntry(string path)
+        {
+            try
+            {
+                string fileName = Path.GetFileName(path);
+                if (!string.IsNullOrWhiteSpace(fileName) && !string.Equals(fileName, path, StringComparison.OrdinalIgnoreCase))
+                    return $"• {fileName} ({path})";
+            }
+            catch (ArgumentException)
+            {
+            }
+
+            return $"• {path}";
+        }
+
         private void ApplyTransition(PlaybackTransition transition)
         {
             if (transition == null) return;
 
             if (transition.ClearSource)
             {
+                _isDraggingProgress = false;
+                _seekTrack = null;
+                SelectedTrack = null;
                 _audioPlayer.Unload();
                 ResetTrackDisplay();
+                NotifyPlaybackStateChanged();
                 return;
             }
 
             if (transition.TrackChanged && transition.Track != null)
             {
+                _isDraggingProgress = false;
+                _seekTrack = null;
+                ProgressMaximum = 0;
+
                 _audioPlayer.Load(transition.Track.Path);
+                if (!_audioPlayer.HasMedia)
+                {
+                    ResetTrackDisplay();
+                    NotifyPlaybackStateChanged();
+                    return;
+                }
+
                 UpdateTrackDisplay(transition.Track);
                 ResetProgressDisplay();
 
                 if (transition.ShouldPlay)
                     _audioPlayer.Play();
 
+                NotifyPlaybackStateChanged();
                 return;
             }
 
             if (transition.ShouldPlay)
             {
+                if (!_audioPlayer.HasMedia && transition.Track != null)
+                {
+                    ProgressMaximum = 0;
+                    _audioPlayer.Load(transition.Track.Path);
+                    if (!_audioPlayer.HasMedia)
+                    {
+                        ResetTrackDisplay();
+                        NotifyPlaybackStateChanged();
+                        return;
+                    }
+
+                    UpdateTrackDisplay(transition.Track);
+                    ResetProgressDisplay();
+                }
+
                 _audioPlayer.Play();
             }
             else if (transition.ShouldPause)
@@ -347,16 +601,20 @@ namespace Task_3.ViewModels
             }
             else if (transition.ShouldStop)
             {
+                _isDraggingProgress = false;
+                _seekTrack = null;
                 _audioPlayer.Stop();
                 ResetProgressDisplay();
             }
+
+            NotifyPlaybackStateChanged();
         }
 
         private void UpdateTrackDisplay(TrackItem track)
         {
-            TrackInfoText = $"{track.Artist}-{track.Title}({track.Duration})";
-            BitRateText = $"{track.BitRate}";
-            KhzText = $"{track.Khz}";
+            TrackInfoText = $"{track.DisplayTitle} ({track.Duration})";
+            BitRateText = string.IsNullOrWhiteSpace(track.BitRate) ? DefaultBitRate : track.BitRate;
+            KhzText = string.IsNullOrWhiteSpace(track.Khz) ? DefaultKhz : track.Khz;
         }
 
         private void ResetTrackDisplay()
@@ -365,6 +623,7 @@ namespace Task_3.ViewModels
             BitRateText = DefaultBitRate;
             KhzText = DefaultKhz;
             StatusText = NotPlayingStatus;
+            ProgressMaximum = 0;
             ResetProgressDisplay();
         }
 
@@ -374,39 +633,79 @@ namespace Task_3.ViewModels
             CurrentTimeText = DefaultTimeText;
         }
 
+        private void NotifyPlaybackStateChanged()
+        {
+            OnPropertyChanged(nameof(PlaybackState));
+            OnPropertyChanged(nameof(IsPlaying));
+            OnPropertyChanged(nameof(IsPaused));
+            OnPropertyChanged(nameof(HasLoadedMedia));
+            RaiseCommandsCanExecuteChanged();
+        }
+
+        private void RaiseCommandsCanExecuteChanged()
+        {
+            (PlayCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (PauseCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (StopCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (NextCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (PreviousCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (PlaySelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (ClearPlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SavePlaylistCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+        }
+
         private void AudioPlayer_MediaOpened(object sender, EventArgs e)
         {
+            if (_disposed) return;
+
+            OnPropertyChanged(nameof(HasLoadedMedia));
             if (_audioPlayer.Duration <= TimeSpan.Zero) return;
 
-            ProgressValue = 0;
             ProgressMaximum = _audioPlayer.Duration.TotalSeconds;
+            ProgressValue = 0;
         }
 
         private void AudioPlayer_MediaEnded(object sender, EventArgs e)
         {
+            if (_disposed) return;
+
+            _isDraggingProgress = false;
+            _seekTrack = null;
             ApplyTransition(_session.HandleMediaEnded());
         }
 
         private void AudioPlayer_MediaFailed(object sender, MediaErrorEventArgs e)
         {
+            if (_disposed) return;
+
+            _isDraggingProgress = false;
+            _seekTrack = null;
+            _session.HandleMediaFailed();
+            ProgressMaximum = 0;
+            ResetProgressDisplay();
+            StatusText = NotPlayingStatus;
+            NotifyPlaybackStateChanged();
+
             _dialogService.ShowWarning(e.Message);
         }
 
         private void AudioPlayer_PositionChanged(object sender, PlaybackPositionEventArgs e)
         {
+            if (_disposed) return;
+
             if (_audioPlayer.HasMedia && e.Duration > TimeSpan.Zero)
             {
-                StatusText = string.Format("{0} / {1}",
-                    e.Position.ToString(@"mm\:ss"),
-                    e.Duration.ToString(@"mm\:ss"));
-
                 if (!_isDraggingProgress)
                 {
                     ProgressMaximum = e.Duration.TotalSeconds;
                     ProgressValue = e.Position.TotalSeconds;
+                    StatusText = string.Format("{0} / {1}",
+                        DurationFormatter.Format(e.Position),
+                        DurationFormatter.Format(e.Duration));
                 }
             }
-            else
+            else if (!_audioPlayer.HasMedia)
             {
                 StatusText = NoFileSelectedStatus;
             }
@@ -415,11 +714,21 @@ namespace Task_3.ViewModels
         private void Tracks_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
             OnPropertyChanged(nameof(TotalTracks));
+            RaiseCommandsCanExecuteChanged();
         }
 
         private void ShowWarning(Exception ex)
         {
-            _dialogService.ShowWarning(ex.Message);
+            if (!_disposed)
+                _dialogService.ShowWarning(ex.Message);
+        }
+
+        private static double Clamp(double value, double min, double max)
+        {
+            if (double.IsNaN(value)) return min;
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
         }
     }
 }

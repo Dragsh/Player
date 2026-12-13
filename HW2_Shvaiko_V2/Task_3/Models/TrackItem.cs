@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -22,6 +24,7 @@ namespace Task_3.Models
                 _id = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(DisplayNumber));
+                OnPropertyChanged(nameof(DisplayHeader));
             }
         }
 
@@ -29,6 +32,56 @@ namespace Task_3.Models
         /// Порядковый номер трека для отображения в интерфейсе (с 1).
         /// </summary>
         public int DisplayNumber => _id + 1;
+
+        /// <summary>
+        /// Форматированное название без лишнего дефиса при пустом исполнителе.
+        /// </summary>
+        public string DisplayTitle
+        {
+            get
+            {
+                string artist = (Artist ?? string.Empty).Trim();
+                string title = (Title ?? string.Empty).Trim();
+
+                if (string.IsNullOrEmpty(artist))
+                    return title;
+
+                if (string.IsNullOrEmpty(title))
+                    return artist;
+
+                return $"{artist} - {title}";
+            }
+        }
+
+        /// <summary>
+        /// Полная строка трека для отображения в списке с порядковым номером.
+        /// </summary>
+        public string DisplayHeader => $"{DisplayNumber}. {DisplayTitle}";
+
+        /// <summary>
+        /// Подробная подсказка для длинных названий в плейлисте.
+        /// </summary>
+        public string ToolTipText
+        {
+            get
+            {
+                var lines = new List<string>();
+                if (!string.IsNullOrWhiteSpace(DisplayTitle))
+                    lines.Add(DisplayTitle);
+
+                if (!string.IsNullOrWhiteSpace(Album))
+                    lines.Add($"Альбом: {Album}");
+
+                string meta = BuildTechnicalSummary();
+                if (!string.IsNullOrEmpty(meta))
+                    lines.Add(meta);
+
+                if (!string.IsNullOrWhiteSpace(Path))
+                    lines.Add(Path);
+
+                return string.Join(Environment.NewLine, lines);
+            }
+        }
 
         public bool IsPlaying
         {
@@ -61,13 +114,29 @@ namespace Task_3.Models
             string khz)
         {
             _isPlaying = false;
-            Path = path;
-            Artist = artist;
-            Album = album;
-            Title = title;
-            Duration = duration;
-            BitRate = bitRate;
-            Khz = khz;
+            Path = path ?? string.Empty;
+            Artist = artist ?? string.Empty;
+            Album = album ?? string.Empty;
+            Title = title ?? string.Empty;
+            Duration = string.IsNullOrWhiteSpace(duration) ? "00:00" : duration;
+            BitRate = string.IsNullOrWhiteSpace(bitRate) ? "000" : bitRate;
+            Khz = string.IsNullOrWhiteSpace(khz) ? "00,0" : khz;
+        }
+
+        /// <summary>
+        /// Нормализует потенциально пустые поля (например, после десериализации неполного XML).
+        /// </summary>
+        public void NormalizeMetadata()
+        {
+            Path = Path ?? string.Empty;
+            Artist = Artist ?? string.Empty;
+            Album = Album ?? string.Empty;
+            Title = string.IsNullOrWhiteSpace(Title)
+                ? System.IO.Path.GetFileNameWithoutExtension(Path) ?? string.Empty
+                : Title;
+            Duration = string.IsNullOrWhiteSpace(Duration) ? "00:00" : Duration;
+            BitRate = string.IsNullOrWhiteSpace(BitRate) ? "000" : BitRate;
+            Khz = string.IsNullOrWhiteSpace(Khz) ? "00,0" : Khz;
         }
 
         /// <summary>
@@ -77,18 +146,31 @@ namespace Task_3.Models
         {
             Id = Id,
             IsPlaying = false,
-            Path = Path,
-            Artist = Artist,
-            Album = Album,
-            Title = Title,
-            Duration = Duration,
-            BitRate = BitRate,
-            Khz = Khz
+            Path = Path ?? string.Empty,
+            Artist = Artist ?? string.Empty,
+            Album = Album ?? string.Empty,
+            Title = Title ?? string.Empty,
+            Duration = Duration ?? "00:00",
+            BitRate = BitRate ?? "000",
+            Khz = Khz ?? "00,0"
         };
 
         protected virtual void OnPropertyChanged([CallerMemberName] string propertyName = null)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        private string BuildTechnicalSummary()
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(Duration))
+                parts.Add(Duration);
+            if (!string.IsNullOrWhiteSpace(BitRate))
+                parts.Add($"{BitRate} kbps");
+            if (!string.IsNullOrWhiteSpace(Khz))
+                parts.Add($"{Khz} kHz");
+
+            return string.Join(" | ", parts);
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,16 +43,30 @@ namespace Task_3.Tests.Fakes
         public TimeSpan Duration { get; set; }
         public bool HasMedia { get; set; }
 
+        public Func<string, string> FailLoadWithMessage { get; set; }
+
         public List<string> LoadedPaths { get; } = new List<string>();
         public int PlayCalls { get; private set; }
         public int PauseCalls { get; private set; }
         public int StopCalls { get; private set; }
         public int UnloadCalls { get; private set; }
-        public bool IsDisposed { get; private set; }
+        public int DisposeCalls { get; private set; }
+        public bool IsDisposed => DisposeCalls > 0;
 
         public void Load(string filePath)
         {
             LoadedPaths.Add(filePath);
+
+            string failureMessage = FailLoadWithMessage?.Invoke(filePath);
+            if (failureMessage != null)
+            {
+                HasMedia = false;
+                Duration = TimeSpan.Zero;
+                Position = TimeSpan.Zero;
+                MediaFailed?.Invoke(this, new MediaErrorEventArgs(failureMessage));
+                return;
+            }
+
             HasMedia = true;
         }
 
@@ -69,7 +84,7 @@ namespace Task_3.Tests.Fakes
             Position = TimeSpan.Zero;
         }
 
-        public void Dispose() => IsDisposed = true;
+        public void Dispose() => DisposeCalls++;
 
         public void RaiseMediaOpened(TimeSpan duration)
         {
@@ -85,6 +100,7 @@ namespace Task_3.Tests.Fakes
 
         public void RaiseMediaFailed(string message)
         {
+            HasMedia = false;
             MediaFailed?.Invoke(this, new MediaErrorEventArgs(message));
         }
 
@@ -103,6 +119,12 @@ namespace Task_3.Tests.Fakes
 
         public List<string[]> RequestedFileBatches { get; } = new List<string[]>();
         public List<string> RequestedFolders { get; } = new List<string>();
+
+        public bool IsSupportedAudioFile(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath)) return false;
+            return string.Equals(Path.GetExtension(filePath), ".mp3", StringComparison.OrdinalIgnoreCase);
+        }
 
         public Task<TrackLoadResult> LoadFromFilesAsync(
             IEnumerable<string> filePaths,
@@ -137,6 +159,11 @@ namespace Task_3.Tests.Fakes
         public Dictionary<string, IReadOnlyList<TrackItem>> StoredPlaylists { get; } =
             new Dictionary<string, IReadOnlyList<TrackItem>>(StringComparer.OrdinalIgnoreCase);
 
+        public Dictionary<string, IReadOnlyList<string>> MissingPathsByPlaylist { get; } =
+            new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
+        public Func<string, CancellationToken, Task<PlaylistLoadResult>> OnLoadAsync { get; set; }
+
         public List<(string Path, IReadOnlyList<TrackItem> Tracks)> SavedCalls { get; } =
             new List<(string, IReadOnlyList<TrackItem>)>();
 
@@ -159,20 +186,27 @@ namespace Task_3.Tests.Fakes
             return Task.CompletedTask;
         }
 
-        public Task<IReadOnlyList<TrackItem>> LoadAsync(
+        public Task<PlaylistLoadResult> LoadAsync(
             string filePath,
             CancellationToken cancellationToken = default)
         {
             LoadedPaths.Add(filePath);
 
+            if (OnLoadAsync != null)
+                return OnLoadAsync(filePath, cancellationToken);
+
             if (LoadException != null)
-                return Task.FromException<IReadOnlyList<TrackItem>>(LoadException);
+                return Task.FromException<PlaylistLoadResult>(LoadException);
 
             IReadOnlyList<TrackItem> tracks;
-            return Task.FromResult(
-                StoredPlaylists.TryGetValue(filePath, out tracks)
-                    ? tracks
-                    : Array.Empty<TrackItem>());
+            bool exists = StoredPlaylists.TryGetValue(filePath, out tracks);
+            if (!exists)
+                return Task.FromResult(PlaylistLoadResult.NotFound());
+
+            IReadOnlyList<string> missing;
+            MissingPathsByPlaylist.TryGetValue(filePath, out missing);
+
+            return Task.FromResult(new PlaylistLoadResult(true, tracks, missing));
         }
     }
 

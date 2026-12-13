@@ -97,6 +97,7 @@
     </Compile>
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Models\DurationFormatter.cs" />
     <Compile Include="Models\PlaybackSession.cs" />
     <Compile Include="Models\PlayList.cs" />
     <Compile Include="Models\TrackItem.cs" />
@@ -170,7 +171,7 @@
     <Resource Include="Imagies\lockiconsymbol.png" />
     <Resource Include="Imagies\cabinetdrawers.png" />
     <Resource Include="Imagies\songplaylist.ico" />
-    <Content Include="Music\02 Joga.mp3" />
+    <Content Include="02 Joga.mp3" />
     <Content Include="Music\02. Unsainted.mp3" />
     <Content Include="Music\11 - Bohemian Rhapsody.MP3" />
     <Content Include="Music\Aerosmith  - I Don%27t Want To Miss A Thing.mp3" />

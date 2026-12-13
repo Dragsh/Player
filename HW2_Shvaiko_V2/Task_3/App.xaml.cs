@@ -1,17 +1,40 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Configuration;
-using System.Data;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows;
+﻿using System.Windows;
+using Task_3.Models;
+using Task_3.Services;
+using Task_3.ViewModels;
 
 namespace Task_3
 {
     /// <summary>
-    /// Логика взаимодействия для App.xaml
+    /// Composition Root приложения: собирает граф зависимостей и управляет жизненным циклом.
     /// </summary>
     public partial class App : Application
     {
+        private MainViewModel _mainViewModel;
+
+        protected override void OnStartup(StartupEventArgs e)
+        {
+            base.OnStartup(e);
+
+            var playList = new PlayList();
+            var session = new PlaybackSession(playList);
+
+            _mainViewModel = new MainViewModel(
+                session,
+                new TagLibTrackMetadataService(),
+                new XmlPlaylistStorageService(),
+                new WpfAudioPlayerService(),
+                new WpfDialogService());
+
+            var window = new MainWindow(_mainViewModel);
+            MainWindow = window;
+            window.Show();
+        }
+
+        protected override void OnExit(ExitEventArgs e)
+        {
+            _mainViewModel?.Shutdown();
+            base.OnExit(e);
+        }
     }
 }
