@@ -457,5 +457,106 @@ namespace Task_3.Tests
             _viewModel.ResetBalance();
             Assert.AreEqual(0, _audioPlayer.Balance, 0.001);
         }
+
+        [TestMethod]
+        public void MainWindow_ProgressSliderTrackClick_SeeksImmediatelyOnMouseDown()
+        {
+            Exception threadException = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    if (System.Windows.Application.Current == null)
+                    {
+                        var app = new App();
+                        app.InitializeComponent();
+                    }
+
+                    var playList = new PlayList();
+                    TrackItem track = TestData.CreateTrack("Seekable");
+                    playList.AddTrack(track);
+                    var session = new PlaybackSession(playList);
+                    var audio = new FakeAudioPlayerService();
+                    var vm = new MainViewModel(
+                        session,
+                        new FakeTrackMetadataService(),
+                        new FakePlaylistStorageService(),
+                        audio,
+                        new FakeDialogService());
+
+                    var window = new MainWindow(vm)
+                    {
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000
+                    };
+
+                    try
+                    {
+                        window.Show();
+                        vm.PlayCommand.Execute(null);
+                        audio.RaiseMediaOpened(TimeSpan.FromSeconds(180));
+                        audio.RaisePositionChanged(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(180));
+                        window.UpdateLayout();
+
+                        var slider = (System.Windows.Controls.Slider)window.FindName("SbProgress");
+                        var trackControl = (System.Windows.Controls.Primitives.Track)slider.Template.FindName("PART_Track", slider);
+                        Assert.IsNotNull(trackControl);
+
+                        // 1. Проверяем, что IsMoveToPointEnabled включён и клик по бегунку Thumb не вызывает мгновенный SeekTo (не мешает плавному drag).
+                        Assert.IsTrue(slider.IsMoveToPointEnabled);
+
+                        var thumbDownArgs = new System.Windows.Input.MouseButtonEventArgs(
+                            System.Windows.Input.Mouse.PrimaryDevice,
+                            0,
+                            System.Windows.Input.MouseButton.Left)
+                        {
+                            RoutedEvent = System.Windows.UIElement.PreviewMouseLeftButtonDownEvent,
+                            Source = trackControl.Thumb
+                        };
+                        slider.RaiseEvent(thumbDownArgs);
+                        Assert.AreEqual(TimeSpan.FromSeconds(10), audio.Position,
+                            "Нажатие на бегунок Thumb должно оставлять перемотку для DragStarted/DragCompleted без рывка.");
+
+                        // 2. Проверяем точный одиночный клик по дорожке: имитируем, что базовый Slider уже установил
+                        // точное целевое значение (e.Handled = true), и убеждаемся, что повторное смещение не добавляется.
+                        slider.Value = 90;
+                        var trackDownArgs = new System.Windows.Input.MouseButtonEventArgs(
+                            System.Windows.Input.Mouse.PrimaryDevice,
+                            1,
+                            System.Windows.Input.MouseButton.Left)
+                        {
+                            RoutedEvent = System.Windows.UIElement.PreviewMouseLeftButtonDownEvent,
+                            Source = trackControl.IncreaseRepeatButton,
+                            Handled = true
+                        };
+
+                        slider.RaiseEvent(trackDownArgs);
+
+                        Assert.IsTrue(trackDownArgs.Handled);
+                        Assert.AreEqual(TimeSpan.FromSeconds(90), audio.Position,
+                            "Клик по дорожке должен устанавливать точную позицию без двойного смещения.");
+                        Assert.AreEqual(90, vm.ProgressValue, 0.001);
+                        Assert.AreEqual(90, slider.Value, 0.001);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    threadException = ex;
+                }
+            });
+
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            if (threadException != null)
+                Assert.Fail(threadException.ToString());
+        }
     }
 }

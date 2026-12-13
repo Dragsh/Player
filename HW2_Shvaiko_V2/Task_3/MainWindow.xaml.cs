@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Task_3.Models;
 using Task_3.ViewModels;
@@ -19,7 +20,6 @@ namespace Task_3
         private const double MinMarqueeDurationSeconds = 6.0;
 
         private readonly MainViewModel _viewModel;
-        private bool _isThumbDragging;
 
         public MainWindow(MainViewModel viewModel)
         {
@@ -27,6 +27,13 @@ namespace Task_3
 
             InitializeComponent();
             DataContext = _viewModel;
+
+            // Регистрируем с handledEventsToo=true, т.к. WPF Slider при IsMoveToPointEnabled=True
+            // перехватывает PreviewMouseLeftButtonDown и выставляет e.Handled = true ещё до instance-обработчиков.
+            SbProgress.AddHandler(
+                UIElement.PreviewMouseLeftButtonDownEvent,
+                new MouseButtonEventHandler(SbProgress_PreviewMouseLeftButtonDown),
+                handledEventsToo: true);
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -43,22 +50,79 @@ namespace Task_3
 
         private void SliderProgres_DragStarted(object sender, DragStartedEventArgs e)
         {
-            _isThumbDragging = true;
             _viewModel.BeginSeek();
         }
 
         private void SliderProgres_DragCompleted(object sender, DragCompletedEventArgs e)
         {
-            _isThumbDragging = false;
             _viewModel.EndSeek();
         }
 
-        private void SbProgress_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        private void SbProgress_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (_isThumbDragging)
+            if (!_viewModel.HasLoadedMedia)
                 return;
 
-            _viewModel.SeekTo(SbProgress.Value);
+            var track = SbProgress.Template?.FindName("PART_Track", SbProgress) as Track;
+            if (track?.Thumb != null && IsDescendantOf(e.OriginalSource as DependencyObject, track.Thumb))
+                return;
+
+            double targetSeconds;
+            if (e.Handled)
+            {
+                // При IsMoveToPointEnabled=True базовый Slider.OnPreviewMouseLeftButtonDown уже точно
+                // вычислил и записал новую позицию в SbProgress.Value. Повторный вызов Track.ValueFromPoint
+                // до прохода Arrange сложил бы смещение повторно (Value + delta от старого ThumbCenterOffset).
+                targetSeconds = SbProgress.Value;
+            }
+            else if (TryCalculateExactTrackValue(track, e, out double calculated))
+            {
+                targetSeconds = calculated;
+            }
+            else
+            {
+                targetSeconds = SbProgress.Value;
+            }
+
+            _viewModel.SeekTo(targetSeconds);
+            e.Handled = true;
+        }
+
+        private bool TryCalculateExactTrackValue(Track track, MouseButtonEventArgs e, out double value)
+        {
+            value = SbProgress.Value;
+            if (track == null || track.ActualWidth <= 0)
+                return false;
+
+            double thumbWidth = track.Thumb != null ? track.Thumb.ActualWidth : 0;
+            double usableWidth = track.ActualWidth - thumbWidth;
+            if (usableWidth <= 0)
+                return false;
+
+            Point pt = e.GetPosition(track);
+            double ratio = (pt.X - (thumbWidth / 2.0)) / usableWidth;
+            if (ratio < 0) ratio = 0;
+            if (ratio > 1) ratio = 1;
+
+            value = SbProgress.Minimum + ratio * (SbProgress.Maximum - SbProgress.Minimum);
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        private static bool IsDescendantOf(DependencyObject source, DependencyObject ancestor)
+        {
+            DependencyObject current = source;
+            while (current != null)
+            {
+                if (ReferenceEquals(current, ancestor))
+                    return true;
+
+                if (!(current is Visual))
+                    return false;
+
+                current = VisualTreeHelper.GetParent(current);
+            }
+
+            return false;
         }
 
         private void SbProgress_PreviewKeyUp(object sender, KeyEventArgs e)
