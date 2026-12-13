@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace Task_2.Models
+namespace Task_3.Models
 {
     /// <summary>
     /// Результат операции над очередью воспроизведения, описывающий требуемую реакцию UI/плеера.

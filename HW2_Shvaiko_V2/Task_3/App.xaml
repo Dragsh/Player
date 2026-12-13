@@ -1,7 +1,7 @@
-<Application x:Class="Task_2.App"
+<Application x:Class="Task_3.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:Task_2"
+             xmlns:local="clr-namespace:Task_3"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
 
@@ -21,9 +21,6 @@
                 <TextBlock x:Name="TxbDuration" Grid.Column="1" Width="60" FontSize="14"  Text="{Binding Path=Duration}"  TextAlignment="Center"/>
             </Grid>
 
-            <!-- Триггер данных - дополнительное оформление, в зависимости от значения данных
-                 в данном случае - от названия города, срабатывает на Ольгино 
-            -->
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Path=IsPlaying}" Value="true">
                     <Setter TargetName="TxbArtist" Property="Foreground" Value= "DarkGreen"/>

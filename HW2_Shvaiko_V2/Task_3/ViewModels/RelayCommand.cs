@@ -2,7 +2,7 @@ using System;
 using System.Threading.Tasks;
 using System.Windows.Input;
 
-namespace Task_2.ViewModels
+namespace Task_3.ViewModels
 {
     /// <summary>
     /// Синхронная реализация ICommand для привязки действий View к методам ViewModel.

@@ -2,11 +2,11 @@ using System;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls.Primitives;
-using Task_2.Models;
-using Task_2.Services;
-using Task_2.ViewModels;
+using Task_3.Models;
+using Task_3.Services;
+using Task_3.ViewModels;
 
-namespace Task_2
+namespace Task_3
 {
     /// <summary>
     /// View-слой главного окна: инициализирует DataContext и транслирует UI-жесты (Drag&Drop, перемотка, жизненный цикл окна).

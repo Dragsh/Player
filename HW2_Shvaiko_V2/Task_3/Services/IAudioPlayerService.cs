@@ -1,6 +1,6 @@
 using System;
 
-namespace Task_2.Services
+namespace Task_3.Services
 {
     public sealed class PlaybackPositionEventArgs : EventArgs
     {

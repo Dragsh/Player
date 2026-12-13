@@ -1,0 +1,126 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Task_3.Models;
+using Task_3.Tests.Fakes;
+
+namespace Task_3.Tests
+{
+    [TestClass]
+    public class PlayListTests
+    {
+        [TestMethod]
+        public void AddTrack_AssignsSequentialIdsAndIgnoresNull()
+        {
+            var playlist = new PlayList();
+            TrackItem first = TestData.CreateTrack("First");
+            TrackItem second = TestData.CreateTrack("Second");
+
+            playlist.AddTrack(null);
+            playlist.AddTrack(first);
+            playlist.AddTrack(second);
+
+            Assert.AreEqual(2, playlist.Tracks.Count);
+            Assert.AreEqual(0, first.Id);
+            Assert.AreEqual(1, second.Id);
+        }
+
+        [TestMethod]
+        public void AddTracks_AppendsNonNullTracksInOrder()
+        {
+            var playlist = new PlayList();
+            TrackItem t1 = TestData.CreateTrack("One");
+            TrackItem t2 = TestData.CreateTrack("Two");
+
+            playlist.AddTracks(new TrackItem[] { t1, null, t2 });
+            playlist.AddTracks(null);
+
+            Assert.AreEqual(2, playlist.Tracks.Count);
+            Assert.AreSame(t1, playlist.Tracks[0]);
+            Assert.AreSame(t2, playlist.Tracks[1]);
+            Assert.AreEqual(0, t1.Id);
+            Assert.AreEqual(1, t2.Id);
+        }
+
+        [TestMethod]
+        public void RemoveAt_ValidIndex_RemovesTrackAndReindexesRemaining()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("T0");
+            TrackItem t1 = TestData.CreateTrack("T1");
+            TrackItem t2 = TestData.CreateTrack("T2");
+            playlist.AddTracks(new[] { t0, t1, t2 });
+
+            bool removed = playlist.RemoveAt(0);
+
+            Assert.IsTrue(removed);
+            Assert.AreEqual(2, playlist.Tracks.Count);
+            Assert.AreSame(t1, playlist.Tracks[0]);
+            Assert.AreSame(t2, playlist.Tracks[1]);
+            Assert.AreEqual(0, t1.Id);
+            Assert.AreEqual(1, t2.Id);
+        }
+
+        [TestMethod]
+        public void RemoveAt_OutOfRange_ReturnsFalse()
+        {
+            var playlist = new PlayList();
+            playlist.AddTrack(TestData.CreateTrack("Only"));
+
+            Assert.IsFalse(playlist.RemoveAt(-1));
+            Assert.IsFalse(playlist.RemoveAt(1));
+            Assert.AreEqual(1, playlist.Tracks.Count);
+        }
+
+        [TestMethod]
+        public void ReplaceAll_ReplacesTracksResetsIsPlayingAndReindexes()
+        {
+            var playlist = new PlayList();
+            playlist.AddTrack(TestData.CreateTrack("Old"));
+
+            TrackItem incoming1 = TestData.CreateTrack("New1");
+            incoming1.IsPlaying = true;
+            incoming1.Id = 99;
+            TrackItem incoming2 = TestData.CreateTrack("New2");
+
+            playlist.ReplaceAll(new TrackItem[] { null, incoming1, incoming2 });
+
+            Assert.AreEqual(2, playlist.Tracks.Count);
+            Assert.IsFalse(incoming1.IsPlaying);
+            Assert.AreEqual(0, incoming1.Id);
+            Assert.AreEqual(1, incoming2.Id);
+        }
+
+        [TestMethod]
+        public void CreatePersistenceSnapshot_ClonesTracksWithNeutralIsPlaying()
+        {
+            var playlist = new PlayList();
+            TrackItem active = TestData.CreateTrack("Active");
+            active.IsPlaying = true;
+            playlist.AddTrack(active);
+
+            IReadOnlyList<TrackItem> snapshot = playlist.CreatePersistenceSnapshot();
+
+            Assert.AreEqual(1, snapshot.Count);
+            Assert.AreNotSame(active, snapshot.Single());
+            Assert.IsFalse(snapshot[0].IsPlaying);
+            Assert.IsTrue(active.IsPlaying);
+            Assert.AreEqual(active.Title, snapshot[0].Title);
+            Assert.AreEqual(active.Path, snapshot[0].Path);
+            Assert.AreEqual(active.Id, snapshot[0].Id);
+        }
+
+        [TestMethod]
+        public void IndexOf_ReturnsMatchingIndexOrMinusOne()
+        {
+            var playlist = new PlayList();
+            TrackItem track = TestData.CreateTrack("Present");
+            TrackItem absent = TestData.CreateTrack("Absent");
+            playlist.AddTrack(track);
+
+            Assert.AreEqual(0, playlist.IndexOf(track));
+            Assert.AreEqual(-1, playlist.IndexOf(absent));
+            Assert.AreEqual(-1, playlist.IndexOf(null));
+        }
+    }
+}

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Task_2.ViewModels
+namespace Task_3.ViewModels
 {
     /// <summary>
     /// Базовый класс для ViewModel с реализацией INotifyPropertyChanged.

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace Task_2.Services
+namespace Task_3.Services
 {
     /// <summary>
     /// Абстракция файловых диалогов и пользовательских уведомлений.

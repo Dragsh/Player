@@ -5,10 +5,10 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Input;
-using Task_2.Models;
-using Task_2.Services;
+using Task_3.Models;
+using Task_3.Services;
 
-namespace Task_2.ViewModels
+namespace Task_3.ViewModels
 {
     /// <summary>
     /// Главная ViewModel плеера, координирующая состояние воспроизведения, плейлист и сервисы.

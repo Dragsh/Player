@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 
-namespace Task_2
+namespace Task_3
 {
     /// <summary>
     /// Логика взаимодействия для App.xaml

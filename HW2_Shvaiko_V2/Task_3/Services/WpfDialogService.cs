@@ -4,7 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 
-namespace Task_2.Services
+namespace Task_3.Services
 {
     /// <summary>
     /// WPF-реализация диалогов выбора файлов, папок и показа сообщений.

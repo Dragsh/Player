@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-using Task_2.Models;
+using Task_3.Models;
 
-namespace Task_2.Services
+namespace Task_3.Services
 {
     /// <summary>
     /// Сервис асинхронного сохранения и загрузки плейлиста.

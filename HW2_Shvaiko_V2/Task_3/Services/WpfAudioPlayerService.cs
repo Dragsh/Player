@@ -3,7 +3,7 @@ using System.IO;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace Task_2.Services
+namespace Task_3.Services
 {
     /// <summary>
     /// Реализация аудиодвижка поверх WPF MediaPlayer и DispatcherTimer.

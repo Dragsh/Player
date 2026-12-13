@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace Task_2.Models
+namespace Task_3.Models
 {
     /// <summary>
     /// Упорядоченная коллекция треков в памяти без логики сериализации и файлового I/O.

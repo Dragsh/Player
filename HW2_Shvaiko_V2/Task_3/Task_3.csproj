@@ -6,9 +6,9 @@
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
     <ProjectGuid>{78A1FFF4-0B1E-4DBB-9CFF-C06BCF32B63C}</ProjectGuid>
     <OutputType>WinExe</OutputType>
-    <RootNamespace>Task_2</RootNamespace>
+    <RootNamespace>Task_3</RootNamespace>
     <AssemblyName>Task_3</AssemblyName>
-    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <WarningLevel>4</WarningLevel>

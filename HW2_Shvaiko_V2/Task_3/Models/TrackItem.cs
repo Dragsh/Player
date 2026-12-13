@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Task_2.Models
+namespace Task_3.Models
 {
     /// <summary>
     /// Чистая доменная модель аудиодорожки без зависимостей от файловой системы и UI.
