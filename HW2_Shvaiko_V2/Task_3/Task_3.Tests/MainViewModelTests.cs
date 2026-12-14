@@ -468,7 +468,10 @@ namespace Task_3.Tests
                 {
                     if (System.Windows.Application.Current == null)
                     {
-                        var app = new App();
+                        var app = new App
+                        {
+                            ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
+                        };
                         app.InitializeComponent();
                     }
 
@@ -557,6 +560,241 @@ namespace Task_3.Tests
 
             if (threadException != null)
                 Assert.Fail(threadException.ToString());
+        }
+
+        [TestMethod]
+        public void MultiSelection_UpdatesCountHeaderToolTipAndSelectAllCommand()
+        {
+            Assert.IsFalse(_viewModel.SelectAllCommand.CanExecute(null));
+            Assert.AreEqual(0, _viewModel.SelectedTrackCount);
+            Assert.AreEqual("Плейлист", _viewModel.PlaylistHeaderText);
+            Assert.AreEqual("Удалить трек (ПКМ — очистить плейлист)", _viewModel.RemoveButtonToolTip);
+
+            TrackItem t1 = TestData.CreateTrack("One");
+            TrackItem t2 = TestData.CreateTrack("Two");
+            TrackItem t3 = TestData.CreateTrack("Three");
+            _playList.AddTracks(new[] { t1, t2, t3 });
+
+            Assert.IsTrue(_viewModel.SelectAllCommand.CanExecute(null));
+
+            _viewModel.UpdateSelectedTracks(new[] { t1 });
+            Assert.AreEqual(1, _viewModel.SelectedTrackCount);
+            Assert.AreEqual("Плейлист", _viewModel.PlaylistHeaderText);
+            Assert.AreEqual("Удалить трек (ПКМ — очистить плейлист)", _viewModel.RemoveButtonToolTip);
+
+            _viewModel.UpdateSelectedTracks(new[] { t3, t1 });
+            Assert.AreEqual(2, _viewModel.SelectedTrackCount);
+            Assert.AreSame(t1, _viewModel.SelectedTracks[0]);
+            Assert.AreSame(t3, _viewModel.SelectedTracks[1]);
+            Assert.AreEqual("Плейлист — выбрано: 2", _viewModel.PlaylistHeaderText);
+            Assert.AreEqual("Удалить выбранные треки (2) (ПКМ — очистить плейлист)", _viewModel.RemoveButtonToolTip);
+            Assert.IsTrue(_viewModel.RemoveSelectedTrackCommand.CanExecute(null));
+
+            int syncRequests = 0;
+            _viewModel.SelectionSyncRequested += (s, e) => syncRequests++;
+            _viewModel.SelectAllCommand.Execute(null);
+
+            Assert.AreEqual(3, _viewModel.SelectedTrackCount);
+            Assert.AreEqual("Плейлист — выбрано: 3", _viewModel.PlaylistHeaderText);
+            Assert.AreEqual("Удалить выбранные треки (3) (ПКМ — очистить плейлист)", _viewModel.RemoveButtonToolTip);
+            Assert.AreEqual(1, syncRequests);
+        }
+
+        [TestMethod]
+        public void RemoveSelectedTracks_BatchDeletion_SelectsNearestSurvivingAndHandlesPlayingAndEmpty()
+        {
+            TrackItem t0 = TestData.CreateTrack("T0", path: @"C:\Music\t0.mp3");
+            TrackItem t1 = TestData.CreateTrack("T1", path: @"C:\Music\t1.mp3");
+            TrackItem t2 = TestData.CreateTrack("T2", path: @"C:\Music\t2.mp3");
+            TrackItem t3 = TestData.CreateTrack("T3", path: @"C:\Music\t3.mp3");
+            TrackItem t4 = TestData.CreateTrack("T4", path: @"C:\Music\t4.mp3");
+            _playList.AddTracks(new[] { t0, t1, t2, t3, t4 });
+
+            // Играет t2; выделяем t1 и t2 -> после удаления остаются [t0, t3, t4],
+            // воспроизведение переходит на t3, а выделение — на позицию первого удалённого (индекс 1 -> t3).
+            _viewModel.PlaySelectedCommand.Execute(t2);
+            _viewModel.UpdateSelectedTracks(new[] { t1, t2 });
+
+            _viewModel.RemoveSelectedTrackCommand.Execute(null);
+
+            Assert.AreEqual(3, _viewModel.TotalTracks);
+            Assert.AreSame(t0, _viewModel.Tracks[0]);
+            Assert.AreSame(t3, _viewModel.Tracks[1]);
+            Assert.AreSame(t4, _viewModel.Tracks[2]);
+            Assert.AreSame(t3, _session.CurrentTrack);
+            Assert.IsTrue(_viewModel.IsPlaying);
+            Assert.AreEqual(t3.Path, _audioPlayer.LoadedPaths[_audioPlayer.LoadedPaths.Count - 1]);
+            Assert.AreEqual(1, _viewModel.SelectedTrackCount);
+            Assert.AreSame(t3, _viewModel.SelectedTrack);
+            Assert.AreEqual("Плейлист", _viewModel.PlaylistHeaderText);
+
+            // Удаляем хвост [t3, t4] -> остаётся t0, он же становится выделенным и начинает играть.
+            _viewModel.UpdateSelectedTracks(new[] { t3, t4 });
+            _viewModel.RemoveSelectedTrackCommand.Execute(null);
+
+            Assert.AreEqual(1, _viewModel.TotalTracks);
+            Assert.AreSame(t0, _viewModel.Tracks[0]);
+            Assert.AreSame(t0, _viewModel.SelectedTrack);
+            Assert.AreSame(t0, _session.CurrentTrack);
+            Assert.IsTrue(_viewModel.IsPlaying);
+
+            // Удаляем последний оставшийся трек -> плейлист пуст, выделение пустое, источник выгружен.
+            _viewModel.RemoveSelectedTrackCommand.Execute(null);
+
+            Assert.AreEqual(0, _viewModel.TotalTracks);
+            Assert.AreEqual(0, _viewModel.SelectedTrackCount);
+            Assert.IsNull(_viewModel.SelectedTrack);
+            Assert.IsFalse(_viewModel.IsPlaying);
+            Assert.IsFalse(_viewModel.RemoveSelectedTrackCommand.CanExecute(null));
+            Assert.AreEqual(1, _audioPlayer.UnloadCalls);
+        }
+
+        [TestMethod]
+        public void MainWindow_MultiSelectHeaderToolTipAndShortcuts_SynchronizeWithListBox()
+        {
+            Exception threadException = null;
+            var thread = new System.Threading.Thread(() =>
+            {
+                try
+                {
+                    if (System.Windows.Application.Current == null)
+                    {
+                        var app = new App
+                        {
+                            ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown
+                        };
+                        app.InitializeComponent();
+                    }
+
+                    var playList = new PlayList();
+                    TrackItem t0 = TestData.CreateTrack("First");
+                    TrackItem t1 = TestData.CreateTrack("Second");
+                    TrackItem t2 = TestData.CreateTrack("Third");
+                    TrackItem t3 = TestData.CreateTrack("Fourth");
+                    playList.AddTracks(new[] { t0, t1, t2, t3 });
+
+                    var session = new PlaybackSession(playList);
+                    var audio = new FakeAudioPlayerService();
+                    var vm = new MainViewModel(
+                        session,
+                        new FakeTrackMetadataService(),
+                        new FakePlaylistStorageService(),
+                        audio,
+                        new FakeDialogService());
+
+                    var window = new MainWindow(vm)
+                    {
+                        ShowInTaskbar = false,
+                        Left = -3000,
+                        Top = -3000
+                    };
+
+                    try
+                    {
+                        window.Show();
+                        FlushDispatcher();
+                        window.UpdateLayout();
+
+                        var listBox = (System.Windows.Controls.ListBox)window.FindName("LbxTreks");
+                        var groupBox = (System.Windows.Controls.GroupBox)window.FindName("PlaylistGroupBox");
+                        var removeButton = (System.Windows.Controls.Button)window.FindName("BtnRemoveTrack");
+
+                        Assert.AreEqual(System.Windows.Controls.SelectionMode.Extended, listBox.SelectionMode);
+                        Assert.AreEqual("Плейлист", groupBox.Header);
+                        Assert.AreEqual("Удалить трек (ПКМ — очистить плейлист)", removeButton.ToolTip);
+
+                        // Проверяем наличие Window-level горячих клавиш Ctrl+A и Delete.
+                        bool hasCtrlA = false;
+                        bool hasDelete = false;
+                        foreach (System.Windows.Input.InputBinding binding in window.InputBindings)
+                        {
+                            if (binding is System.Windows.Input.KeyBinding kb)
+                            {
+                                if (kb.Key == System.Windows.Input.Key.A && kb.Modifiers == System.Windows.Input.ModifierKeys.Control)
+                                    hasCtrlA = ReferenceEquals(kb.Command, vm.SelectAllCommand);
+                                if (kb.Key == System.Windows.Input.Key.Delete && kb.Modifiers == System.Windows.Input.ModifierKeys.None)
+                                    hasDelete = ReferenceEquals(kb.Command, vm.RemoveSelectedTrackCommand);
+                            }
+                        }
+
+                        Assert.IsTrue(hasCtrlA, "Окно должно обрабатывать Ctrl+A через SelectAllCommand.");
+                        Assert.IsTrue(hasDelete, "Окно должно обрабатывать Delete через RemoveSelectedTrackCommand.");
+
+                        // Выделяем два несмежных трека в ListBox -> проверяем синхронизацию с ViewModel, GroupBox и ToolTip.
+                        listBox.SelectedItems.Add(t1);
+                        listBox.SelectedItems.Add(t3);
+                        FlushDispatcher();
+
+                        Assert.AreEqual(2, vm.SelectedTrackCount);
+                        Assert.AreEqual("Плейлист — выбрано: 2", groupBox.Header);
+                        Assert.AreEqual("Удалить выбранные треки (2) (ПКМ — очистить плейлист)", removeButton.ToolTip);
+
+                        // Удаляем выбранные треки кнопкой/командой -> остаются [t0, t2], в ListBox выделен t2 (позиция 1).
+                        vm.RemoveSelectedTrackCommand.Execute(null);
+                        FlushDispatcher();
+
+                        Assert.AreEqual(2, vm.TotalTracks);
+                        Assert.AreEqual(1, listBox.SelectedItems.Count);
+                        Assert.AreSame(t2, listBox.SelectedItems[0]);
+                        Assert.AreEqual("Плейлист", groupBox.Header);
+                        Assert.AreEqual("Удалить трек (ПКМ — очистить плейлист)", removeButton.ToolTip);
+
+                        // Выделяем всё через SelectAllCommand (эквивалент Ctrl+A при фокусе на кнопке панели).
+                        removeButton.Focus();
+                        vm.SelectAllCommand.Execute(null);
+                        FlushDispatcher();
+
+                        Assert.AreEqual(2, listBox.SelectedItems.Count);
+                        Assert.AreEqual("Плейлист — выбрано: 2", groupBox.Header);
+
+                        // Имитируем нажатие клавиши Delete при фокусе на кнопке панели -> удаляются все треки.
+                        var deleteArgs = new System.Windows.Input.KeyEventArgs(
+                            System.Windows.Input.Keyboard.PrimaryDevice,
+                            System.Windows.PresentationSource.FromVisual(window),
+                            0,
+                            System.Windows.Input.Key.Delete)
+                        {
+                            RoutedEvent = System.Windows.UIElement.KeyDownEvent
+                        };
+                        removeButton.RaiseEvent(deleteArgs);
+                        FlushDispatcher();
+
+                        Assert.AreEqual(0, vm.TotalTracks);
+                        Assert.AreEqual(0, listBox.SelectedItems.Count);
+                        Assert.AreEqual("Плейлист", groupBox.Header);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    threadException = ex;
+                }
+            });
+
+            thread.SetApartmentState(System.Threading.ApartmentState.STA);
+            thread.Start();
+            thread.Join();
+
+            if (threadException != null)
+                Assert.Fail(threadException.ToString());
+        }
+
+        private static void FlushDispatcher()
+        {
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new System.Windows.Threading.DispatcherOperationCallback(f =>
+                {
+                    ((System.Windows.Threading.DispatcherFrame)f).Continue = false;
+                    return null;
+                }),
+                frame);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
         }
     }
 }

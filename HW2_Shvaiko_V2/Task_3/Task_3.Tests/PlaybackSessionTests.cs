@@ -224,6 +224,99 @@ namespace Task_3.Tests
         }
 
         [TestMethod]
+        public void RemoveTracks_NonCurrentTracks_PreservesPlaybackAndPurgesShuffleHistory()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("T0");
+            TrackItem t1 = TestData.CreateTrack("T1");
+            TrackItem t2 = TestData.CreateTrack("T2");
+            TrackItem t3 = TestData.CreateTrack("T3");
+            playlist.AddTracks(new[] { t0, t1, t2, t3 });
+
+            var session = new PlaybackSession(playlist, (min, max) => 0) { IsShuffle = true };
+            session.SelectAndPlay(t0);
+            session.SelectAndPlay(t1);
+            session.SelectAndPlay(t2);
+
+            // В истории перемешивания сейчас [t0, t1]; удаляем t1 и t3 — текущий t2 не затронут.
+            PlaybackTransition result = session.RemoveTracks(new[] { t1, t3 });
+
+            Assert.AreSame(PlaybackTransition.None, result);
+            Assert.AreSame(t2, session.CurrentTrack);
+            Assert.IsTrue(session.IsPlaying);
+            Assert.AreEqual(2, playlist.Tracks.Count);
+
+            // Previous в Shuffle должен пропустить удалённый t1 и вернуть t0 из истории.
+            PlaybackTransition prev = session.Previous();
+            Assert.AreSame(t0, prev.Track);
+            Assert.AreSame(t0, session.CurrentTrack);
+        }
+
+        [TestMethod]
+        public void RemoveTracks_IncludingPlayingCurrentTrack_SwitchesToNearestSurvivingAndPreservesPlaying()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("T0");
+            TrackItem t1 = TestData.CreateTrack("T1");
+            TrackItem t2 = TestData.CreateTrack("T2");
+            TrackItem t3 = TestData.CreateTrack("T3");
+            TrackItem t4 = TestData.CreateTrack("T4");
+            playlist.AddTracks(new[] { t0, t1, t2, t3, t4 });
+
+            var session = new PlaybackSession(playlist);
+            session.SelectAndPlay(t2);
+
+            // Удаляем [t0, t2, t3] — ближайший выживший после t2 это t4.
+            PlaybackTransition toT4 = session.RemoveTracks(new[] { t0, t2, t3 });
+            Assert.AreEqual(2, playlist.Tracks.Count);
+            Assert.AreSame(t4, session.CurrentTrack);
+            Assert.IsTrue(session.IsPlaying);
+            Assert.IsTrue(t4.IsPlaying);
+            Assert.IsFalse(t2.IsPlaying);
+            Assert.IsTrue(toT4.TrackChanged);
+            Assert.IsTrue(toT4.ShouldPlay);
+            Assert.IsFalse(toT4.ClearSource);
+
+            // Удаляем хвост [t4] — переключаемся на последний выживший t1.
+            PlaybackTransition toT1 = session.RemoveTracks(new[] { t4 });
+            Assert.AreEqual(1, playlist.Tracks.Count);
+            Assert.AreSame(t1, session.CurrentTrack);
+            Assert.IsTrue(session.IsPlaying);
+            Assert.IsTrue(toT1.TrackChanged);
+            Assert.IsTrue(toT1.ShouldPlay);
+        }
+
+        [TestMethod]
+        public void RemoveTracks_IncludingPausedCurrentTrack_SwitchesStoppedAndClearWhenAllDeleted()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("T0");
+            TrackItem t1 = TestData.CreateTrack("T1");
+            TrackItem t2 = TestData.CreateTrack("T2");
+            playlist.AddTracks(new[] { t0, t1, t2 });
+
+            var session = new PlaybackSession(playlist);
+            session.SelectAndPlay(t1);
+            session.Pause();
+
+            PlaybackTransition switched = session.RemoveTracks(new[] { t1, t2 });
+            Assert.AreEqual(1, playlist.Tracks.Count);
+            Assert.AreSame(t0, session.CurrentTrack);
+            Assert.AreEqual(PlaybackState.Stopped, session.State);
+            Assert.IsTrue(switched.TrackChanged);
+            Assert.IsFalse(switched.ShouldPlay);
+            Assert.IsTrue(switched.ShouldStop);
+            Assert.IsFalse(switched.ClearSource);
+
+            PlaybackTransition cleared = session.RemoveTracks(new[] { t0 });
+            Assert.AreEqual(0, playlist.Tracks.Count);
+            Assert.IsNull(session.CurrentTrack);
+            Assert.AreEqual(PlaybackState.Stopped, session.State);
+            Assert.IsTrue(cleared.ClearSource);
+            Assert.IsTrue(cleared.ShouldStop);
+        }
+
+        [TestMethod]
         public void ClearAndLoadTracks_ResetCurrentTrackAndClearSource()
         {
             var playlist = new PlayList();

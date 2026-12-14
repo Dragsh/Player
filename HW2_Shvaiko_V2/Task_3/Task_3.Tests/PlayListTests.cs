@@ -79,6 +79,54 @@ namespace Task_3.Tests
         }
 
         [TestMethod]
+        public void RemoveTracks_NonContiguousAndDuplicates_RemovesMatchingAndReindexesOnce()
+        {
+            var playlist = new PlayList();
+            TrackItem t0 = TestData.CreateTrack("T0");
+            TrackItem t1 = TestData.CreateTrack("T1");
+            TrackItem t2 = TestData.CreateTrack("T2");
+            TrackItem t3 = TestData.CreateTrack("T3");
+            TrackItem t4 = TestData.CreateTrack("T4");
+            TrackItem absent = TestData.CreateTrack("Absent");
+            playlist.AddTracks(new[] { t0, t1, t2, t3, t4 });
+
+            int idChangeEventsForT4 = 0;
+            t4.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(TrackItem.Id))
+                    idChangeEventsForT4++;
+            };
+
+            int removed = playlist.RemoveTracks(new TrackItem[] { t3, null, t1, t3, absent });
+
+            Assert.AreEqual(2, removed);
+            Assert.AreEqual(3, playlist.Tracks.Count);
+            Assert.AreSame(t0, playlist.Tracks[0]);
+            Assert.AreSame(t2, playlist.Tracks[1]);
+            Assert.AreSame(t4, playlist.Tracks[2]);
+            Assert.AreEqual(0, t0.Id);
+            Assert.AreEqual(1, t2.Id);
+            Assert.AreEqual(2, t4.Id);
+            Assert.AreEqual(3, t4.DisplayNumber);
+            Assert.AreEqual(1, idChangeEventsForT4, "Индексы должны пересчитываться ровно один раз после пакетного удаления.");
+        }
+
+        [TestMethod]
+        public void RemoveTracks_NullEmptyOrAbsent_ReturnsZero()
+        {
+            var playlist = new PlayList();
+            TrackItem only = TestData.CreateTrack("Only");
+            TrackItem absent = TestData.CreateTrack("Absent");
+            playlist.AddTrack(only);
+
+            Assert.AreEqual(0, playlist.RemoveTracks(null));
+            Assert.AreEqual(0, playlist.RemoveTracks(new TrackItem[0]));
+            Assert.AreEqual(0, playlist.RemoveTracks(new[] { absent }));
+            Assert.AreEqual(1, playlist.Tracks.Count);
+            Assert.AreSame(only, playlist.Tracks[0]);
+        }
+
+        [TestMethod]
         public void ReplaceAll_ReplacesTracksResetsIsPlayingAndReindexes()
         {
             var playlist = new PlayList();

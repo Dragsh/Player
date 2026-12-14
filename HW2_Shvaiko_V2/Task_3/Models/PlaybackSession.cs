@@ -258,21 +258,65 @@ namespace Task_3.Models
 
         public PlaybackTransition RemoveTrack(TrackItem track)
         {
-            int removedIndex = PlayList.IndexOf(track);
-            if (removedIndex < 0)
+            if (track == null)
                 return PlaybackTransition.None;
 
-            _shuffleHistory.RemoveAll(t => ReferenceEquals(t, track));
+            return RemoveTracks(new[] { track });
+        }
 
-            if (!ReferenceEquals(track, CurrentTrack))
+        /// <summary>
+        /// Пакетно удаляет переданные треки из плейлиста, очищает их из истории перемешивания
+        /// и при удалении текущего трека переключает сессию на ближайший оставшийся трек.
+        /// </summary>
+        public PlaybackTransition RemoveTracks(IEnumerable<TrackItem> tracks)
+        {
+            if (tracks == null)
+                return PlaybackTransition.None;
+
+            var requested = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            foreach (TrackItem track in tracks)
             {
-                PlayList.RemoveAt(removedIndex);
+                if (track != null)
+                    requested.Add(track);
+            }
+
+            if (requested.Count == 0)
+                return PlaybackTransition.None;
+
+            var presentToRemove = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            int currentOriginalIndex = -1;
+            int removedBeforeCurrent = 0;
+
+            for (int i = 0; i < PlayList.Tracks.Count; i++)
+            {
+                TrackItem item = PlayList.Tracks[i];
+                bool isCurrent = ReferenceEquals(item, CurrentTrack);
+                if (isCurrent)
+                    currentOriginalIndex = i;
+
+                if (requested.Contains(item))
+                {
+                    presentToRemove.Add(item);
+                    if (currentOriginalIndex < 0)
+                        removedBeforeCurrent++;
+                }
+            }
+
+            if (presentToRemove.Count == 0)
+                return PlaybackTransition.None;
+
+            _shuffleHistory.RemoveAll(t => presentToRemove.Contains(t));
+
+            bool removingCurrent = CurrentTrack != null && presentToRemove.Contains(CurrentTrack);
+            if (!removingCurrent)
+            {
+                PlayList.RemoveTracks(presentToRemove);
                 return PlaybackTransition.None;
             }
 
             bool wasPlaying = IsPlaying;
             SetCurrentTrack(null);
-            PlayList.RemoveAt(removedIndex);
+            PlayList.RemoveTracks(presentToRemove);
 
             if (PlayList.Tracks.Count == 0)
             {
@@ -280,11 +324,13 @@ namespace Task_3.Models
                 return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
             }
 
-            int neighborIndex = removedIndex < PlayList.Tracks.Count
-                ? removedIndex
-                : PlayList.Tracks.Count - 1;
+            int survivingIndex = currentOriginalIndex - removedBeforeCurrent;
+            if (survivingIndex < 0)
+                survivingIndex = 0;
+            else if (survivingIndex >= PlayList.Tracks.Count)
+                survivingIndex = PlayList.Tracks.Count - 1;
 
-            SetCurrentTrack(PlayList.Tracks[neighborIndex]);
+            SetCurrentTrack(PlayList.Tracks[survivingIndex]);
             State = wasPlaying ? PlaybackState.Playing : PlaybackState.Stopped;
             return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: wasPlaying, shouldPause: false, shouldStop: !wasPlaying, clearSource: false);
         }

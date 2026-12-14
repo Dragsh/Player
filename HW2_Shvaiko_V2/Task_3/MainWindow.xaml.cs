@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -20,6 +21,8 @@ namespace Task_3
         private const double MinMarqueeDurationSeconds = 6.0;
 
         private readonly MainViewModel _viewModel;
+        private bool _isSyncingSelection;
+        private bool _restorePlaylistFocusOnNextSync;
 
         public MainWindow(MainViewModel viewModel)
         {
@@ -27,6 +30,10 @@ namespace Task_3
 
             InitializeComponent();
             DataContext = _viewModel;
+            _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
+
+            if (_viewModel.SelectedTrackCount > 0)
+                SyncListBoxSelectionFromViewModel();
 
             // Регистрируем с handledEventsToo=true, т.к. WPF Slider при IsMoveToPointEnabled=True
             // перехватывает PreviewMouseLeftButtonDown и выставляет e.Handled = true ещё до instance-обработчиков.
@@ -44,8 +51,19 @@ namespace Task_3
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
             _viewModel.Shutdown();
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Delete &&
+                LbxTreks.IsKeyboardFocusWithin &&
+                _viewModel.RemoveSelectedTrackCommand.CanExecute(null))
+            {
+                _restorePlaylistFocusOnNextSync = true;
+            }
         }
 
         private void SliderProgres_DragStarted(object sender, DragStartedEventArgs e)
@@ -195,14 +213,82 @@ namespace Task_3
             await _viewModel.AddFilesAsync(paths);
         }
 
+        private void LbxTreks_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isSyncingSelection)
+                return;
+
+            _viewModel.UpdateSelectedTracks(LbxTreks.SelectedItems.OfType<TrackItem>());
+        }
+
+        private void ViewModel_SelectionSyncRequested(object sender, EventArgs e)
+        {
+            SyncListBoxSelectionFromViewModel();
+        }
+
+        private void SyncListBoxSelectionFromViewModel()
+        {
+            bool shouldRestoreFocus = _restorePlaylistFocusOnNextSync || LbxTreks.IsKeyboardFocusWithin;
+            _restorePlaylistFocusOnNextSync = false;
+
+            _isSyncingSelection = true;
+            try
+            {
+                if (_viewModel.SelectedTrackCount == 0)
+                {
+                    LbxTreks.SelectedItems.Clear();
+                }
+                else if (_viewModel.SelectedTrackCount == _viewModel.TotalTracks && _viewModel.TotalTracks > 0)
+                {
+                    LbxTreks.SelectAll();
+                }
+                else
+                {
+                    LbxTreks.SelectedItems.Clear();
+                    foreach (TrackItem track in _viewModel.SelectedTracks)
+                        LbxTreks.SelectedItems.Add(track);
+                }
+            }
+            finally
+            {
+                _isSyncingSelection = false;
+            }
+
+            TrackItem primary = _viewModel.SelectedTrack;
+            if (primary == null)
+                return;
+
+            LbxTreks.ScrollIntoView(primary);
+
+            if (shouldRestoreFocus && _viewModel.SelectedTrackCount == 1)
+                FocusListBoxItem(primary);
+        }
+
+        private void FocusListBoxItem(TrackItem track)
+        {
+            var container = LbxTreks.ItemContainerGenerator.ContainerFromItem(track) as ListBoxItem;
+            if (container == null)
+            {
+                LbxTreks.UpdateLayout();
+                container = LbxTreks.ItemContainerGenerator.ContainerFromItem(track) as ListBoxItem;
+            }
+
+            if (container != null)
+                container.Focus();
+            else
+                LbxTreks.Focus();
+        }
+
         private void LbxTreksItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (e.ChangedButton != MouseButton.Left)
                 return;
 
+            if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != ModifierKeys.None)
+                return;
+
             if (sender is ListBoxItem item && item.DataContext is TrackItem track)
             {
-                item.IsSelected = true;
                 _viewModel.PlaySelectedCommand.Execute(track);
                 e.Handled = true;
             }

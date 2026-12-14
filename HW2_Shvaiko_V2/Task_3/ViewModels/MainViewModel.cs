@@ -23,6 +23,8 @@ namespace Task_3.ViewModels
         private const string DefaultTimeText = "00:00";
         private const string NotPlayingStatus = "Not playing...";
         private const string NoFileSelectedStatus = "No file selected...";
+        private const string DefaultPlaylistHeader = "Плейлист";
+        private const string DefaultRemoveButtonToolTip = "Удалить трек (ПКМ — очистить плейлист)";
         private const int MaxMissingPreviewItems = 5;
 
         private readonly PlayList _playList;
@@ -32,6 +34,7 @@ namespace Task_3.ViewModels
         private readonly IAudioPlayerService _audioPlayer;
         private readonly IDialogService _dialogService;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
+        private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
 
         private TrackItem _selectedTrack;
         private TrackItem _seekTrack;
@@ -61,13 +64,30 @@ namespace Task_3.ViewModels
 
         public bool IsSeeking => _isDraggingProgress;
 
+        public event EventHandler SelectionSyncRequested;
+
+        public IReadOnlyList<TrackItem> SelectedTracks => _selectedTracks;
+
+        public int SelectedTrackCount => _selectedTracks.Count;
+
+        public string PlaylistHeaderText => _selectedTracks.Count > 1
+            ? $"{DefaultPlaylistHeader} — выбрано: {_selectedTracks.Count}"
+            : DefaultPlaylistHeader;
+
+        public string RemoveButtonToolTip => _selectedTracks.Count > 1
+            ? $"Удалить выбранные треки ({_selectedTracks.Count}) (ПКМ — очистить плейлист)"
+            : DefaultRemoveButtonToolTip;
+
         public TrackItem SelectedTrack
         {
             get => _selectedTrack;
             set
             {
-                if (SetProperty(ref _selectedTrack, value))
-                    RaiseCommandsCanExecuteChanged();
+                IReadOnlyList<TrackItem> next = value != null && _playList.IndexOf(value) >= 0
+                    ? new[] { value }
+                    : Array.Empty<TrackItem>();
+
+                SetSelectionInternal(next, primaryOverride: value, raiseSyncRequest: true);
             }
         }
 
@@ -180,6 +200,7 @@ namespace Task_3.ViewModels
         public ICommand PlaySelectedCommand { get; }
         public ICommand OpenFilesCommand { get; }
         public ICommand LoadFolderCommand { get; }
+        public ICommand SelectAllCommand { get; }
         public ICommand RemoveSelectedTrackCommand { get; }
         public ICommand ClearPlaylistCommand { get; }
         public ICommand SavePlaylistCommand { get; }
@@ -212,7 +233,8 @@ namespace Task_3.ViewModels
             NextCommand = new RelayCommand(() => ApplyTransition(_session.Next()), () => TotalTracks > 0);
             PreviousCommand = new RelayCommand(() => ApplyTransition(_session.Previous()), () => TotalTracks > 0);
             PlaySelectedCommand = new RelayCommand(PlaySelectedTrack, CanPlaySelectedTrack);
-            RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTrack, () => SelectedTrack != null);
+            SelectAllCommand = new RelayCommand(SelectAll, () => TotalTracks > 0);
+            RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTracks, () => SelectedTrackCount > 0);
             ClearPlaylistCommand = new RelayCommand(ClearPlaylist, () => TotalTracks > 0);
 
             OpenFilesCommand = new AsyncRelayCommand(OpenFilesAsync, onException: ShowWarning);
@@ -384,6 +406,16 @@ namespace Task_3.ViewModels
             Balance = 0;
         }
 
+        /// <summary>
+        /// Синхронизирует множественное выделение из UI-списка в ViewModel без обратного события синхронизации.
+        /// </summary>
+        public void UpdateSelectedTracks(IEnumerable<TrackItem> tracks)
+        {
+            List<TrackItem> normalized = NormalizeSelection(tracks);
+            TrackItem primary = normalized.Count > 0 ? normalized[0] : null;
+            SetSelectionInternal(normalized, primaryOverride: primary, raiseSyncRequest: false);
+        }
+
         private bool CanPlaySelectedTrack(object parameter)
         {
             TrackItem track = parameter as TrackItem ?? SelectedTrack;
@@ -399,15 +431,42 @@ namespace Task_3.ViewModels
             ApplyTransition(_session.SelectAndPlay(track));
         }
 
-        private void RemoveSelectedTrack()
+        private void SelectAll()
         {
-            if (SelectedTrack == null) return;
-            _hasUserModifiedPlaylist = true;
-            TrackItem toRemove = SelectedTrack;
-            ApplyTransition(_session.RemoveTrack(toRemove));
+            if (_playList.Tracks.Count == 0)
+                return;
 
-            if (ReferenceEquals(SelectedTrack, toRemove))
-                SelectedTrack = null;
+            SetSelectionInternal(_playList.Tracks, primaryOverride: _playList.Tracks[0], raiseSyncRequest: true, forceSync: true);
+        }
+
+        private void RemoveSelectedTracks()
+        {
+            List<TrackItem> targets = NormalizeSelection(_selectedTracks);
+            if (targets.Count == 0 && SelectedTrack != null && _playList.IndexOf(SelectedTrack) >= 0)
+                targets.Add(SelectedTrack);
+
+            if (targets.Count == 0)
+                return;
+
+            int firstRemovedIndex = _playList.IndexOf(targets[0]);
+            if (firstRemovedIndex < 0)
+                return;
+
+            _hasUserModifiedPlaylist = true;
+            ApplyTransition(_session.RemoveTracks(targets));
+
+            if (_playList.Tracks.Count == 0)
+            {
+                SetSelectionInternal(Array.Empty<TrackItem>(), primaryOverride: null, raiseSyncRequest: true, forceSync: true);
+                return;
+            }
+
+            int nextSelectionIndex = firstRemovedIndex < _playList.Tracks.Count
+                ? firstRemovedIndex
+                : _playList.Tracks.Count - 1;
+
+            TrackItem nextSelected = _playList.Tracks[nextSelectionIndex];
+            SetSelectionInternal(new[] { nextSelected }, primaryOverride: nextSelected, raiseSyncRequest: true, forceSync: true);
         }
 
         private void ClearPlaylist()
@@ -545,7 +604,7 @@ namespace Task_3.ViewModels
             {
                 _isDraggingProgress = false;
                 _seekTrack = null;
-                SelectedTrack = null;
+                SetSelectionInternal(Array.Empty<TrackItem>(), primaryOverride: null, raiseSyncRequest: true, forceSync: true);
                 _audioPlayer.Unload();
                 ResetTrackDisplay();
                 NotifyPlaybackStateChanged();
@@ -650,6 +709,7 @@ namespace Task_3.ViewModels
             (NextCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (PreviousCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (PlaySelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SelectAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (ClearPlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (SavePlaylistCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
@@ -713,8 +773,94 @@ namespace Task_3.ViewModels
 
         private void Tracks_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
+            PruneRemovedFromSelection();
             OnPropertyChanged(nameof(TotalTracks));
             RaiseCommandsCanExecuteChanged();
+        }
+
+        private void PruneRemovedFromSelection()
+        {
+            if (_selectedTracks.Count == 0 && _selectedTrack == null)
+                return;
+
+            List<TrackItem> surviving = NormalizeSelection(_selectedTracks);
+            TrackItem nextPrimary = surviving.Count > 0 ? surviving[0] : null;
+            SetSelectionInternal(surviving, primaryOverride: nextPrimary, raiseSyncRequest: false);
+        }
+
+        private List<TrackItem> NormalizeSelection(IEnumerable<TrackItem> tracks)
+        {
+            var result = new List<TrackItem>();
+            if (tracks == null || _playList.Tracks.Count == 0)
+                return result;
+
+            var requested = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            foreach (TrackItem track in tracks)
+            {
+                if (track != null)
+                    requested.Add(track);
+            }
+
+            if (requested.Count == 0)
+                return result;
+
+            foreach (TrackItem item in _playList.Tracks)
+            {
+                if (requested.Contains(item))
+                    result.Add(item);
+            }
+
+            return result;
+        }
+
+        private void SetSelectionInternal(
+            IReadOnlyList<TrackItem> nextTracks,
+            TrackItem primaryOverride,
+            bool raiseSyncRequest,
+            bool forceSync = false)
+        {
+            bool primaryChanged = !ReferenceEquals(_selectedTrack, primaryOverride);
+            bool listChanged = !AreSameSequence(_selectedTracks, nextTracks);
+
+            if (primaryChanged || listChanged)
+            {
+                _selectedTrack = primaryOverride;
+                _selectedTracks.Clear();
+                if (nextTracks != null)
+                    _selectedTracks.AddRange(nextTracks);
+
+                if (primaryChanged)
+                    OnPropertyChanged(nameof(SelectedTrack));
+
+                if (listChanged)
+                {
+                    OnPropertyChanged(nameof(SelectedTracks));
+                    OnPropertyChanged(nameof(SelectedTrackCount));
+                    OnPropertyChanged(nameof(PlaylistHeaderText));
+                    OnPropertyChanged(nameof(RemoveButtonToolTip));
+                }
+
+                RaiseCommandsCanExecuteChanged();
+            }
+
+            if (raiseSyncRequest && (primaryChanged || listChanged || forceSync))
+                SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static bool AreSameSequence(IReadOnlyList<TrackItem> left, IReadOnlyList<TrackItem> right)
+        {
+            int leftCount = left?.Count ?? 0;
+            int rightCount = right?.Count ?? 0;
+            if (leftCount != rightCount)
+                return false;
+
+            for (int i = 0; i < leftCount; i++)
+            {
+                if (!ReferenceEquals(left[i], right[i]))
+                    return false;
+            }
+
+            return true;
         }
 
         private void ShowWarning(Exception ex)

@@ -6,7 +6,11 @@
         xmlns:local="clr-namespace:Task_3"
         mc:Ignorable="d"
         Title="Simple Winamp" Height="450" Width="400" MinWidth="400" MinHeight="340" FontSize="14" ResizeMode="CanResize" FontFamily="Verdana"
-        ShowInTaskbar="True" Icon="Imagies/songplaylist.ico" Loaded="Window_Loaded" Closing="Window_Closing">
+        ShowInTaskbar="True" Icon="Imagies/songplaylist.ico" Loaded="Window_Loaded" Closing="Window_Closing" PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.InputBindings>
+        <KeyBinding Key="A" Modifiers="Control" Command="{Binding SelectAllCommand}"/>
+        <KeyBinding Key="Delete" Command="{Binding RemoveSelectedTrackCommand}"/>
+    </Window.InputBindings>
     <Grid x:Name="GridMain">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -184,11 +188,12 @@
             </Border>
         </StackPanel>
 
-        <GroupBox Grid.Row="1" Margin="5,2,5,2" Header="Плейлист" BorderBrush="Blue" BorderThickness="1">
+        <GroupBox x:Name="PlaylistGroupBox" Grid.Row="1" Margin="5,2,5,2" Header="{Binding PlaylistHeaderText}" BorderBrush="Blue" BorderThickness="1">
             <ListBox x:Name="LbxTreks"
                      ItemTemplate="{StaticResource TrackTemplate}"
                      ItemsSource="{Binding Tracks}"
-                     SelectedItem="{Binding SelectedTrack, Mode=TwoWay}"
+                     SelectionMode="Extended"
+                     SelectionChanged="LbxTreks_SelectionChanged"
                      HorizontalContentAlignment="Stretch"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      AllowDrop="True"
@@ -229,7 +234,7 @@
                     </Button.ContextMenu>
                 </Button>
 
-                <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Command="{Binding RemoveSelectedTrackCommand}" ToolTip="Удалить трек (ПКМ — очистить плейлист)">
+                <Button x:Name="BtnRemoveTrack" Grid.Column="1" Style="{StaticResource IconButtonStyle}" Command="{Binding RemoveSelectedTrackCommand}" ToolTip="{Binding RemoveButtonToolTip}">
                     <Image Source="Imagies/trashbinsymbol.png" Height="20" Width="20"/>
                     <Button.ContextMenu>
                         <ContextMenu>

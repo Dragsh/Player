@@ -54,6 +54,40 @@ namespace Task_3.Models
         }
 
         /// <summary>
+        /// Пакетно удаляет все указанные треки (сравнение по ссылке) и один раз пересчитывает Id оставшихся элементов.
+        /// Возвращает количество фактически удалённых элементов.
+        /// </summary>
+        public int RemoveTracks(IEnumerable<TrackItem> tracks)
+        {
+            if (tracks == null) return 0;
+
+            var targets = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            foreach (TrackItem track in tracks)
+            {
+                if (track != null)
+                    targets.Add(track);
+            }
+
+            if (targets.Count == 0)
+                return 0;
+
+            int removedCount = 0;
+            for (int i = _tracks.Count - 1; i >= 0; i--)
+            {
+                if (targets.Contains(_tracks[i]))
+                {
+                    _tracks.RemoveAt(i);
+                    removedCount++;
+                }
+            }
+
+            if (removedCount > 0)
+                Reindex();
+
+            return removedCount;
+        }
+
+        /// <summary>
         /// Очищает список треков.
         /// </summary>
         public void Clear()
@@ -93,5 +127,17 @@ namespace Task_3.Models
             for (int i = 0; i < _tracks.Count; i++)
                 _tracks[i].Id = i;
         }
+    }
+
+    internal sealed class ReferenceEqualityComparer<T> : IEqualityComparer<T>
+        where T : class
+    {
+        public static readonly ReferenceEqualityComparer<T> Instance = new ReferenceEqualityComparer<T>();
+
+        private ReferenceEqualityComparer() { }
+
+        public bool Equals(T x, T y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(T obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }
