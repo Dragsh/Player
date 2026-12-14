@@ -37,7 +37,11 @@ namespace Task_3.Models
             double[] normalizedGains = EqualizerBands.NormalizeGains(BandGains);
             string resolvedPreset;
 
-            if (EqualizerPresets.TryGetPreset(PresetName, out EqualizerPreset namedPreset))
+            if (string.Equals(PresetName?.Trim(), EqualizerPresets.CustomPresetName, StringComparison.OrdinalIgnoreCase))
+            {
+                resolvedPreset = EqualizerPresets.CustomPresetName;
+            }
+            else if (EqualizerPresets.TryGetPreset(PresetName, out EqualizerPreset namedPreset))
             {
                 // Если в файле указан встроенный пресет, но полосы изменены — доверяем фактическим полосам.
                 resolvedPreset = EqualizerPresets.ResolvePresetName(normalizedGains);

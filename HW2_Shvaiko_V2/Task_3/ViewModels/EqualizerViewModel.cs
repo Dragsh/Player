@@ -17,7 +17,9 @@ namespace Task_3.ViewModels
         private readonly IAudioPlayerService _audioPlayer;
         private readonly List<EqualizerBandViewModel> _bands;
         private readonly ObservableCollection<string> _presetNames;
+        private readonly double[] _customBandGains = EqualizerBands.CreateFlatGains();
 
+        private bool _hasCustomBandGains;
         private bool _isExpanded;
         private bool _isEnabled = true;
         private string _selectedPresetName = EqualizerPresets.FlatPresetName;
@@ -66,6 +68,13 @@ namespace Task_3.ViewModels
                 if (string.Equals(_selectedPresetName, value, StringComparison.Ordinal))
                     return;
 
+                if (string.Equals(value, EqualizerPresets.CustomPresetName, StringComparison.OrdinalIgnoreCase))
+                {
+                    _hasUserModifiedSettings = true;
+                    ApplyCustomPresetInternal();
+                    return;
+                }
+
                 if (EqualizerPresets.TryGetPreset(value, out EqualizerPreset preset))
                 {
                     _hasUserModifiedSettings = true;
@@ -86,7 +95,12 @@ namespace Task_3.ViewModels
                 .ToList();
             Bands = _bands.AsReadOnly();
 
-            _presetNames = new ObservableCollection<string>(EqualizerPresets.BuiltInNames);
+            var presetList = new List<string>(EqualizerPresets.BuiltInNames.Count + 1)
+            {
+                EqualizerPresets.CustomPresetName
+            };
+            presetList.AddRange(EqualizerPresets.BuiltInNames);
+            _presetNames = new ObservableCollection<string>(presetList);
 
             ToggleExpandedCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
             ResetCommand = new RelayCommand(Reset);
@@ -97,6 +111,9 @@ namespace Task_3.ViewModels
         public void Reset()
         {
             _hasUserModifiedSettings = true;
+            _hasCustomBandGains = false;
+            Array.Clear(_customBandGains, 0, _customBandGains.Length);
+
             if (EqualizerPresets.TryGetPreset(EqualizerPresets.FlatPresetName, out EqualizerPreset flat))
                 ApplyPresetInternal(flat);
         }
@@ -119,6 +136,11 @@ namespace Task_3.ViewModels
 
                 for (int i = 0; i < _bands.Count; i++)
                     _bands[i].SetGainSilently(normalized.BandGains[i]);
+
+                if (string.Equals(normalized.PresetName, EqualizerPresets.CustomPresetName, StringComparison.Ordinal))
+                {
+                    CaptureCurrentBandsAsCustom();
+                }
 
                 UpdateDisplayedPresetName(normalized.PresetName);
             }
@@ -147,12 +169,12 @@ namespace Task_3.ViewModels
 
             _hasUserModifiedSettings = true;
             _audioPlayer.SetEqualizerBandGain(bandIndex, gainDb);
+            CaptureCurrentBandsAsCustom();
 
-            string resolvedPreset = EqualizerPresets.ResolvePresetName(_bands.Select(b => b.GainDb).ToArray());
             _isApplyingPreset = true;
             try
             {
-                UpdateDisplayedPresetName(resolvedPreset);
+                UpdateDisplayedPresetName(EqualizerPresets.CustomPresetName);
             }
             finally
             {
@@ -178,21 +200,47 @@ namespace Task_3.ViewModels
             _audioPlayer.SetEqualizerBandGains(preset.BandGains);
         }
 
+        private void ApplyCustomPresetInternal()
+        {
+            _isApplyingPreset = true;
+            try
+            {
+                if (_hasCustomBandGains)
+                {
+                    for (int i = 0; i < _bands.Count; i++)
+                        _bands[i].SetGainSilently(_customBandGains[i]);
+                }
+                else
+                {
+                    // Если ручных изменений ещё не было, сохраняем текущие положения ползунков как основу Custom.
+                    CaptureCurrentBandsAsCustom();
+                }
+
+                UpdateDisplayedPresetName(EqualizerPresets.CustomPresetName);
+            }
+            finally
+            {
+                _isApplyingPreset = false;
+            }
+
+            _audioPlayer.SetEqualizerBandGains(_customBandGains);
+        }
+
+        private void CaptureCurrentBandsAsCustom()
+        {
+            for (int i = 0; i < _bands.Count; i++)
+                _customBandGains[i] = _bands[i].GainDb;
+
+            _hasCustomBandGains = true;
+        }
+
         private void UpdateDisplayedPresetName(string presetName)
         {
-            bool isCustom = string.Equals(presetName, EqualizerPresets.CustomPresetName, StringComparison.Ordinal);
-
-            if (isCustom && !_presetNames.Contains(EqualizerPresets.CustomPresetName))
-                _presetNames.Add(EqualizerPresets.CustomPresetName);
-
             if (!string.Equals(_selectedPresetName, presetName, StringComparison.Ordinal))
             {
                 _selectedPresetName = presetName;
                 OnPropertyChanged(nameof(SelectedPresetName));
             }
-
-            if (!isCustom && _presetNames.Contains(EqualizerPresets.CustomPresetName))
-                _presetNames.Remove(EqualizerPresets.CustomPresetName);
         }
 
         private void PushStateToAudioPlayer()

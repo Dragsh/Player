@@ -123,6 +123,47 @@ namespace Task_3.Tests
         }
 
         [TestMethod]
+        public void EqualizerSampleProvider_LiveGainJump_RampsSmoothlyWithoutAbruptDiscontinuity()
+        {
+            var source = new SineWaveSampleProvider(230f, amplitude: 0.15f, sampleRate: 44100, channels: 2);
+            var eq = new EqualizerSampleProvider(source)
+            {
+                Volume = 100,
+                Balance = 0,
+                IsEnabled = true
+            };
+
+            float[] before = new float[2048];
+            eq.Read(before, 0, before.Length);
+            float lastLeftBefore = before[before.Length - 2];
+
+            // Резкий скачок Gain на 12 dB в реальном времени должен сглаживаться по подблокам без резкого щелчка.
+            eq.SetBandGain(1, 12.0);
+
+            float[] transition = new float[4096];
+            eq.Read(transition, 0, transition.Length);
+
+            float maxChannelStep = Math.Abs(transition[0] - lastLeftBefore);
+            for (int i = 2; i < transition.Length; i += 2)
+            {
+                float step = Math.Abs(transition[i] - transition[i - 2]);
+                if (step > maxChannelStep)
+                    maxChannelStep = step;
+            }
+
+            Assert.IsTrue(maxChannelStep < 0.15f,
+                $"Обнаружен резкий скачок между соседними сэмплами при изменении Gain: {maxChannelStep:F4}.");
+
+            // После завершения плавного перехода усиление достигает целевого уровня.
+            float[] steady = new float[8192];
+            eq.Read(steady, 0, steady.Length);
+            double steadyRms = Math.Sqrt(steady.Sum(s => (double)s * s) / steady.Length);
+            double inputRms = 0.15 / Math.Sqrt(2.0);
+            Assert.IsTrue(steadyRms > inputRms * 2.5,
+                $"Ожидалось достижение целевого усиления после сглаживания (steadyRms={steadyRms:F4}).");
+        }
+
+        [TestMethod]
         public async Task XmlEqualizerSettingsService_SaveLoadClampAndCorruptionHandling()
         {
             string settingsPath = Path.Combine(_tempDir, "equalizerSettings.xml");
@@ -237,36 +278,55 @@ namespace Task_3.Tests
             Assert.IsFalse(eq.IsExpanded);
             Assert.IsTrue(eq.IsEnabled);
             Assert.AreEqual(EqualizerPresets.FlatPresetName, eq.SelectedPresetName);
-            Assert.AreEqual(8, eq.PresetNames.Count);
+            Assert.AreEqual(9, eq.PresetNames.Count);
+            Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.PresetNames[0]);
             Assert.AreEqual(5, eq.Bands.Count);
 
-            // Выбор встроенного пресета Bass Boost -> все 5 полос и аудиосервис обновляются.
+            // Выбор встроенного пресета Bass Boost -> все 5 полос и аудиосервис обновляются, Custom остаётся в списке.
             eq.SelectedPresetName = "Bass Boost";
             Assert.AreEqual("Bass Boost", eq.SelectedPresetName);
+            CollectionAssert.Contains(eq.PresetNames, EqualizerPresets.CustomPresetName);
             CollectionAssert.AreEqual(new double[] { 8, 5, 0, 0, 0 }, audio.EqualizerBandGains.ToArray());
             Assert.AreEqual("+8 dB", eq.Bands[0].FormattedGain);
 
-            // Ручное изменение одной полосы -> автопереход в Custom.
-            eq.Bands[2].GainDb = 4;
+            // Дробное ручное изменение полосы -> аккуратное форматирование (0.1 dB) и автопереход в Custom.
+            eq.Bands[2].GainDb = 3.5;
+            Assert.AreEqual(3.5, eq.Bands[2].GainDb, 0.001);
+            Assert.AreEqual("+3.5 dB", eq.Bands[2].FormattedGain);
             Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.SelectedPresetName);
-            CollectionAssert.Contains(eq.PresetNames, EqualizerPresets.CustomPresetName);
-            Assert.AreEqual(4, audio.EqualizerBandGains[2], 0.001);
+            Assert.AreEqual(3.5, audio.EqualizerBandGains[2], 0.001);
 
-            // Сброс одной полосы в 0 dB -> значения снова совпадают с Bass Boost -> имя возвращается к Bass Boost.
+            // Переключение на Rock и обратно на Custom -> Custom остаётся в списке и восстанавливает ручные положения ползунков.
+            eq.SelectedPresetName = "Rock";
+            Assert.AreEqual("Rock", eq.SelectedPresetName);
+            Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.PresetNames[0]);
+            CollectionAssert.AreEqual(new double[] { 5, 3, -1, 3, 5 }, audio.EqualizerBandGains.ToArray());
+
+            eq.SelectedPresetName = EqualizerPresets.CustomPresetName;
+            Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.SelectedPresetName);
+            CollectionAssert.AreEqual(new double[] { 8, 5, 3.5, 0, 0 }, audio.EqualizerBandGains.ToArray());
+
+            // Сброс одной полосы в 0 dB -> ручная правка, пресет остаётся Custom.
             eq.Bands[2].ResetBandCommand.Execute(null);
             Assert.AreEqual(0, eq.Bands[2].GainDb, 0.001);
-            Assert.AreEqual("Bass Boost", eq.SelectedPresetName);
-            CollectionAssert.DoesNotContain(eq.PresetNames, EqualizerPresets.CustomPresetName);
+            Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.SelectedPresetName);
 
             // Bypass (Вкл/Выкл) не теряет позиции полос.
             eq.IsEnabled = false;
             Assert.IsFalse(audio.EqualizerEnabled);
             Assert.AreEqual(8, eq.Bands[0].GainDb, 0.001);
 
-            // Полный сброс -> 0 dB и Flat.
+            // Полный сброс -> 0 dB и Flat, при этом Custom остаётся в списке пресетов.
             eq.ResetCommand.Execute(null);
             Assert.AreEqual(EqualizerPresets.FlatPresetName, eq.SelectedPresetName);
+            Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.PresetNames[0]);
             CollectionAssert.AreEqual(new double[] { 0, 0, 0, 0, 0 }, audio.EqualizerBandGains.ToArray());
+
+            // Выбор Custom после сброса/готового пресета без предварительных ручных правок сохраняет текущие ползунки.
+            eq.SelectedPresetName = "Pop";
+            eq.SelectedPresetName = EqualizerPresets.CustomPresetName;
+            Assert.AreEqual(EqualizerPresets.CustomPresetName, eq.SelectedPresetName);
+            CollectionAssert.AreEqual(new double[] { -1, 3, 5, 3, -1 }, audio.EqualizerBandGains.ToArray());
 
             // Переключение раскрытия панели.
             eq.ToggleExpandedCommand.Execute(null);
@@ -455,15 +515,40 @@ namespace Task_3.Tests
                         List<Slider> sliders = FindVisualDescendants<Slider>(bandsControl);
                         Assert.AreEqual(5, sliders.Count);
                         Assert.IsTrue(sliders.All(s => s.Orientation == Orientation.Vertical));
+                        Assert.IsTrue(sliders.All(s => !s.IsSnapToTickEnabled));
+                        Assert.IsTrue(sliders.All(s => Math.Abs(s.SmallChange - 0.5) < 0.001));
+                        Assert.IsTrue(sliders.All(s => Math.Abs(s.LargeChange - 1.0) < 0.001));
+                        Assert.IsTrue(sliders.All(s => s.IsMoveToPointEnabled));
 
-                        // Выбираем пресет Bass Boost в ComboBox.
+                        // Пункт Custom всегда присутствует первым в ComboBox.
+                        Assert.AreEqual(EqualizerPresets.CustomPresetName, presetCombo.Items[0]);
+
+                        // Выбираем пресет Bass Boost в ComboBox — Custom не исчезает.
                         presetCombo.SelectedItem = "Bass Boost";
                         FlushDispatcher();
+                        Assert.AreEqual(EqualizerPresets.CustomPresetName, presetCombo.Items[0]);
                         Assert.AreEqual(8.0, sliders[0].Value, 0.001);
                         Assert.AreEqual(5.0, sliders[1].Value, 0.001);
                         CollectionAssert.AreEqual(new double[] { 8, 5, 0, 0, 0 }, audio.EqualizerBandGains.ToArray());
 
-                        // Двойной клик по первому слайдеру -> сбрасывает 1-ю полосу в 0 dB и переводит в Custom.
+                        // Плавное дробное перемещение ползунка -> пресет автоматически переключается на Custom.
+                        sliders[2].Value = 2.5;
+                        FlushDispatcher();
+                        Assert.AreEqual(2.5, vm.Equalizer.Bands[2].GainDb, 0.001);
+                        Assert.AreEqual("+2.5 dB", vm.Equalizer.Bands[2].FormattedGain);
+                        Assert.AreEqual(EqualizerPresets.CustomPresetName, presetCombo.SelectedItem);
+
+                        // Переключаемся на Rock, затем обратно на Custom -> восстанавливаются ручные положения.
+                        presetCombo.SelectedItem = "Rock";
+                        FlushDispatcher();
+                        Assert.AreEqual(EqualizerPresets.CustomPresetName, presetCombo.Items[0]);
+                        Assert.AreEqual(-1.0, sliders[2].Value, 0.001);
+
+                        presetCombo.SelectedItem = EqualizerPresets.CustomPresetName;
+                        FlushDispatcher();
+                        Assert.AreEqual(2.5, sliders[2].Value, 0.001);
+
+                        // Двойной клик по первому слайдеру -> сбрасывает 1-ю полосу в 0 dB, пресет остаётся Custom.
                         sliders[0].RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
                         {
                             RoutedEvent = Control.MouseDoubleClickEvent

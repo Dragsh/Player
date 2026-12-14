@@ -171,6 +171,7 @@ namespace Task_3.Services
                 equalizer.Balance = _balance;
                 equalizer.IsEnabled = _equalizerEnabled;
                 equalizer.SetBandGains(_equalizerBandGains);
+                equalizer.ResetFilterState();
 
                 _audioReader = reader;
                 _equalizer = equalizer;

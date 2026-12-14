@@ -14,6 +14,8 @@ namespace Task_3.Services
     {
         private const float SoftClipThreshold = 0.90f;
         private const float SoftClipHeadroom = 0.10f;
+        private const int SmoothingSubBlockFrames = 64;
+        private const double MaxGainStepDbPerSubBlock = 0.75;
 
         private readonly ISampleProvider _source;
         private readonly IReadOnlyList<EqualizerBandDefinition> _bands;
@@ -21,7 +23,8 @@ namespace Task_3.Services
         private readonly object _eqLock = new object();
         private readonly int _channels;
         private readonly float _sampleRate;
-        private readonly double[] _gains;
+        private readonly double[] _targetGains;
+        private readonly double[] _currentGains;
         private readonly BiQuadFilter[,] _filters;
 
         private volatile bool _isEnabled = true;
@@ -95,7 +98,8 @@ namespace Task_3.Services
 
             _channels = Math.Max(1, _source.WaveFormat.Channels);
             _sampleRate = Math.Max(1, _source.WaveFormat.SampleRate);
-            _gains = new double[_bands.Count];
+            _targetGains = new double[_bands.Count];
+            _currentGains = new double[_bands.Count];
             _filters = new BiQuadFilter[_channels, _bands.Count];
 
             InitializeFilters();
@@ -105,7 +109,7 @@ namespace Task_3.Services
         {
             lock (_eqLock)
             {
-                return Array.AsReadOnly((double[])_gains.Clone());
+                return Array.AsReadOnly((double[])_targetGains.Clone());
             }
         }
 
@@ -117,10 +121,10 @@ namespace Task_3.Services
             double clamped = EqualizerBands.ClampGain(gainDb);
             lock (_eqLock)
             {
-                if (Math.Abs(_gains[bandIndex] - clamped) < 0.0001)
+                if (Math.Abs(_targetGains[bandIndex] - clamped) < 0.0001)
                     return;
 
-                _gains[bandIndex] = clamped;
+                _targetGains[bandIndex] = clamped;
                 _hasActiveGain = ComputeHasActiveGain();
                 _filtersDirty = true;
             }
@@ -130,9 +134,9 @@ namespace Task_3.Services
         {
             lock (_eqLock)
             {
-                int copyCount = gainsDb != null ? Math.Min(_gains.Length, gainsDb.Count) : 0;
-                for (int i = 0; i < _gains.Length; i++)
-                    _gains[i] = i < copyCount ? EqualizerBands.ClampGain(gainsDb[i]) : 0.0;
+                int copyCount = gainsDb != null ? Math.Min(_targetGains.Length, gainsDb.Count) : 0;
+                for (int i = 0; i < _targetGains.Length; i++)
+                    _targetGains[i] = i < copyCount ? EqualizerBands.ClampGain(gainsDb[i]) : 0.0;
 
                 _hasActiveGain = ComputeHasActiveGain();
                 _filtersDirty = true;
@@ -143,7 +147,9 @@ namespace Task_3.Services
         {
             lock (_eqLock)
             {
+                Array.Copy(_targetGains, _currentGains, _targetGains.Length);
                 InitializeFilters();
+                _hasActiveGain = ComputeHasActiveGain();
                 _filtersDirty = false;
             }
         }
@@ -180,27 +186,40 @@ namespace Task_3.Services
             {
                 lock (_eqLock)
                 {
-                    if (_filtersDirty)
-                    {
-                        UpdateFilterCoefficients();
-                        _filtersDirty = false;
-                    }
-
                     int bandCount = _bands.Count;
-                    for (int n = 0; n < samplesRead; n++)
-                    {
-                        int channel = n % _channels;
-                        float sample = buffer[offset + n];
+                    int subBlockSamples = SmoothingSubBlockFrames * _channels;
+                    int processed = 0;
 
-                        for (int band = 0; band < bandCount; band++)
+                    while (processed < samplesRead)
+                    {
+                        if (_filtersDirty)
+                            StepFilterCoefficientsSmoothly();
+
+                        int chunkLength = _filtersDirty
+                            ? Math.Min(subBlockSamples, samplesRead - processed)
+                            : (samplesRead - processed);
+
+                        int end = processed + chunkLength;
+                        for (int n = processed; n < end; n++)
                         {
-                            if (Math.Abs(_gains[band]) > 0.001)
-                                sample = _filters[channel, band].Transform(sample);
+                            int channel = n % _channels;
+                            float sample = buffer[offset + n];
+
+                            for (int band = 0; band < bandCount; band++)
+                            {
+                                if (Math.Abs(_currentGains[band]) > 0.001 || Math.Abs(_targetGains[band]) > 0.001)
+                                    sample = _filters[channel, band].Transform(sample);
+                            }
+
+                            sample = ApplyVolumeAndBalance(sample, channel, volume, leftScale, rightScale);
+                            buffer[offset + n] = ApplySoftLimiter(sample);
                         }
 
-                        sample = ApplyVolumeAndBalance(sample, channel, volume, leftScale, rightScale);
-                        buffer[offset + n] = ApplySoftLimiter(sample);
+                        processed = end;
                     }
+
+                    if (!_filtersDirty)
+                        _hasActiveGain = ComputeHasActiveGain();
                 }
             }
             else if (applyGainOrBalance)
@@ -261,22 +280,43 @@ namespace Task_3.Services
                 {
                     EqualizerBandDefinition def = _bands[band];
                     float safeFreq = GetSafeFrequency(def.FrequencyHz);
-                    _filters[ch, band] = BiQuadFilter.PeakingEQ(_sampleRate, safeFreq, def.QFactor, (float)_gains[band]);
+                    _filters[ch, band] = BiQuadFilter.PeakingEQ(_sampleRate, safeFreq, def.QFactor, (float)_currentGains[band]);
                 }
             }
         }
 
-        private void UpdateFilterCoefficients()
+        /// <summary>
+        /// Плавно приближает коэффициенты BiQuad-фильтров к целевому Gain без щелчков и сброса состояния задержек.
+        /// </summary>
+        private void StepFilterCoefficientsSmoothly()
         {
-            for (int ch = 0; ch < _channels; ch++)
+            bool anyRemaining = false;
+
+            for (int band = 0; band < _bands.Count; band++)
             {
-                for (int band = 0; band < _bands.Count; band++)
+                double delta = _targetGains[band] - _currentGains[band];
+                if (Math.Abs(delta) <= 0.0001)
+                    continue;
+
+                if (Math.Abs(delta) <= MaxGainStepDbPerSubBlock)
                 {
-                    EqualizerBandDefinition def = _bands[band];
-                    float safeFreq = GetSafeFrequency(def.FrequencyHz);
-                    _filters[ch, band].SetPeakingEq(_sampleRate, safeFreq, def.QFactor, (float)_gains[band]);
+                    _currentGains[band] = _targetGains[band];
                 }
+                else
+                {
+                    _currentGains[band] += Math.Sign(delta) * MaxGainStepDbPerSubBlock;
+                    anyRemaining = true;
+                }
+
+                EqualizerBandDefinition def = _bands[band];
+                float safeFreq = GetSafeFrequency(def.FrequencyHz);
+                float gain = (float)_currentGains[band];
+
+                for (int ch = 0; ch < _channels; ch++)
+                    _filters[ch, band].SetPeakingEq(_sampleRate, safeFreq, def.QFactor, gain);
             }
+
+            _filtersDirty = anyRemaining;
         }
 
         private float GetSafeFrequency(float requestedHz)
@@ -290,9 +330,9 @@ namespace Task_3.Services
 
         private bool ComputeHasActiveGain()
         {
-            for (int i = 0; i < _gains.Length; i++)
+            for (int i = 0; i < _targetGains.Length; i++)
             {
-                if (Math.Abs(_gains[i]) > 0.001)
+                if (Math.Abs(_targetGains[i]) > 0.001 || Math.Abs(_currentGains[i]) > 0.001)
                     return true;
             }
 
