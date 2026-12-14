@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Task_3.Services
 {
@@ -44,9 +45,22 @@ namespace Task_3.Services
         /// </summary>
         double Balance { get; set; }
 
+        /// <summary>
+        /// Включает или переводит эквалайзер в режим обхода (Bypass).
+        /// </summary>
+        bool EqualizerEnabled { get; set; }
+
+        /// <summary>
+        /// Текущие значения усиления полос эквалайзера в dB (от -12 до +12).
+        /// </summary>
+        IReadOnlyList<double> EqualizerBandGains { get; }
+
         TimeSpan Position { get; set; }
         TimeSpan Duration { get; }
         bool HasMedia { get; }
+
+        void SetEqualizerBandGain(int bandIndex, double gainDb);
+        void SetEqualizerBandGains(IReadOnlyList<double> gainsDb);
 
         void Load(string filePath);
         void Play();

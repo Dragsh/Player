@@ -162,6 +162,15 @@ namespace Task_3
             e.Handled = true;
         }
 
+        private void EqualizerBandSlider_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (sender is FrameworkElement element && element.DataContext is EqualizerBandViewModel band)
+            {
+                band.ResetBandCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
+
         private void Marquee_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             UpdateMarqueeAnimation();

@@ -39,9 +39,32 @@ namespace Task_3.Tests.Fakes
 
         public double Volume { get; set; } = 50;
         public double Balance { get; set; }
+        public bool EqualizerEnabled { get; set; } = true;
         public TimeSpan Position { get; set; }
         public TimeSpan Duration { get; set; }
         public bool HasMedia { get; set; }
+
+        private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
+        public IReadOnlyList<double> EqualizerBandGains => Array.AsReadOnly((double[])_equalizerBandGains.Clone());
+
+        public int SetEqualizerBandGainCalls { get; private set; }
+        public int SetEqualizerBandGainsCalls { get; private set; }
+
+        public void SetEqualizerBandGain(int bandIndex, double gainDb)
+        {
+            if (bandIndex < 0 || bandIndex >= _equalizerBandGains.Length)
+                throw new ArgumentOutOfRangeException(nameof(bandIndex));
+
+            SetEqualizerBandGainCalls++;
+            _equalizerBandGains[bandIndex] = EqualizerBands.ClampGain(gainDb);
+        }
+
+        public void SetEqualizerBandGains(IReadOnlyList<double> gainsDb)
+        {
+            SetEqualizerBandGainsCalls++;
+            double[] normalized = EqualizerBands.NormalizeGains(gainsDb);
+            Array.Copy(normalized, _equalizerBandGains, _equalizerBandGains.Length);
+        }
 
         public Func<string, string> FailLoadWithMessage { get; set; }
 
@@ -233,5 +256,46 @@ namespace Task_3.Tests.Fakes
 
         public void ShowWarning(string message, string title = "Внимание") =>
             WarningMessages.Add((message, title));
+    }
+
+    internal sealed class FakeEqualizerSettingsService : IEqualizerSettingsService
+    {
+        public string DefaultSettingsPath { get; set; } = @"C:\Temp\equalizerSettings.xml";
+        public EqualizerSettings StoredSettings { get; set; }
+        public Exception LoadException { get; set; }
+        public Exception SaveException { get; set; }
+        public Func<string, CancellationToken, Task<EqualizerSettingsLoadResult>> OnLoadAsync { get; set; }
+        public List<(string Path, EqualizerSettings Settings)> SavedCalls { get; } =
+            new List<(string, EqualizerSettings)>();
+
+        public Task SaveAsync(
+            EqualizerSettings settings,
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (SaveException != null)
+                return Task.FromException(SaveException);
+
+            EqualizerSettings snapshot = (settings ?? EqualizerSettings.CreateDefault()).Normalize();
+            SavedCalls.Add((filePath ?? DefaultSettingsPath, snapshot));
+            StoredSettings = snapshot;
+            return Task.CompletedTask;
+        }
+
+        public Task<EqualizerSettingsLoadResult> LoadAsync(
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (OnLoadAsync != null)
+                return OnLoadAsync(filePath ?? DefaultSettingsPath, cancellationToken);
+
+            if (LoadException != null)
+                return Task.FromException<EqualizerSettingsLoadResult>(LoadException);
+
+            if (StoredSettings == null)
+                return Task.FromResult(EqualizerSettingsLoadResult.NotFound());
+
+            return Task.FromResult(new EqualizerSettingsLoadResult(true, StoredSettings));
+        }
     }
 }

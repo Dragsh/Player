@@ -23,8 +23,9 @@ namespace Task_3
                 session,
                 new TagLibTrackMetadataService(),
                 new XmlPlaylistStorageService(),
-                new WpfAudioPlayerService(),
-                new WpfDialogService());
+                new NAudioPlayerService(),
+                new WpfDialogService(),
+                new XmlEqualizerSettingsService());
 
             var window = new MainWindow(_mainViewModel);
             MainWindow = window;

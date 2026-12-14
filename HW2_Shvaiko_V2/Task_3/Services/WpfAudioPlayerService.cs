@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Task_3.Models;
 
 namespace Task_3.Services
 {
@@ -19,6 +21,8 @@ namespace Task_3.Services
         private int _activeGeneration;
         private double _volume = 50;
         private double _balance;
+        private bool _equalizerEnabled = true;
+        private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
 
         public event EventHandler MediaOpened;
         public event EventHandler MediaEnded;
@@ -45,6 +49,28 @@ namespace Task_3.Services
                 if (!_disposed)
                     _player.Balance = _balance / 100.0;
             }
+        }
+
+        public bool EqualizerEnabled
+        {
+            get => _equalizerEnabled;
+            set => _equalizerEnabled = value;
+        }
+
+        public IReadOnlyList<double> EqualizerBandGains => Array.AsReadOnly((double[])_equalizerBandGains.Clone());
+
+        public void SetEqualizerBandGain(int bandIndex, double gainDb)
+        {
+            if (bandIndex < 0 || bandIndex >= _equalizerBandGains.Length)
+                throw new ArgumentOutOfRangeException(nameof(bandIndex));
+
+            _equalizerBandGains[bandIndex] = EqualizerBands.ClampGain(gainDb);
+        }
+
+        public void SetEqualizerBandGains(IReadOnlyList<double> gainsDb)
+        {
+            double[] normalized = EqualizerBands.NormalizeGains(gainsDb);
+            Array.Copy(normalized, _equalizerBandGains, _equalizerBandGains.Length);
         }
 
         public TimeSpan Position

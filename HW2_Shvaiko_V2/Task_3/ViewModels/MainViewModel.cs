@@ -33,6 +33,7 @@ namespace Task_3.ViewModels
         private readonly IPlaylistStorageService _playlistStorage;
         private readonly IAudioPlayerService _audioPlayer;
         private readonly IDialogService _dialogService;
+        private readonly IEqualizerSettingsService _equalizerSettings;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
 
@@ -51,6 +52,8 @@ namespace Task_3.ViewModels
         private string _khzText = DefaultKhz;
 
         public ReadOnlyObservableCollection<TrackItem> Tracks => _playList.Tracks;
+
+        public EqualizerViewModel Equalizer { get; }
 
         public int TotalTracks => _playList.Tracks.Count;
 
@@ -211,7 +214,8 @@ namespace Task_3.ViewModels
             ITrackMetadataService metadataService,
             IPlaylistStorageService playlistStorage,
             IAudioPlayerService audioPlayer,
-            IDialogService dialogService)
+            IDialogService dialogService,
+            IEqualizerSettingsService equalizerSettings = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -219,6 +223,9 @@ namespace Task_3.ViewModels
             _playlistStorage = playlistStorage ?? throw new ArgumentNullException(nameof(playlistStorage));
             _audioPlayer = audioPlayer ?? throw new ArgumentNullException(nameof(audioPlayer));
             _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
+            _equalizerSettings = equalizerSettings;
+
+            Equalizer = new EqualizerViewModel(_audioPlayer);
 
             ((INotifyCollectionChanged)_playList.Tracks).CollectionChanged += Tracks_CollectionChanged;
 
@@ -247,6 +254,10 @@ namespace Task_3.ViewModels
         {
             if (_disposed) return;
 
+            await LoadEqualizerSettingsAsync();
+
+            if (_disposed) return;
+
             try
             {
                 PlaylistLoadResult result = await _playlistStorage.LoadAsync(
@@ -269,8 +280,33 @@ namespace Task_3.ViewModels
             }
         }
 
+        private async Task LoadEqualizerSettingsAsync()
+        {
+            if (_equalizerSettings == null || _disposed)
+                return;
+
+            try
+            {
+                EqualizerSettingsLoadResult eqResult = await _equalizerSettings.LoadAsync(
+                    _equalizerSettings.DefaultSettingsPath,
+                    _lifetimeCts.Token);
+
+                if (_disposed || Equalizer.HasUserModifiedSettings || !eqResult.FileExists)
+                    return;
+
+                Equalizer.ApplyLoadedSettings(eqResult.Settings);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception)
+            {
+                // При повреждённом файле настроек эквалайзера безопасно остаёмся на значении по умолчанию (Flat, 0 dB).
+            }
+        }
+
         /// <summary>
-        /// Сохраняет текущий плейлист по умолчанию и освобождает все ресурсы (идемпотентно).
+        /// Сохраняет текущий плейлист и настройки эквалайзера и освобождает все ресурсы (идемпотентно).
         /// </summary>
         public void Shutdown()
         {
@@ -279,6 +315,8 @@ namespace Task_3.ViewModels
 
             IReadOnlyList<TrackItem> snapshot = _playList.CreatePersistenceSnapshot();
             string defaultPath = _playlistStorage.DefaultPlaylistPath;
+            EqualizerSettings equalizerSnapshot = Equalizer.CreatePersistenceSnapshot();
+            string equalizerPath = _equalizerSettings?.DefaultSettingsPath;
 
             Dispose();
 
@@ -292,6 +330,20 @@ namespace Task_3.ViewModels
             catch (Exception ex)
             {
                 _dialogService.ShowWarning(ex.Message);
+            }
+
+            if (_equalizerSettings != null)
+            {
+                try
+                {
+                    Task.Run(() => _equalizerSettings.SaveAsync(equalizerSnapshot, equalizerPath))
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                catch (Exception ex)
+                {
+                    _dialogService.ShowWarning(ex.Message);
+                }
             }
         }
 
