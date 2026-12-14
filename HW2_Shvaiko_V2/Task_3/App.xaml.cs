@@ -25,7 +25,8 @@ namespace Task_3
                 new XmlPlaylistStorageService(),
                 new NAudioPlayerService(),
                 new WpfDialogService(),
-                new XmlEqualizerSettingsService());
+                new XmlEqualizerSettingsService(),
+                new XmlSessionStateService());
 
             var window = new MainWindow(_mainViewModel);
             MainWindow = window;

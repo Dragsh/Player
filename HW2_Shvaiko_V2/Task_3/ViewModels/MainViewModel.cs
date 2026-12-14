@@ -34,13 +34,20 @@ namespace Task_3.ViewModels
         private readonly IAudioPlayerService _audioPlayer;
         private readonly IDialogService _dialogService;
         private readonly IEqualizerSettingsService _equalizerSettings;
+        private readonly ISessionStateService _sessionState;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
 
         private TrackItem _selectedTrack;
         private TrackItem _seekTrack;
+        private double? _pendingRestorePositionSeconds;
         private bool _isDraggingProgress;
         private bool _hasUserModifiedPlaylist;
+        private bool _hasUserModifiedVolume;
+        private bool _hasUserModifiedBalance;
+        private bool _hasUserModifiedShuffle;
+        private bool _hasUserModifiedRepeat;
+        private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
         private double _progressMaximum;
@@ -99,6 +106,7 @@ namespace Task_3.ViewModels
             get => _session.IsShuffle;
             set
             {
+                _hasUserModifiedShuffle = true;
                 if (_session.IsShuffle == value) return;
                 _session.IsShuffle = value;
                 OnPropertyChanged();
@@ -110,6 +118,7 @@ namespace Task_3.ViewModels
             get => _session.IsRepeat;
             set
             {
+                _hasUserModifiedRepeat = true;
                 if (_session.IsRepeat == value) return;
                 _session.IsRepeat = value;
                 OnPropertyChanged();
@@ -121,6 +130,7 @@ namespace Task_3.ViewModels
             get => _audioPlayer.Volume;
             set
             {
+                _hasUserModifiedVolume = true;
                 double clamped = Clamp(value, 0, 100);
                 if (Math.Abs(_audioPlayer.Volume - clamped) < 0.001) return;
                 _audioPlayer.Volume = clamped;
@@ -133,6 +143,7 @@ namespace Task_3.ViewModels
             get => _audioPlayer.Balance;
             set
             {
+                _hasUserModifiedBalance = true;
                 double clamped = Clamp(value, -100, 100);
                 if (Math.Abs(_audioPlayer.Balance - clamped) < 0.001) return;
                 _audioPlayer.Balance = clamped;
@@ -215,7 +226,8 @@ namespace Task_3.ViewModels
             IPlaylistStorageService playlistStorage,
             IAudioPlayerService audioPlayer,
             IDialogService dialogService,
-            IEqualizerSettingsService equalizerSettings = null)
+            IEqualizerSettingsService equalizerSettings = null,
+            ISessionStateService sessionState = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -224,6 +236,7 @@ namespace Task_3.ViewModels
             _audioPlayer = audioPlayer ?? throw new ArgumentNullException(nameof(audioPlayer));
             _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
             _equalizerSettings = equalizerSettings;
+            _sessionState = sessionState;
 
             Equalizer = new EqualizerViewModel(_audioPlayer);
 
@@ -234,11 +247,31 @@ namespace Task_3.ViewModels
             _audioPlayer.MediaFailed += AudioPlayer_MediaFailed;
             _audioPlayer.PositionChanged += AudioPlayer_PositionChanged;
 
-            PlayCommand = new RelayCommand(() => ApplyTransition(_session.Play()), () => TotalTracks > 0);
-            PauseCommand = new RelayCommand(() => ApplyTransition(_session.Pause()), () => IsPlaying);
-            StopCommand = new RelayCommand(() => ApplyTransition(_session.Stop()), () => _session.CurrentTrack != null);
-            NextCommand = new RelayCommand(() => ApplyTransition(_session.Next()), () => TotalTracks > 0);
-            PreviousCommand = new RelayCommand(() => ApplyTransition(_session.Previous()), () => TotalTracks > 0);
+            PlayCommand = new RelayCommand(() =>
+            {
+                _hasUserInteractedWithPlayback = true;
+                ApplyTransition(_session.Play());
+            }, () => TotalTracks > 0);
+            PauseCommand = new RelayCommand(() =>
+            {
+                _hasUserInteractedWithPlayback = true;
+                ApplyTransition(_session.Pause());
+            }, () => IsPlaying);
+            StopCommand = new RelayCommand(() =>
+            {
+                _hasUserInteractedWithPlayback = true;
+                ApplyTransition(_session.Stop());
+            }, () => _session.CurrentTrack != null);
+            NextCommand = new RelayCommand(() =>
+            {
+                _hasUserInteractedWithPlayback = true;
+                ApplyTransition(_session.Next());
+            }, () => TotalTracks > 0);
+            PreviousCommand = new RelayCommand(() =>
+            {
+                _hasUserInteractedWithPlayback = true;
+                ApplyTransition(_session.Previous());
+            }, () => TotalTracks > 0);
             PlaySelectedCommand = new RelayCommand(PlaySelectedTrack, CanPlaySelectedTrack);
             SelectAllCommand = new RelayCommand(SelectAll, () => TotalTracks > 0);
             RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTracks, () => SelectedTrackCount > 0);
@@ -258,6 +291,10 @@ namespace Task_3.ViewModels
 
             if (_disposed) return;
 
+            SessionState loadedSession = await LoadSessionStateAsync();
+
+            if (_disposed) return;
+
             try
             {
                 PlaylistLoadResult result = await _playlistStorage.LoadAsync(
@@ -268,6 +305,10 @@ namespace Task_3.ViewModels
                     return;
 
                 ApplyTransition(_session.LoadTracks(result.Tracks));
+
+                if (!_disposed && !_hasUserModifiedPlaylist && !_hasUserInteractedWithPlayback && loadedSession != null)
+                    RestoreSessionTrack(loadedSession);
+
                 NotifyMissingTracksIfAny(result);
             }
             catch (OperationCanceledException)
@@ -278,6 +319,154 @@ namespace Task_3.ViewModels
                 if (!_disposed)
                     _dialogService.ShowWarning(ex.Message);
             }
+        }
+
+        private async Task<SessionState> LoadSessionStateAsync()
+        {
+            if (_sessionState == null || _disposed)
+                return null;
+
+            try
+            {
+                SessionStateLoadResult sessionResult = await _sessionState.LoadAsync(
+                    _sessionState.DefaultSessionPath,
+                    _lifetimeCts.Token);
+
+                if (_disposed || !sessionResult.FileExists)
+                    return null;
+
+                SessionState normalized = sessionResult.State;
+                ApplyLoadedSessionPreferences(normalized);
+                return normalized;
+            }
+            catch (OperationCanceledException)
+            {
+                return null;
+            }
+            catch (Exception)
+            {
+                // При повреждённом файле состояния сессии безопасно остаёмся на значениях по умолчанию.
+                return null;
+            }
+        }
+
+        private void ApplyLoadedSessionPreferences(SessionState state)
+        {
+            if (state == null)
+                return;
+
+            if (!_hasUserModifiedVolume)
+            {
+                double clampedVolume = Clamp(state.Volume, 0, 100);
+                if (Math.Abs(_audioPlayer.Volume - clampedVolume) >= 0.001)
+                {
+                    _audioPlayer.Volume = clampedVolume;
+                    OnPropertyChanged(nameof(Volume));
+                }
+            }
+
+            if (!_hasUserModifiedBalance)
+            {
+                double clampedBalance = Clamp(state.Balance, -100, 100);
+                if (Math.Abs(_audioPlayer.Balance - clampedBalance) >= 0.001)
+                {
+                    _audioPlayer.Balance = clampedBalance;
+                    OnPropertyChanged(nameof(Balance));
+                }
+            }
+
+            if (!_hasUserModifiedShuffle && _session.IsShuffle != state.IsShuffle)
+            {
+                _session.IsShuffle = state.IsShuffle;
+                OnPropertyChanged(nameof(IsShuffle));
+            }
+
+            if (!_hasUserModifiedRepeat && _session.IsRepeat != state.IsRepeat)
+            {
+                _session.IsRepeat = state.IsRepeat;
+                OnPropertyChanged(nameof(IsRepeat));
+            }
+        }
+
+        private void RestoreSessionTrack(SessionState state)
+        {
+            if (state == null || string.IsNullOrWhiteSpace(state.TrackPath) || _playList.Tracks.Count == 0)
+                return;
+
+            TrackItem matchedTrack = FindMatchingTrack(state.TrackPath, state.TrackIndex);
+            if (matchedTrack == null)
+                return;
+
+            double restorePositionSeconds = state.RestorePaused ? state.PositionSeconds : 0.0;
+            ApplyTransition(_session.RestoreTrack(matchedTrack, state.RestorePaused), restorePositionSeconds);
+
+            if (_audioPlayer.HasMedia && ReferenceEquals(_session.CurrentTrack, matchedTrack))
+                SelectedTrack = matchedTrack;
+        }
+
+        private TrackItem FindMatchingTrack(string trackPath, int trackIndex)
+        {
+            if (trackIndex >= 0 && trackIndex < _playList.Tracks.Count)
+            {
+                TrackItem indexedTrack = _playList.Tracks[trackIndex];
+                if (string.Equals(indexedTrack.Path, trackPath, StringComparison.OrdinalIgnoreCase))
+                    return indexedTrack;
+            }
+
+            for (int i = 0; i < _playList.Tracks.Count; i++)
+            {
+                TrackItem candidate = _playList.Tracks[i];
+                if (string.Equals(candidate.Path, trackPath, StringComparison.OrdinalIgnoreCase))
+                    return candidate;
+            }
+
+            return null;
+        }
+
+        private SessionState CreateSessionStateSnapshot()
+        {
+            TrackItem currentTrack = _session.CurrentTrack;
+            int trackIndex = currentTrack != null ? _playList.IndexOf(currentTrack) : SessionState.NoTrackIndex;
+            bool hasValidTrack = currentTrack != null &&
+                                 trackIndex >= 0 &&
+                                 !string.IsNullOrWhiteSpace(currentTrack.Path);
+            bool restorePaused = hasValidTrack &&
+                                 (_session.State == PlaybackState.Playing || _session.State == PlaybackState.Paused);
+
+            double positionSeconds = 0.0;
+            if (restorePaused)
+            {
+                if (_isDraggingProgress)
+                {
+                    positionSeconds = ProgressValue;
+                }
+                else if (_audioPlayer.HasMedia)
+                {
+                    double playerSeconds = _audioPlayer.Position.TotalSeconds;
+                    if (playerSeconds > 0.0)
+                        positionSeconds = playerSeconds;
+                    else if (_pendingRestorePositionSeconds.HasValue && _pendingRestorePositionSeconds.Value > 0.0)
+                        positionSeconds = _pendingRestorePositionSeconds.Value;
+                    else if (ProgressValue > 0.0)
+                        positionSeconds = ProgressValue;
+                }
+                else if (_pendingRestorePositionSeconds.HasValue && _pendingRestorePositionSeconds.Value > 0.0)
+                {
+                    positionSeconds = _pendingRestorePositionSeconds.Value;
+                }
+            }
+
+            return new SessionState
+            {
+                TrackPath = hasValidTrack ? currentTrack.Path : string.Empty,
+                TrackIndex = hasValidTrack ? trackIndex : SessionState.NoTrackIndex,
+                PositionSeconds = positionSeconds,
+                RestorePaused = restorePaused,
+                Volume = Volume,
+                Balance = Balance,
+                IsShuffle = IsShuffle,
+                IsRepeat = IsRepeat
+            }.Normalize();
         }
 
         private async Task LoadEqualizerSettingsAsync()
@@ -306,7 +495,7 @@ namespace Task_3.ViewModels
         }
 
         /// <summary>
-        /// Сохраняет текущий плейлист и настройки эквалайзера и освобождает все ресурсы (идемпотентно).
+        /// Сохраняет текущий плейлист, настройки эквалайзера и состояние сессии, затем освобождает все ресурсы (идемпотентно).
         /// </summary>
         public void Shutdown()
         {
@@ -317,6 +506,8 @@ namespace Task_3.ViewModels
             string defaultPath = _playlistStorage.DefaultPlaylistPath;
             EqualizerSettings equalizerSnapshot = Equalizer.CreatePersistenceSnapshot();
             string equalizerPath = _equalizerSettings?.DefaultSettingsPath;
+            SessionState sessionSnapshot = _sessionState != null ? CreateSessionStateSnapshot() : null;
+            string sessionPath = _sessionState?.DefaultSessionPath;
 
             Dispose();
 
@@ -337,6 +528,20 @@ namespace Task_3.ViewModels
                 try
                 {
                     Task.Run(() => _equalizerSettings.SaveAsync(equalizerSnapshot, equalizerPath))
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                catch (Exception ex)
+                {
+                    _dialogService.ShowWarning(ex.Message);
+                }
+            }
+
+            if (_sessionState != null)
+            {
+                try
+                {
+                    Task.Run(() => _sessionState.SaveAsync(sessionSnapshot, sessionPath))
                         .GetAwaiter()
                         .GetResult();
                 }
@@ -424,6 +629,7 @@ namespace Task_3.ViewModels
         public void BeginSeek()
         {
             if (!_audioPlayer.HasMedia) return;
+            _pendingRestorePositionSeconds = null;
             _isDraggingProgress = true;
             _seekTrack = _session.CurrentTrack;
         }
@@ -446,6 +652,7 @@ namespace Task_3.ViewModels
         {
             if (!_audioPlayer.HasMedia) return;
 
+            _pendingRestorePositionSeconds = null;
             double max = _progressMaximum > 0 ? _progressMaximum : _audioPlayer.Duration.TotalSeconds;
             double clamped = Clamp(seconds, 0, max > 0 ? max : Math.Max(0, seconds));
 
@@ -479,6 +686,7 @@ namespace Task_3.ViewModels
             TrackItem track = parameter as TrackItem ?? SelectedTrack;
             if (track == null || _playList.IndexOf(track) < 0) return;
 
+            _hasUserInteractedWithPlayback = true;
             SelectedTrack = track;
             ApplyTransition(_session.SelectAndPlay(track));
         }
@@ -648,12 +856,13 @@ namespace Task_3.ViewModels
             return $"• {path}";
         }
 
-        private void ApplyTransition(PlaybackTransition transition)
+        private void ApplyTransition(PlaybackTransition transition, double? restorePositionSeconds = null)
         {
             if (transition == null) return;
 
             if (transition.ClearSource)
             {
+                _pendingRestorePositionSeconds = null;
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 SetSelectionInternal(Array.Empty<TrackItem>(), primaryOverride: null, raiseSyncRequest: true, forceSync: true);
@@ -665,20 +874,22 @@ namespace Task_3.ViewModels
 
             if (transition.TrackChanged && transition.Track != null)
             {
+                _pendingRestorePositionSeconds = restorePositionSeconds;
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 ProgressMaximum = 0;
+                ResetProgressDisplay();
 
                 _audioPlayer.Load(transition.Track.Path);
                 if (!_audioPlayer.HasMedia)
                 {
+                    _pendingRestorePositionSeconds = null;
                     ResetTrackDisplay();
                     NotifyPlaybackStateChanged();
                     return;
                 }
 
                 UpdateTrackDisplay(transition.Track);
-                ResetProgressDisplay();
 
                 if (transition.ShouldPlay)
                     _audioPlayer.Play();
@@ -691,7 +902,9 @@ namespace Task_3.ViewModels
             {
                 if (!_audioPlayer.HasMedia && transition.Track != null)
                 {
+                    _pendingRestorePositionSeconds = null;
                     ProgressMaximum = 0;
+                    ResetProgressDisplay();
                     _audioPlayer.Load(transition.Track.Path);
                     if (!_audioPlayer.HasMedia)
                     {
@@ -701,7 +914,6 @@ namespace Task_3.ViewModels
                     }
 
                     UpdateTrackDisplay(transition.Track);
-                    ResetProgressDisplay();
                 }
 
                 _audioPlayer.Play();
@@ -712,6 +924,7 @@ namespace Task_3.ViewModels
             }
             else if (transition.ShouldStop)
             {
+                _pendingRestorePositionSeconds = null;
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 _audioPlayer.Stop();
@@ -772,9 +985,38 @@ namespace Task_3.ViewModels
             if (_disposed) return;
 
             OnPropertyChanged(nameof(HasLoadedMedia));
-            if (_audioPlayer.Duration <= TimeSpan.Zero) return;
+            if (_audioPlayer.Duration <= TimeSpan.Zero)
+            {
+                _pendingRestorePositionSeconds = null;
+                return;
+            }
 
-            ProgressMaximum = _audioPlayer.Duration.TotalSeconds;
+            double durationSeconds = _audioPlayer.Duration.TotalSeconds;
+            ProgressMaximum = durationSeconds;
+
+            if (_pendingRestorePositionSeconds.HasValue)
+            {
+                double requestedSeconds = _pendingRestorePositionSeconds.Value;
+                _pendingRestorePositionSeconds = null;
+
+                double appliedSeconds = (!double.IsNaN(requestedSeconds) &&
+                                         !double.IsInfinity(requestedSeconds) &&
+                                         requestedSeconds > 0.0 &&
+                                         requestedSeconds < durationSeconds)
+                    ? requestedSeconds
+                    : 0.0;
+
+                ProgressValue = appliedSeconds;
+                StatusText = string.Format("{0} / {1}",
+                    DurationFormatter.Format(TimeSpan.FromSeconds(appliedSeconds)),
+                    DurationFormatter.Format(_audioPlayer.Duration));
+
+                if (appliedSeconds > 0.0)
+                    _audioPlayer.Position = TimeSpan.FromSeconds(appliedSeconds);
+
+                return;
+            }
+
             ProgressValue = 0;
         }
 
@@ -782,6 +1024,7 @@ namespace Task_3.ViewModels
         {
             if (_disposed) return;
 
+            _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
             _seekTrack = null;
             ApplyTransition(_session.HandleMediaEnded());
@@ -791,6 +1034,7 @@ namespace Task_3.ViewModels
         {
             if (_disposed) return;
 
+            _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
             _seekTrack = null;
             _session.HandleMediaFailed();

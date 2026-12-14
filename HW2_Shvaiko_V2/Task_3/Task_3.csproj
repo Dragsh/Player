@@ -106,12 +106,14 @@
     <Compile Include="Models\EqualizerSettings.cs" />
     <Compile Include="Models\PlaybackSession.cs" />
     <Compile Include="Models\PlayList.cs" />
+    <Compile Include="Models\SessionState.cs" />
     <Compile Include="Models\TrackItem.cs" />
     <Compile Include="Services\EqualizerSampleProvider.cs" />
     <Compile Include="Services\IAudioPlayerService.cs" />
     <Compile Include="Services\IDialogService.cs" />
     <Compile Include="Services\IEqualizerSettingsService.cs" />
     <Compile Include="Services\IPlaylistStorageService.cs" />
+    <Compile Include="Services\ISessionStateService.cs" />
     <Compile Include="Services\ITrackMetadataService.cs" />
     <Compile Include="Services\NAudioPlayerService.cs" />
     <Compile Include="Services\TagLibTrackMetadataService.cs" />
@@ -119,6 +121,7 @@
     <Compile Include="Services\WpfDialogService.cs" />
     <Compile Include="Services\XmlEqualizerSettingsService.cs" />
     <Compile Include="Services\XmlPlaylistStorageService.cs" />
+    <Compile Include="Services\XmlSessionStateService.cs" />
     <Compile Include="ViewModels\EqualizerBandViewModel.cs" />
     <Compile Include="ViewModels\EqualizerViewModel.cs" />
     <Compile Include="ViewModels\MainViewModel.cs" />

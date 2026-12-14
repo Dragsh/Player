@@ -67,6 +67,7 @@ namespace Task_3.Tests.Fakes
         }
 
         public Func<string, string> FailLoadWithMessage { get; set; }
+        public TimeSpan? AutoOpenDuration { get; set; }
 
         public List<string> LoadedPaths { get; } = new List<string>();
         public int PlayCalls { get; private set; }
@@ -91,13 +92,25 @@ namespace Task_3.Tests.Fakes
             }
 
             HasMedia = true;
+            Position = TimeSpan.Zero;
+
+            if (AutoOpenDuration.HasValue)
+            {
+                Duration = AutoOpenDuration.Value;
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+                PositionChanged?.Invoke(this, new PlaybackPositionEventArgs(Position, Duration));
+            }
         }
 
         public void Play() => PlayCalls++;
 
         public void Pause() => PauseCalls++;
 
-        public void Stop() => StopCalls++;
+        public void Stop()
+        {
+            StopCalls++;
+            Position = TimeSpan.Zero;
+        }
 
         public void Unload()
         {
@@ -107,7 +120,13 @@ namespace Task_3.Tests.Fakes
             Position = TimeSpan.Zero;
         }
 
-        public void Dispose() => DisposeCalls++;
+        public void Dispose()
+        {
+            DisposeCalls++;
+            HasMedia = false;
+            Duration = TimeSpan.Zero;
+            Position = TimeSpan.Zero;
+        }
 
         public void RaiseMediaOpened(TimeSpan duration)
         {
@@ -296,6 +315,47 @@ namespace Task_3.Tests.Fakes
                 return Task.FromResult(EqualizerSettingsLoadResult.NotFound());
 
             return Task.FromResult(new EqualizerSettingsLoadResult(true, StoredSettings));
+        }
+    }
+
+    internal sealed class FakeSessionStateService : ISessionStateService
+    {
+        public string DefaultSessionPath { get; set; } = @"C:\Temp\sessionState.xml";
+        public SessionState StoredState { get; set; }
+        public Exception LoadException { get; set; }
+        public Exception SaveException { get; set; }
+        public Func<string, CancellationToken, Task<SessionStateLoadResult>> OnLoadAsync { get; set; }
+        public List<(string Path, SessionState State)> SavedCalls { get; } =
+            new List<(string, SessionState)>();
+
+        public Task SaveAsync(
+            SessionState state,
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (SaveException != null)
+                return Task.FromException(SaveException);
+
+            SessionState snapshot = (state ?? SessionState.CreateDefault()).Normalize();
+            SavedCalls.Add((filePath ?? DefaultSessionPath, snapshot));
+            StoredState = snapshot;
+            return Task.CompletedTask;
+        }
+
+        public Task<SessionStateLoadResult> LoadAsync(
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (OnLoadAsync != null)
+                return OnLoadAsync(filePath ?? DefaultSessionPath, cancellationToken);
+
+            if (LoadException != null)
+                return Task.FromException<SessionStateLoadResult>(LoadException);
+
+            if (StoredState == null)
+                return Task.FromResult(SessionStateLoadResult.NotFound());
+
+            return Task.FromResult(new SessionStateLoadResult(true, StoredState));
         }
     }
 }

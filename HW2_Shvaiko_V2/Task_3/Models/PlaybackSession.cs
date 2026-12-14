@@ -356,6 +356,26 @@ namespace Task_3.Models
             return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
         }
 
+        /// <summary>
+        /// Восстанавливает активный трек в состоянии паузы или остановки без автозапуска воспроизведения.
+        /// </summary>
+        public PlaybackTransition RestoreTrack(TrackItem track, bool paused)
+        {
+            if (track == null || PlayList.IndexOf(track) < 0)
+                return PlaybackTransition.None;
+
+            _shuffleHistory.Clear();
+            SetCurrentTrack(track);
+            State = paused ? PlaybackState.Paused : PlaybackState.Stopped;
+            return new PlaybackTransition(
+                CurrentTrack,
+                trackChanged: true,
+                shouldPlay: false,
+                shouldPause: paused,
+                shouldStop: !paused,
+                clearSource: false);
+        }
+
         private void SetCurrentTrack(TrackItem next)
         {
             if (CurrentTrack != null && !ReferenceEquals(CurrentTrack, next))
