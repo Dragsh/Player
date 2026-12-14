@@ -10,6 +10,15 @@
     <Window.InputBindings>
         <KeyBinding Key="A" Modifiers="Control" Command="{Binding SelectAllCommand}"/>
         <KeyBinding Key="Delete" Command="{Binding RemoveSelectedTrackCommand}"/>
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenFilesCommand}"/>
+        <KeyBinding Key="MediaPlayPause" Command="{Binding TogglePlayPauseCommand}"/>
+        <KeyBinding Key="MediaNextTrack" Command="{Binding NextCommand}"/>
+        <KeyBinding Key="MediaPreviousTrack" Command="{Binding PreviousCommand}"/>
+        <KeyBinding Key="MediaStop" Command="{Binding StopCommand}"/>
+        <KeyBinding Key="Up" Modifiers="Control" Command="{Binding VolumeUpCommand}"/>
+        <KeyBinding Key="Down" Modifiers="Control" Command="{Binding VolumeDownCommand}"/>
+        <KeyBinding Key="Right" Modifiers="Control" Command="{Binding SeekForwardCommand}"/>
+        <KeyBinding Key="Left" Modifiers="Control" Command="{Binding SeekBackwardCommand}"/>
     </Window.InputBindings>
     <Grid x:Name="GridMain">
         <Grid.RowDefinitions>
@@ -105,8 +114,10 @@
                                 IsMoveToPointEnabled="True"
                                 Minimum="0"
                                 Maximum="100"
+                                SmallChange="1"
+                                LargeChange="5"
                                 Margin="2,4,6,4"
-                                ToolTip="Громкость"
+                                ToolTip="Громкость (↑ / ↓, Ctrl+↑ / Ctrl+↓)"
                                 Foreground="Aqua"
                                 Value="{Binding Volume, Mode=TwoWay}"/>
 
@@ -120,6 +131,8 @@
                                 Ticks="0"
                                 Minimum="-100"
                                 Maximum="100"
+                                SmallChange="1"
+                                LargeChange="5"
                                 Margin="2,4,2,4"
                                 ToolTip="Баланс (двойной клик — по центру)"
                                 Foreground="Aqua"
@@ -144,7 +157,7 @@
                     Maximum="{Binding ProgressMaximum}"
                     Value="{Binding ProgressValue, Mode=TwoWay}"
                     Margin="4,4,4,2"
-                    ToolTip="Перемотка по времени"
+                    ToolTip="Перемотка по времени (← / → ±5 с)"
                     Foreground="Aqua"/>
 
             <!-- Панель управления воспроизведением -->
@@ -160,10 +173,10 @@
                         <Button Style="{StaticResource IconButtonStyle}" Command="{Binding PreviousCommand}" ToolTip="Предыдущий трек">
                             <Image Source="Imagies/backbutton.png" Height="26" Width="26"/>
                         </Button>
-                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding PlayCommand}" ToolTip="Воспроизвести">
+                        <Button x:Name="BtnPlay" Style="{StaticResource IconButtonStyle}" Command="{Binding PlayCommand}" ToolTip="Воспроизвести (Пробел)">
                             <Image Source="Imagies/playbutton.png" Height="26" Width="26"/>
                         </Button>
-                        <Button Style="{StaticResource IconButtonStyle}" Command="{Binding PauseCommand}" ToolTip="Пауза">
+                        <Button x:Name="BtnPause" Style="{StaticResource IconButtonStyle}" Command="{Binding PauseCommand}" ToolTip="Пауза (Пробел)">
                             <Image Source="Imagies/pausebutton.png" Height="26" Width="26"/>
                         </Button>
                         <Button Style="{StaticResource IconButtonStyle}" Command="{Binding StopCommand}" ToolTip="Остановить">
@@ -374,7 +387,7 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Style="{StaticResource IconButtonStyle}" Command="{Binding OpenFilesCommand}" ToolTip="Добавить трек (ПКМ — добавить папку)">
+                <Button x:Name="BtnOpenFiles" Grid.Column="0" Style="{StaticResource IconButtonStyle}" Command="{Binding OpenFilesCommand}" ToolTip="Добавить трек (Ctrl+O; ПКМ — добавить папку)">
                     <Image Source="Imagies/songplaylist.png" Height="20" Width="20"/>
                     <Button.ContextMenu>
                         <ContextMenu>

@@ -17,6 +17,9 @@ namespace Task_3.ViewModels
     /// </summary>
     public sealed class MainViewModel : ViewModelBase, IDisposable
     {
+        public const double DefaultSeekStepSeconds = 5.0;
+        public const double DefaultVolumeStep = 5.0;
+
         private const string DefaultTrackInfo = "Трек";
         private const string DefaultBitRate = "000";
         private const string DefaultKhz = "00,0";
@@ -208,9 +211,14 @@ namespace Task_3.ViewModels
 
         public ICommand PlayCommand { get; }
         public ICommand PauseCommand { get; }
+        public ICommand TogglePlayPauseCommand { get; }
         public ICommand StopCommand { get; }
         public ICommand NextCommand { get; }
         public ICommand PreviousCommand { get; }
+        public ICommand SeekForwardCommand { get; }
+        public ICommand SeekBackwardCommand { get; }
+        public ICommand VolumeUpCommand { get; }
+        public ICommand VolumeDownCommand { get; }
         public ICommand PlaySelectedCommand { get; }
         public ICommand OpenFilesCommand { get; }
         public ICommand LoadFolderCommand { get; }
@@ -257,6 +265,11 @@ namespace Task_3.ViewModels
                 _hasUserInteractedWithPlayback = true;
                 ApplyTransition(_session.Pause());
             }, () => IsPlaying);
+            TogglePlayPauseCommand = new RelayCommand(() =>
+            {
+                _hasUserInteractedWithPlayback = true;
+                ApplyTransition(_session.TogglePlayPause());
+            }, () => TotalTracks > 0);
             StopCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
@@ -272,6 +285,10 @@ namespace Task_3.ViewModels
                 _hasUserInteractedWithPlayback = true;
                 ApplyTransition(_session.Previous());
             }, () => TotalTracks > 0);
+            SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
+            SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
+            VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
+            VolumeDownCommand = new RelayCommand(() => AdjustVolume(-DefaultVolumeStep));
             PlaySelectedCommand = new RelayCommand(PlaySelectedTrack, CanPlaySelectedTrack);
             SelectAllCommand = new RelayCommand(SelectAll, () => TotalTracks > 0);
             RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTracks, () => SelectedTrackCount > 0);
@@ -657,7 +674,36 @@ namespace Task_3.ViewModels
             double clamped = Clamp(seconds, 0, max > 0 ? max : Math.Max(0, seconds));
 
             ProgressValue = clamped;
+            if (max > 0)
+            {
+                StatusText = string.Format("{0} / {1}",
+                    CurrentTimeText,
+                    DurationFormatter.Format(TimeSpan.FromSeconds(max)));
+            }
+
             _audioPlayer.Position = TimeSpan.FromSeconds(clamped);
+        }
+
+        public void SeekBy(double deltaSeconds)
+        {
+            if (!_audioPlayer.HasMedia || double.IsNaN(deltaSeconds) || double.IsInfinity(deltaSeconds))
+                return;
+
+            double currentSeconds = _isDraggingProgress
+                ? ProgressValue
+                : (_pendingRestorePositionSeconds ?? _audioPlayer.Position.TotalSeconds);
+            if (double.IsNaN(currentSeconds) || double.IsInfinity(currentSeconds) || currentSeconds < 0)
+                currentSeconds = ProgressValue;
+
+            SeekTo(currentSeconds + deltaSeconds);
+        }
+
+        public void AdjustVolume(double delta)
+        {
+            if (double.IsNaN(delta) || double.IsInfinity(delta))
+                return;
+
+            Volume = Clamp(Volume + delta, 0, 100);
         }
 
         public void ResetBalance()
@@ -970,9 +1016,12 @@ namespace Task_3.ViewModels
         {
             (PlayCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (PauseCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (TogglePlayPauseCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (StopCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (NextCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (PreviousCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SeekForwardCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SeekBackwardCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (PlaySelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (SelectAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
@@ -985,6 +1034,7 @@ namespace Task_3.ViewModels
             if (_disposed) return;
 
             OnPropertyChanged(nameof(HasLoadedMedia));
+            RaiseCommandsCanExecuteChanged();
             if (_audioPlayer.Duration <= TimeSpan.Zero)
             {
                 _pendingRestorePositionSeconds = null;

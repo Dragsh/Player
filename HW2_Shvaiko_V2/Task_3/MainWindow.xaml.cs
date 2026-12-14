@@ -63,7 +63,154 @@ namespace Task_3
                 _viewModel.RemoveSelectedTrackCommand.CanExecute(null))
             {
                 _restorePlaylistFocusOnNextSync = true;
+                return;
             }
+
+            if (TryHandleShortcutKey(e.Key, Keyboard.Modifiers, e.OriginalSource as DependencyObject))
+                e.Handled = true;
+        }
+
+        private bool TryHandleShortcutKey(Key key, ModifierKeys modifiers, DependencyObject originalSource)
+        {
+            DependencyObject source = originalSource ?? Keyboard.FocusedElement as DependencyObject;
+
+            if (IsTextInputElement(source) || IsInsideMenu(source))
+                return false;
+
+            if (modifiers == ModifierKeys.Control)
+            {
+                switch (key)
+                {
+                    case Key.Up:
+                        return ExecuteCommandIfPossible(_viewModel.VolumeUpCommand);
+                    case Key.Down:
+                        return ExecuteCommandIfPossible(_viewModel.VolumeDownCommand);
+                    case Key.Right:
+                        return ExecuteCommandIfPossible(_viewModel.SeekForwardCommand);
+                    case Key.Left:
+                        return ExecuteCommandIfPossible(_viewModel.SeekBackwardCommand);
+                    default:
+                        return false;
+                }
+            }
+
+            if (modifiers != ModifierKeys.None)
+                return false;
+
+            ComboBox comboBox = FindComboBoxOwner(source);
+            if (CmbEqualizerPreset.IsDropDownOpen || (comboBox != null && comboBox.IsDropDownOpen))
+                return false;
+
+            switch (key)
+            {
+                case Key.Space:
+                    ExecuteCommandIfPossible(_viewModel.TogglePlayPauseCommand);
+                    return true;
+
+                case Key.Enter:
+                    if (FindAncestor<ListBox>(source) == LbxTreks)
+                        return ExecuteCommandIfPossible(_viewModel.PlaySelectedCommand);
+                    return false;
+
+                case Key.Right:
+                    if (ShouldReserveHorizontalArrows(source, comboBox))
+                        return false;
+                    return ExecuteCommandIfPossible(_viewModel.SeekForwardCommand);
+
+                case Key.Left:
+                    if (ShouldReserveHorizontalArrows(source, comboBox))
+                        return false;
+                    return ExecuteCommandIfPossible(_viewModel.SeekBackwardCommand);
+
+                case Key.Up:
+                    if (ShouldReserveVerticalArrows(source, comboBox))
+                        return false;
+                    return ExecuteCommandIfPossible(_viewModel.VolumeUpCommand);
+
+                case Key.Down:
+                    if (ShouldReserveVerticalArrows(source, comboBox))
+                        return false;
+                    return ExecuteCommandIfPossible(_viewModel.VolumeDownCommand);
+
+                default:
+                    return false;
+            }
+        }
+
+        private bool ShouldReserveHorizontalArrows(DependencyObject source, ComboBox comboBox)
+        {
+            if (comboBox != null)
+                return true;
+
+            Slider slider = FindAncestor<Slider>(source);
+            return slider != null &&
+                   !ReferenceEquals(slider, SbProgress) &&
+                   slider.Orientation == Orientation.Horizontal;
+        }
+
+        private static bool ShouldReserveVerticalArrows(DependencyObject source, ComboBox comboBox)
+        {
+            if (comboBox != null)
+                return true;
+
+            if (FindAncestor<ListBox>(source) != null)
+                return true;
+
+            Slider slider = FindAncestor<Slider>(source);
+            return slider != null && slider.Orientation == Orientation.Vertical;
+        }
+
+        private static bool ExecuteCommandIfPossible(ICommand command)
+        {
+            if (command == null || !command.CanExecute(null))
+                return false;
+
+            command.Execute(null);
+            return true;
+        }
+
+        private static bool IsTextInputElement(DependencyObject source)
+        {
+            return FindAncestor<TextBoxBase>(source) != null || FindAncestor<PasswordBox>(source) != null;
+        }
+
+        private static bool IsInsideMenu(DependencyObject source)
+        {
+            return FindAncestor<MenuBase>(source) != null || FindAncestor<MenuItem>(source) != null;
+        }
+
+        private static ComboBox FindComboBoxOwner(DependencyObject source)
+        {
+            ComboBox direct = FindAncestor<ComboBox>(source);
+            if (direct != null)
+                return direct;
+
+            ComboBoxItem item = FindAncestor<ComboBoxItem>(source);
+            if (item != null)
+                return ItemsControl.ItemsControlFromItemContainer(item) as ComboBox;
+
+            return null;
+        }
+
+        private static T FindAncestor<T>(DependencyObject source) where T : DependencyObject
+        {
+            DependencyObject current = source;
+            while (current != null)
+            {
+                if (current is T match)
+                    return match;
+
+                DependencyObject parent = null;
+                if (current is Visual || current is System.Windows.Media.Media3D.Visual3D)
+                    parent = VisualTreeHelper.GetParent(current);
+
+                if (parent == null)
+                    parent = LogicalTreeHelper.GetParent(current);
+
+                current = parent;
+            }
+
+            return null;
         }
 
         private void SliderProgres_DragStarted(object sender, DragStartedEventArgs e)
@@ -145,9 +292,7 @@ namespace Task_3
 
         private void SbProgress_PreviewKeyUp(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Left ||
-                e.Key == Key.Right ||
-                e.Key == Key.PageUp ||
+            if (e.Key == Key.PageUp ||
                 e.Key == Key.PageDown ||
                 e.Key == Key.Home ||
                 e.Key == Key.End)

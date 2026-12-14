@@ -112,6 +112,11 @@ namespace Task_3.Models
             return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: false, shouldPause: true, shouldStop: false, clearSource: false);
         }
 
+        public PlaybackTransition TogglePlayPause()
+        {
+            return IsPlaying ? Pause() : Play();
+        }
+
         public PlaybackTransition Stop()
         {
             State = PlaybackState.Stopped;

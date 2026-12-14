@@ -1,10 +1,10 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-14  
-**Ветка:** `main` (предыдущий коммит `350370f`, текущие изменения — автоматическое сохранение/восстановление сессии)  
+**Ветка:** `main` (предыдущий коммит `e1d7155`, текущие изменения — горячие клавиши и мультимедиа-клавиши)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
-**Статус сборки и тестов:** Debug и Release собираются без ошибок; **85 / 85 тестов пройдено** (`vstest.console.exe`).
+**Статус сборки и тестов:** Release собирается без ошибок (Debug компилируется, но копирование `bin\Debug\Task_3.exe` было заблокировано запущенным экземпляром `Task_3.exe`); **91 / 91 тестов пройдено** (`vstest.console.exe`).
 
 ---
 
@@ -13,11 +13,11 @@
 ```text
 HW2_Shvaiko_V2/Task_3/
 ├── App.xaml / App.xaml.cs                  # Composition Root (OnStartup/OnExit) + глобальные стили и TrackTemplate
-├── MainWindow.xaml / .xaml.cs              # View-слой: привязки MVVM, UI-жесты (Drag&Drop, перемотка, бегущая строка, мультивыделение, эквалайзер)
+├── MainWindow.xaml / .xaml.cs              # View-слой: привязки MVVM, UI-жесты (Drag&Drop, перемотка, бегущая строка, мультивыделение, эквалайзер, горячие и мультимедиа-клавиши)
 ├── Models/
 │   ├── TrackItem.cs                        # Доменная модель трека + DisplayTitle/DisplayHeader/ToolTipText/NormalizeMetadata
 │   ├── PlayList.cs                         # Инкапсулированная коллекция треков (ReadOnlyObservableCollection<TrackItem>) + пакетное удаление
-│   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, Repeat, RestoreTrack)
+│   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, Repeat, RestoreTrack, TogglePlayPause)
 │   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, Balance, Shuffle, Repeat)
 │   ├── EqualizerBandDefinition.cs          # Спецификация 5 полос эквалайзера (60, 230, 910, 3.6k, 14k Гц) и нормализация dB
 │   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom
@@ -51,7 +51,8 @@ HW2_Shvaiko_V2/Task_3/
     ├── MainViewModelTests.cs               # Команды, CanExecute, MediaFailed, Seek, мультивыделение, XML-предупреждения, STA UI-тесты
     ├── ServicesTests.cs                    # Интеграционные тесты XmlPlaylistStorageService, TagLibTrackMetadataService, WpfAudioPlayerService, DurationFormatter
     ├── EqualizerTests.cs                   # DSP-тесты EqualizerSampleProvider, XmlEqualizerSettingsService, NAudioPlayerService, EqualizerViewModel, STA UI-тест эквалайзера
-    └── SessionRestoreTests.cs              # Тесты SessionState, XmlSessionStateService, PlaybackSession.RestoreTrack, MainViewModel restore/shutdown, NAudio seek-before-play, STA UI-тест восстановления сессии
+    ├── SessionRestoreTests.cs              # Тесты SessionState, XmlSessionStateService, PlaybackSession.RestoreTrack, MainViewModel restore/shutdown, NAudio seek-before-play, STA UI-тест восстановления сессии
+    └── KeyboardShortcutsTests.cs           # Тесты TogglePlayPause, перемотки ±5 с, громкости ±5%, Window.InputBindings, медиа-клавиш и контекстного PreviewKeyDown (STA UI)
 ```
 
 ### Ключевые архитектурные инварианты и швы
@@ -63,6 +64,7 @@ HW2_Shvaiko_V2/Task_3/
   - При старте `InitializeAsync()` асинхронно загружает настройки эквалайзера, состояние сессии и дефолтный плейлист, не перезаписывая ранние действия пользователя до завершения загрузки; повреждённые файлы настроек эквалайзера и сессии безопасно откатываются к дефолтам.
   - Восстановление активного трека и позиции работает единообразно и для синхронного `MediaOpened` (`NAudioPlayerService`), и для отложенного (`WpfAudioPlayerService`/фейки) через `_pendingRestorePositionSeconds`, без автозапуска звука.
   - В `Shutdown()` снимки плейлиста, эквалайзера и сессии (включая активный трек, состояние `Playing`/`Paused` vs `Stopped` и точную позицию) снимаются **строго до** `Dispose()`, после чего ресурсы освобождаются, а сохранение выполняется через `Task.Run(...)` без риска deadlock UI-потока.
+- **Клавиатурная и мультимедийная маршрутизация (`MainWindow`):** глобальные комбинации (`Ctrl+O`, `Ctrl+A`, `Delete`, `MediaPlayPause`/`MediaNextTrack`/`MediaPreviousTrack`/`MediaStop`, `Ctrl+Стрелки`) объявлены в `Window.InputBindings`, а контекстные клавиши (`Space`, `Enter` в плейлисте, стрелки перемотки ±5 с и громкости ±5%, а также `Ctrl+Стрелки` поверх `ListBox`) перехватываются в `Window_PreviewKeyDown` с защитой нативного поведения текстовых полей, меню, `ComboBox`, `LbxTreks` и ползунков баланса/эквалайзера.
 
 ---
 
@@ -74,10 +76,12 @@ HW2_Shvaiko_V2/Task_3/
 - `ae5ec91` — множественное выделение треков в плейлисте (`Ctrl+Click`, `Shift+Click`, `Ctrl+A`), отображение счётчика выбранных треков в заголовке/подсказке и пакетное удаление (`Delete` / кнопка удаления) с корректным сохранением выделения и фокуса + тесты.
 - `818c81b` — встроенный 5-полосный графический эквалайзер (`60`, `230`, `910`, `3.6k`, `14k` Гц) между панелью управления и плейлистом: реальный DSP на базе `NAudio` (`EqualizerSampleProvider` + `NAudioPlayerService` + мягкий лимитер), 8 пресетов + `Custom`, Bypass, сброс отдельной полосы двойным кликом и полный сброс в `Flat`, атомарная XML-персистентность `equalizerSettings.xml` + тесты.
 - `350370f` — плавные дробные ползунки эквалайзера с безударным сглаживанием Gain в реальном времени и постоянный пункт `Custom` в списке пресетов.
-- **Текущая фича (Session Restore, спецификация `.scratch/session-restore/spec.md`):**
-  - Автоматическое сохранение при закрытии и восстановление при запуске: активный трек (`TrackPath` + `TrackIndex` для точного разрешения дубликатов), позиция воспроизведения (`PositionSeconds`), состояние (`Playing`/`Paused` → `Paused` без автозапуска звука; `Stopped` с активным треком → `Stopped` на `00:00`), `Volume`, `Balance`, `IsShuffle`, `IsRepeat`.
-  - Хранилище `%LocalAppData%\SimpleWinamp\sessionState.xml` (`ISessionStateService` / `XmlSessionStateService`), метод `PlaybackSession.RestoreTrack`, оркестрация в `MainViewModel` с защитой ранних правок пользователя, сбросом позиции `>= Duration` в `00:00`, выделением и прокруткой восстановленного трека в `LbxTreks`.
-  - Добавлено 14 тестов в `SessionRestoreTests.cs` (итого **85 / 85 тестов**).
+- `e1d7155` — автоматическое сохранение и восстановление сессии (`sessionState.xml`, `PlaybackSession.RestoreTrack`, восстановление активного трека/позиции в `Paused`/`Stopped`, `Volume`, `Balance`, `IsShuffle`, `IsRepeat` + 14 тестов в `SessionRestoreTests.cs`, итого `85 / 85`).
+- **Текущая фича (Keyboard Shortcuts & Multimedia Keys, спецификация `.scratch/keyboard-shortcuts/spec.md`):**
+  - Добавлены `PlaybackSession.TogglePlayPause()` и команды `MainViewModel`: `TogglePlayPauseCommand`, `SeekForwardCommand` (+5 с), `SeekBackwardCommand` (−5 с), `VolumeUpCommand` (+5%), `VolumeDownCommand` (−5%), плюс мгновенная синхронизация `StatusText` при `SeekTo` на паузе.
+  - В `MainWindow.xaml` добавлены `Window.InputBindings` для `Ctrl+O`, `MediaPlayPause`, `MediaNextTrack`, `MediaPreviousTrack`, `MediaStop`, `Ctrl+Up/Down/Left/Right` и подсказки горячих клавиш в `ToolTip`.
+  - В `MainWindow.xaml.cs` реализована контекстная обработка `Window_PreviewKeyDown`: `Space` (Play/Pause везде кроме текстовых полей/меню/открытого `ComboBox`), `Left`/`Right` (±5 с, не мешая `VolumeSlider`/`BalanceSlider`/`ComboBox`), `Up`/`Down` (громкость ±5%, не мешая навигации `LbxTreks`, `ComboBox` и вертикальным ползункам эквалайзера), `Ctrl+Стрелки` (громкость и перемотка из любого элемента, включая `LbxTreks`), `Enter` в `LbxTreks` (запуск выбранного трека).
+  - Добавлено 6 тестов в `KeyboardShortcutsTests.cs` (итого **91 / 91 тестов**).
 
 ---
 
@@ -95,19 +99,18 @@ $vsRoot = & $vswhere -latest -products * -property installationPath
 ## 4. Следующие шаги (Backlog)
 
 ### Приоритет 1 — Удобство использования (UX)
-1. **Горячие клавиши и мультимедиа-клавиши:** `Space` (Play/Pause), `Ctrl+O` (добавить файлы), `MediaPlayPause` / `MediaNextTrack` / `MediaPreviousTrack` / `MediaStop`, стрелки для громкости и перемотки ±5 с (`Delete` и `Ctrl+A` уже реализованы).
-2. **Улучшение работы со списком треков:**
+1. **Улучшение работы со списком треков:**
    - поиск/фильтрация по названию/исполнителю в плейлисте;
    - переупорядочивание треков (кнопки Вверх/Вниз или Drag&Drop внутри `ListBox`);
    - автопрокрутка `ListBox` (`ScrollIntoView`) к текущему играющему треку при переключении `Next`/`Previous`/`MediaEnded`.
-3. **Сохранение геометрии окна:** опциональное сохранение размеров и положения главного окна (`Width`, `Height`, `Left`, `Top` с проверкой видимости на текущих мониторах).
+2. **Сохранение геометрии окна:** опциональное сохранение размеров и положения главного окна (`Width`, `Height`, `Left`, `Top` с проверкой видимости на текущих мониторах).
 
 ### Приоритет 2 — Расширение функциональности плеера
-4. **Режим повтора одного трека (`Repeat One`):** расширить `IsRepeat` до перечисления `RepeatMode { Off, All, One }` с визуальным индикатором.
-5. **Отображение обложки альбома и расширенных тегов:** чтение встроенной обложки `TagLib.Tag.Pictures` и отображение миниатюры/альбома в шапке или всплывающей панели.
-6. **Поддержка дополнительных форматов (`.wav`, `.flac`, `.m4a`):** расширить список поддерживаемых форматов в `TagLibTrackMetadataService` (единая точка истины) и фильтре `WpfDialogService` (с учётом возможностей `NAudio` `AudioFileReader`).
+3. **Режим повтора одного трека (`Repeat One`):** расширить `IsRepeat` до перечисления `RepeatMode { Off, All, One }` с визуальным индикатором.
+4. **Отображение обложки альбома и расширенных тегов:** чтение встроенной обложки `TagLib.Tag.Pictures` и отображение миниатюры/альбома в шапке или всплывающей панели.
+5. **Поддержка дополнительных форматов (`.wav`, `.flac`, `.m4a`):** расширить список поддерживаемых форматов в `TagLibTrackMetadataService` (единая точка истины) и фильтре `WpfDialogService` (с учётом возможностей `NAudio` `AudioFileReader`).
 
 ### Приоритет 3 — Архитектурная полировка и гигиена
-7. **Структура каталогов:** перенести `MainWindow.xaml` в `Views/MainWindow.xaml` и переименовать папку `Imagies/` → `Images/` (с обновлением `Task_3.csproj` и URI ресурсов).
-8. **Локализация и единообразие текстов:** привести все статусы (`Not playing...`, `No file selected...`) и сообщения к единому языку (русскому) через ресурсы.
-9. **Повышение наблюдаемости ошибок:** добавить опциональное логирование исключений `MediaFailed` / I/O в файл в `%LocalAppData%\SimpleWinamp\logs\` для диагностики без навязчивых `MessageBox` при автопереходе по списку.
+6. **Структура каталогов:** перенести `MainWindow.xaml` в `Views/MainWindow.xaml` и переименовать папку `Imagies/` → `Images/` (с обновлением `Task_3.csproj` и URI ресурсов).
+7. **Локализация и единообразие текстов:** привести все статусы (`Not playing...`, `No file selected...`) и сообщения к единому языку (русскому) через ресурсы.
+8. **Повышение наблюдаемости ошибок:** добавить опциональное логирование исключений `MediaFailed` / I/O в файл в `%LocalAppData%\SimpleWinamp\logs\` для диагностики без навязчивых `MessageBox` при автопереходе по списку.
