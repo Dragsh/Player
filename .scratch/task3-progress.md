@@ -1,7 +1,7 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-17  
-**Актуальный коммит кода:** рабочая копия поверх `f53de66` (импорт/экспорт `.m3u`/`.m3u8` и Drag&Drop плейлистов реализованы)  
+**Актуальный коммит кода:** `0678519` (`main`, синхронизирован с `origin/main`)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
 **Статус сборки и тестов:** Debug и Release собираются без ошибок; **119 / 119 тестов пройдено** (`vstest.console.exe`).
@@ -105,7 +105,7 @@ HW2_Shvaiko_V2/Task_3/
   - Добавлена кнопка `BtnMute` с векторной иконкой динамика, затемнением `VolumeSlider` при Mute, сохранением логической громкости, автоснятием Mute при увеличении громкости и персистентностью `IsMuted` в `sessionState.xml`.
   - Добавлены команды `ToggleMuteCommand` / `ToggleShuffleCommand`, аппаратный `KeyBinding` для `VolumeMute` и контекстные горячие клавиши `M` (Mute), `R` (`Repeat`), `S` (`Shuffle`) с защитой поля поиска и выпадающих списков.
   - Добавлено 3 теста в `MuteAndModeShortcutsTests.cs` (итого **115 / 115 тестов**).
-- *(текущая рабочая копия)* — **Импорт/экспорт плейлистов `.m3u` / `.m3u8` и Drag&Drop плейлистов** (спецификация `.scratch/m3u-playlists/spec.md`):
+- `0678519` — **Импорт/экспорт плейлистов `.m3u` / `.m3u8` и Drag&Drop плейлистов** (спецификация `.scratch/m3u-playlists/spec.md`):
   - Добавлен `DurationFormatter.TryParse` и кодек `M3uPlaylistCodec` (`#EXTM3U`, `#EXTINF`, переносимые относительные пути внутри каталога плейлиста, абсолютные пути вне каталога, `file://` URI, UTF-8 для `.m3u8` и UTF-8/ANSI-фолбэк для старых `.m3u`).
   - Расширен `IPlaylistStorageService` (`IsSupportedPlaylistFile`) и `XmlPlaylistStorageService` (маршрутизация `.xml` / `.m3u` / `.m3u8` с единой атомарной записью и фильтрацией отсутствующих файлов).
   - Обновлены фильтры `WpfDialogService` и `Resources.resx`, а также Drag&Drop в `MainViewModel` (перетаскивание `.m3u`/`.m3u8`/`.xml` добавляет треки в текущий плейлист без его сброса, поддерживает смешанный drop с аудиофайлами).
