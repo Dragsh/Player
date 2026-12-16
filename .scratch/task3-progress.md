@@ -1,7 +1,7 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-16  
-**Ветка:** `main` (предыдущий коммит `57c5c98`, текущие изменения — архитектурная полировка, локализация через ресурсы и логирование ошибок)  
+**Актуальный коммит кода:** `325c6fa` (`main`, синхронизирован с `origin/main`)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
 **Статус сборки и тестов:** Debug и Release собираются без ошибок; **105 / 105 тестов пройдено** (`vstest.console.exe`).
@@ -85,7 +85,7 @@ HW2_Shvaiko_V2/Task_3/
 - `e1d7155` — автоматическое сохранение и восстановление сессии (`sessionState.xml`, `PlaybackSession.RestoreTrack`, восстановление трека/позиции в `Paused`/`Stopped`, `Volume`, `Balance`, `IsShuffle`, `IsRepeat`, итого `85 / 85`).
 - `3ffd0cf` — горячие клавиши и мультимедиа-клавиши (`TogglePlayPause`, `Space`, `Enter`, `Ctrl+O`, `Media*`, стрелки перемотки ±5 с и громкости ±5%, итого `91 / 91`).
 - `57c5c98` — Приоритет 1 (UX): поиск/фильтрация плейлиста (`Ctrl+F`, `Esc`), переупорядочивание треков (`▲`/`▼`, `Alt+↑`/`Alt+↓`, внутренний Drag&Drop), автопрокрутка `ScrollIntoView` и сохранение/валидация геометрии окна (`WindowBounds`, итого `101 / 101`).
-- **Текущая фича (Приоритет 3 — Архитектурная полировка и гигиена, спецификация `.scratch/hygiene-and-observability/spec.md`):**
+- `325c6fa` — Приоритет 3 (Архитектурная полировка и гигиена, спецификация `.scratch/hygiene-and-observability/spec.md`):
   - Перенос `MainWindow.xaml`/`.xaml.cs` в `Views/` (`Task_3.Views`) и переименование `Imagies/` → `Images/` с компонентными pack-URI `/Task_3;component/Images/...`.
   - Унификация всех статусов и диалогов на русском языке через `Properties\Resources.resx` (`"Воспроизведение остановлено"`, `"Файл не выбран"`, русские фильтры `OpenFileDialog`).
   - Добавлен опциональный файловый логгер `IErrorLogService` / `FileErrorLogService` (`%LocalAppData%\SimpleWinamp\logs\`) и тихий пропуск битых треков при автопереходе (`MediaEnded`) без навязчивых `MessageBox`.
