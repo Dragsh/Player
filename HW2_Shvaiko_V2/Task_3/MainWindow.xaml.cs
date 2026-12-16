@@ -19,10 +19,13 @@ namespace Task_3
     {
         private const double MarqueeSpeedPixelsPerSecond = 45.0;
         private const double MinMarqueeDurationSeconds = 6.0;
+        private const string InternalTrackDragFormat = "Task_3.InternalTrackDrag";
 
         private readonly MainViewModel _viewModel;
         private bool _isSyncingSelection;
         private bool _restorePlaylistFocusOnNextSync;
+        private Point _playlistDragStartPoint;
+        private TrackItem _playlistDragCandidate;
 
         public MainWindow(MainViewModel viewModel)
         {
@@ -31,9 +34,14 @@ namespace Task_3
             InitializeComponent();
             DataContext = _viewModel;
             _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
+            _viewModel.ScrollToTrackRequested += ViewModel_ScrollToTrackRequested;
+            _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
 
             if (_viewModel.SelectedTrackCount > 0)
                 SyncListBoxSelectionFromViewModel();
+
+            if (_viewModel.WindowBounds != null)
+                ApplyRestoredWindowBounds(_viewModel.WindowBounds);
 
             // Регистрируем с handledEventsToo=true, т.к. WPF Slider при IsMoveToPointEnabled=True
             // перехватывает PreviewMouseLeftButtonDown и выставляет e.Handled = true ещё до instance-обработчиков.
@@ -52,13 +60,22 @@ namespace Task_3
         private void Window_Closing(object sender, CancelEventArgs e)
         {
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
+            _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
+            _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
+
+            WindowBounds capturedBounds = CaptureCurrentWindowBounds();
+            if (capturedBounds != null)
+                _viewModel.UpdateWindowBounds(capturedBounds);
+
             _viewModel.Shutdown();
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Delete &&
+            Key effectiveKey = e.Key == Key.System ? e.SystemKey : e.Key;
+
+            if (effectiveKey == Key.Delete &&
                 LbxTreks.IsKeyboardFocusWithin &&
                 _viewModel.RemoveSelectedTrackCommand.CanExecute(null))
             {
@@ -66,7 +83,7 @@ namespace Task_3
                 return;
             }
 
-            if (TryHandleShortcutKey(e.Key, Keyboard.Modifiers, e.OriginalSource as DependencyObject))
+            if (TryHandleShortcutKey(effectiveKey, Keyboard.Modifiers, e.OriginalSource as DependencyObject))
                 e.Handled = true;
         }
 
@@ -74,8 +91,27 @@ namespace Task_3
         {
             DependencyObject source = originalSource ?? Keyboard.FocusedElement as DependencyObject;
 
+            if (modifiers == ModifierKeys.Control && key == Key.F)
+            {
+                FocusPlaylistSearch();
+                return true;
+            }
+
             if (IsTextInputElement(source) || IsInsideMenu(source))
                 return false;
+
+            if (modifiers == ModifierKeys.Alt)
+            {
+                switch (key)
+                {
+                    case Key.Up:
+                        return ExecuteCommandIfPossible(_viewModel.MoveSelectedTracksUpCommand);
+                    case Key.Down:
+                        return ExecuteCommandIfPossible(_viewModel.MoveSelectedTracksDownCommand);
+                    default:
+                        return false;
+                }
+            }
 
             if (modifiers == ModifierKeys.Control)
             {
@@ -343,8 +379,87 @@ namespace Task_3
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, animation);
         }
 
+        private void FocusPlaylistSearch()
+        {
+            TxbPlaylistSearch.Focus();
+            TxbPlaylistSearch.SelectAll();
+        }
+
+        private void TxbPlaylistSearch_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape)
+            {
+                if (_viewModel.ClearSearchCommand.CanExecute(null))
+                    _viewModel.ClearSearchCommand.Execute(null);
+
+                LbxTreks.Focus();
+                e.Handled = true;
+                return;
+            }
+
+            // Не даём клавише Delete всплывать из поля поиска в Window.InputBindings (удаление треков).
+            if (e.Key == Key.Delete)
+                e.Handled = true;
+        }
+
+        private void LbxTreks_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ClickCount >= 2 || _viewModel.IsFiltering)
+            {
+                _playlistDragCandidate = null;
+                return;
+            }
+
+            DependencyObject source = e.OriginalSource as DependencyObject;
+            if (FindAncestor<ScrollBar>(source) != null)
+            {
+                _playlistDragCandidate = null;
+                return;
+            }
+
+            ListBoxItem item = FindAncestor<ListBoxItem>(source);
+            _playlistDragCandidate = item?.DataContext as TrackItem;
+            _playlistDragStartPoint = e.GetPosition(LbxTreks);
+        }
+
+        private void LbxTreks_PreviewMouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                _playlistDragCandidate = null;
+                return;
+            }
+
+            if (_playlistDragCandidate == null || _viewModel.IsFiltering)
+                return;
+
+            Point currentPos = e.GetPosition(LbxTreks);
+            if (Math.Abs(currentPos.X - _playlistDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(currentPos.Y - _playlistDragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+            {
+                return;
+            }
+
+            TrackItem dragged = _playlistDragCandidate;
+            _playlistDragCandidate = null;
+
+            TrackItem[] payload = _viewModel.SelectedTracks.Any(t => ReferenceEquals(t, dragged))
+                ? _viewModel.SelectedTracks.ToArray()
+                : new[] { dragged };
+
+            var data = new DataObject(InternalTrackDragFormat, payload);
+            DragDrop.DoDragDrop(LbxTreks, data, DragDropEffects.Move);
+        }
+
         private void LbxTreks_OnPreviewDragEnter(object sender, DragEventArgs e)
         {
+            if (e.Data.GetDataPresent(InternalTrackDragFormat, false))
+            {
+                e.Effects = !_viewModel.IsFiltering ? DragDropEffects.Move : DragDropEffects.None;
+                e.Handled = true;
+                return;
+            }
+
             bool isAccepted = false;
 
             if (e.Data.GetDataPresent(DataFormats.FileDrop, true))
@@ -359,6 +474,25 @@ namespace Task_3
 
         private async void LbxTreks_OnPreviewDrop(object sender, DragEventArgs e)
         {
+            if (e.Data.GetDataPresent(InternalTrackDragFormat, false))
+            {
+                e.Handled = true;
+                if (_viewModel.IsFiltering)
+                    return;
+
+                TrackItem[] draggedTracks = e.Data.GetData(InternalTrackDragFormat, false) as TrackItem[];
+                if (draggedTracks == null || draggedTracks.Length == 0)
+                    return;
+
+                ListBoxItem targetContainer = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+                int targetIndex = targetContainer?.DataContext is TrackItem targetTrack
+                    ? _viewModel.Tracks.IndexOf(targetTrack)
+                    : _viewModel.TotalTracks;
+
+                _viewModel.MoveTracksToIndex(draggedTracks, targetIndex);
+                return;
+            }
+
             if (!e.Data.GetDataPresent(DataFormats.FileDrop, true))
                 return;
 
@@ -380,6 +514,60 @@ namespace Task_3
             SyncListBoxSelectionFromViewModel();
         }
 
+        private void ViewModel_ScrollToTrackRequested(object sender, TrackItem track)
+        {
+            if (track != null && LbxTreks.Items.Contains(track))
+                LbxTreks.ScrollIntoView(track);
+        }
+
+        private void ViewModel_WindowBoundsRestored(object sender, WindowBounds bounds)
+        {
+            ApplyRestoredWindowBounds(bounds);
+        }
+
+        internal void ApplyRestoredWindowBounds(WindowBounds bounds)
+        {
+            if (bounds == null || WindowState != WindowState.Normal)
+                return;
+
+            var virtualScreen = new Rect(
+                SystemParameters.VirtualScreenLeft,
+                SystemParameters.VirtualScreenTop,
+                SystemParameters.VirtualScreenWidth,
+                SystemParameters.VirtualScreenHeight);
+
+            WindowBounds constrained = WindowBounds.ConstrainToScreen(
+                bounds,
+                virtualScreen,
+                SystemParameters.WorkArea,
+                MinWidth,
+                MinHeight);
+
+            if (constrained == null)
+                return;
+
+            Width = constrained.Width;
+            Height = constrained.Height;
+            Left = constrained.Left;
+            Top = constrained.Top;
+        }
+
+        private WindowBounds CaptureCurrentWindowBounds()
+        {
+            if (WindowState == WindowState.Normal)
+            {
+                double width = ActualWidth > 0 ? ActualWidth : Width;
+                double height = ActualHeight > 0 ? ActualHeight : Height;
+                return new WindowBounds(Left, Top, width, height).Normalize();
+            }
+
+            Rect restore = RestoreBounds;
+            if (!restore.IsEmpty && restore.Width > 0 && restore.Height > 0)
+                return new WindowBounds(restore.Left, restore.Top, restore.Width, restore.Height).Normalize();
+
+            return null;
+        }
+
         private void SyncListBoxSelectionFromViewModel()
         {
             bool shouldRestoreFocus = _restorePlaylistFocusOnNextSync || LbxTreks.IsKeyboardFocusWithin;
@@ -392,7 +580,7 @@ namespace Task_3
                 {
                     LbxTreks.SelectedItems.Clear();
                 }
-                else if (_viewModel.SelectedTrackCount == _viewModel.TotalTracks && _viewModel.TotalTracks > 0)
+                else if (_viewModel.SelectedTrackCount == _viewModel.FilteredTracks.Count && _viewModel.FilteredTracks.Count > 0)
                 {
                     LbxTreks.SelectAll();
                 }
@@ -400,7 +588,10 @@ namespace Task_3
                 {
                     LbxTreks.SelectedItems.Clear();
                     foreach (TrackItem track in _viewModel.SelectedTracks)
-                        LbxTreks.SelectedItems.Add(track);
+                    {
+                        if (LbxTreks.Items.Contains(track))
+                            LbxTreks.SelectedItems.Add(track);
+                    }
                 }
             }
             finally
@@ -409,7 +600,7 @@ namespace Task_3
             }
 
             TrackItem primary = _viewModel.SelectedTrack;
-            if (primary == null)
+            if (primary == null || !LbxTreks.Items.Contains(primary))
                 return;
 
             LbxTreks.ScrollIntoView(primary);

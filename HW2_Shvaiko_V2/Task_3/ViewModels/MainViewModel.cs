@@ -40,10 +40,13 @@ namespace Task_3.ViewModels
         private readonly ISessionStateService _sessionState;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
+        private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
 
         private TrackItem _selectedTrack;
         private TrackItem _seekTrack;
+        private WindowBounds _windowBounds;
         private double? _pendingRestorePositionSeconds;
+        private string _searchQuery = string.Empty;
         private bool _isDraggingProgress;
         private bool _hasUserModifiedPlaylist;
         private bool _hasUserModifiedVolume;
@@ -63,9 +66,34 @@ namespace Task_3.ViewModels
 
         public ReadOnlyObservableCollection<TrackItem> Tracks => _playList.Tracks;
 
+        public ReadOnlyObservableCollection<TrackItem> FilteredTracks { get; }
+
         public EqualizerViewModel Equalizer { get; }
 
         public int TotalTracks => _playList.Tracks.Count;
+
+        public bool IsFiltering => !string.IsNullOrWhiteSpace(_searchQuery);
+
+        public string SearchQuery
+        {
+            get => _searchQuery;
+            set
+            {
+                string normalized = value ?? string.Empty;
+                if (string.Equals(_searchQuery, normalized, StringComparison.Ordinal))
+                    return;
+
+                _searchQuery = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsFiltering));
+                RebuildFilteredTracks();
+                PruneHiddenFromSelection(raiseSyncRequest: true);
+                OnPropertyChanged(nameof(PlaylistHeaderText));
+                RaiseCommandsCanExecuteChanged();
+            }
+        }
+
+        public WindowBounds WindowBounds => _windowBounds?.Normalize();
 
         public PlaybackState PlaybackState => _session.State;
 
@@ -79,13 +107,27 @@ namespace Task_3.ViewModels
 
         public event EventHandler SelectionSyncRequested;
 
+        public event EventHandler<TrackItem> ScrollToTrackRequested;
+
+        public event EventHandler<WindowBounds> WindowBoundsRestored;
+
         public IReadOnlyList<TrackItem> SelectedTracks => _selectedTracks;
 
         public int SelectedTrackCount => _selectedTracks.Count;
 
-        public string PlaylistHeaderText => _selectedTracks.Count > 1
-            ? $"{DefaultPlaylistHeader} — выбрано: {_selectedTracks.Count}"
-            : DefaultPlaylistHeader;
+        public string PlaylistHeaderText
+        {
+            get
+            {
+                string baseHeader = IsFiltering
+                    ? $"{DefaultPlaylistHeader} (найдено: {_filteredTracks.Count} из {TotalTracks})"
+                    : DefaultPlaylistHeader;
+
+                return _selectedTracks.Count > 1
+                    ? $"{baseHeader} — выбрано: {_selectedTracks.Count}"
+                    : baseHeader;
+            }
+        }
 
         public string RemoveButtonToolTip => _selectedTracks.Count > 1
             ? $"Удалить выбранные треки ({_selectedTracks.Count}) (ПКМ — очистить плейлист)"
@@ -223,6 +265,9 @@ namespace Task_3.ViewModels
         public ICommand OpenFilesCommand { get; }
         public ICommand LoadFolderCommand { get; }
         public ICommand SelectAllCommand { get; }
+        public ICommand ClearSearchCommand { get; }
+        public ICommand MoveSelectedTracksUpCommand { get; }
+        public ICommand MoveSelectedTracksDownCommand { get; }
         public ICommand RemoveSelectedTrackCommand { get; }
         public ICommand ClearPlaylistCommand { get; }
         public ICommand SavePlaylistCommand { get; }
@@ -245,6 +290,9 @@ namespace Task_3.ViewModels
             _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
             _equalizerSettings = equalizerSettings;
             _sessionState = sessionState;
+
+            FilteredTracks = new ReadOnlyObservableCollection<TrackItem>(_filteredTracks);
+            RebuildFilteredTracks();
 
             Equalizer = new EqualizerViewModel(_audioPlayer);
 
@@ -290,7 +338,10 @@ namespace Task_3.ViewModels
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
             VolumeDownCommand = new RelayCommand(() => AdjustVolume(-DefaultVolumeStep));
             PlaySelectedCommand = new RelayCommand(PlaySelectedTrack, CanPlaySelectedTrack);
-            SelectAllCommand = new RelayCommand(SelectAll, () => TotalTracks > 0);
+            SelectAllCommand = new RelayCommand(SelectAll, () => _filteredTracks.Count > 0);
+            ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty, () => IsFiltering);
+            MoveSelectedTracksUpCommand = new RelayCommand(MoveSelectedTracksUp, CanMoveSelectedTracksUp);
+            MoveSelectedTracksDownCommand = new RelayCommand(MoveSelectedTracksDown, CanMoveSelectedTracksDown);
             RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTracks, () => SelectedTrackCount > 0);
             ClearPlaylistCommand = new RelayCommand(ClearPlaylist, () => TotalTracks > 0);
 
@@ -403,6 +454,13 @@ namespace Task_3.ViewModels
                 _session.IsRepeat = state.IsRepeat;
                 OnPropertyChanged(nameof(IsRepeat));
             }
+
+            WindowBounds restoredBounds = state.WindowBounds?.Normalize();
+            if (restoredBounds != null)
+            {
+                _windowBounds = restoredBounds;
+                WindowBoundsRestored?.Invoke(this, restoredBounds);
+            }
         }
 
         private void RestoreSessionTrack(SessionState state)
@@ -482,7 +540,8 @@ namespace Task_3.ViewModels
                 Volume = Volume,
                 Balance = Balance,
                 IsShuffle = IsShuffle,
-                IsRepeat = IsRepeat
+                IsRepeat = IsRepeat,
+                WindowBounds = _windowBounds?.Normalize()
             }.Normalize();
         }
 
@@ -712,6 +771,37 @@ namespace Task_3.ViewModels
         }
 
         /// <summary>
+        /// Сохраняет актуальную геометрию окна для последующей записи при закрытии приложения.
+        /// </summary>
+        public void UpdateWindowBounds(WindowBounds bounds)
+        {
+            _windowBounds = bounds?.Normalize();
+        }
+
+        /// <summary>
+        /// Перемещает указанные треки к целевой позиции плейлиста (отключено при активной фильтрации).
+        /// </summary>
+        public bool MoveTracksToIndex(IEnumerable<TrackItem> tracks, int targetIndex)
+        {
+            if (IsFiltering || tracks == null)
+                return false;
+
+            List<TrackItem> targets = NormalizeSelection(tracks);
+            if (targets.Count == 0)
+                return false;
+
+            if (!_playList.MoveTracksToIndex(targets, targetIndex))
+                return false;
+
+            _hasUserModifiedPlaylist = true;
+            List<TrackItem> orderedSelection = NormalizeSelection(targets);
+            TrackItem primary = orderedSelection.Count > 0 ? orderedSelection[0] : null;
+            SetSelectionInternal(orderedSelection, primaryOverride: primary, raiseSyncRequest: true, forceSync: true);
+            RaiseCommandsCanExecuteChanged();
+            return true;
+        }
+
+        /// <summary>
         /// Синхронизирует множественное выделение из UI-списка в ViewModel без обратного события синхронизации.
         /// </summary>
         public void UpdateSelectedTracks(IEnumerable<TrackItem> tracks)
@@ -739,10 +829,48 @@ namespace Task_3.ViewModels
 
         private void SelectAll()
         {
-            if (_playList.Tracks.Count == 0)
+            if (_filteredTracks.Count == 0)
                 return;
 
-            SetSelectionInternal(_playList.Tracks, primaryOverride: _playList.Tracks[0], raiseSyncRequest: true, forceSync: true);
+            SetSelectionInternal(_filteredTracks, primaryOverride: _filteredTracks[0], raiseSyncRequest: true, forceSync: true);
+        }
+
+        private bool CanMoveSelectedTracksUp() =>
+            !IsFiltering && _selectedTracks.Count > 0 && _playList.CanMoveTracksUp(_selectedTracks);
+
+        private bool CanMoveSelectedTracksDown() =>
+            !IsFiltering && _selectedTracks.Count > 0 && _playList.CanMoveTracksDown(_selectedTracks);
+
+        private void MoveSelectedTracksUp()
+        {
+            if (!CanMoveSelectedTracksUp())
+                return;
+
+            List<TrackItem> targets = NormalizeSelection(_selectedTracks);
+            if (!_playList.MoveTracksUp(targets))
+                return;
+
+            _hasUserModifiedPlaylist = true;
+            List<TrackItem> orderedSelection = NormalizeSelection(targets);
+            TrackItem primary = orderedSelection.Count > 0 ? orderedSelection[0] : null;
+            SetSelectionInternal(orderedSelection, primaryOverride: primary, raiseSyncRequest: true, forceSync: true);
+            RaiseCommandsCanExecuteChanged();
+        }
+
+        private void MoveSelectedTracksDown()
+        {
+            if (!CanMoveSelectedTracksDown())
+                return;
+
+            List<TrackItem> targets = NormalizeSelection(_selectedTracks);
+            if (!_playList.MoveTracksDown(targets))
+                return;
+
+            _hasUserModifiedPlaylist = true;
+            List<TrackItem> orderedSelection = NormalizeSelection(targets);
+            TrackItem primary = orderedSelection.Count > 0 ? orderedSelection[0] : null;
+            SetSelectionInternal(orderedSelection, primaryOverride: primary, raiseSyncRequest: true, forceSync: true);
+            RaiseCommandsCanExecuteChanged();
         }
 
         private void RemoveSelectedTracks()
@@ -754,24 +882,27 @@ namespace Task_3.ViewModels
             if (targets.Count == 0)
                 return;
 
-            int firstRemovedIndex = _playList.IndexOf(targets[0]);
-            if (firstRemovedIndex < 0)
+            int firstRemovedVisibleIndex = _filteredTracks.IndexOf(targets[0]);
+            if (firstRemovedVisibleIndex < 0)
+                firstRemovedVisibleIndex = _playList.IndexOf(targets[0]);
+
+            if (firstRemovedVisibleIndex < 0)
                 return;
 
             _hasUserModifiedPlaylist = true;
             ApplyTransition(_session.RemoveTracks(targets));
 
-            if (_playList.Tracks.Count == 0)
+            if (_filteredTracks.Count == 0)
             {
                 SetSelectionInternal(Array.Empty<TrackItem>(), primaryOverride: null, raiseSyncRequest: true, forceSync: true);
                 return;
             }
 
-            int nextSelectionIndex = firstRemovedIndex < _playList.Tracks.Count
-                ? firstRemovedIndex
-                : _playList.Tracks.Count - 1;
+            int nextSelectionIndex = firstRemovedVisibleIndex < _filteredTracks.Count
+                ? firstRemovedVisibleIndex
+                : _filteredTracks.Count - 1;
 
-            TrackItem nextSelected = _playList.Tracks[nextSelectionIndex];
+            TrackItem nextSelected = _filteredTracks[nextSelectionIndex];
             SetSelectionInternal(new[] { nextSelected }, primaryOverride: nextSelected, raiseSyncRequest: true, forceSync: true);
         }
 
@@ -941,6 +1072,7 @@ namespace Task_3.ViewModels
                     _audioPlayer.Play();
 
                 NotifyPlaybackStateChanged();
+                ScrollToTrackRequested?.Invoke(this, transition.Track);
                 return;
             }
 
@@ -1024,6 +1156,9 @@ namespace Task_3.ViewModels
             (SeekBackwardCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (PlaySelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (SelectAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (ClearSearchCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (MoveSelectedTracksUpCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (MoveSelectedTracksDownCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (ClearPlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (SavePlaylistCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
@@ -1119,9 +1254,95 @@ namespace Task_3.ViewModels
 
         private void Tracks_CollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
+            if (!IsFiltering &&
+                e.Action == NotifyCollectionChangedAction.Move &&
+                _filteredTracks.Count == _playList.Tracks.Count &&
+                e.OldStartingIndex >= 0 &&
+                e.OldStartingIndex < _filteredTracks.Count &&
+                e.NewStartingIndex >= 0 &&
+                e.NewStartingIndex < _filteredTracks.Count)
+            {
+                _filteredTracks.Move(e.OldStartingIndex, e.NewStartingIndex);
+            }
+            else
+            {
+                RebuildFilteredTracks();
+            }
+
             PruneRemovedFromSelection();
             OnPropertyChanged(nameof(TotalTracks));
+            OnPropertyChanged(nameof(PlaylistHeaderText));
             RaiseCommandsCanExecuteChanged();
+        }
+
+        private void RebuildFilteredTracks()
+        {
+            string trimmedQuery = (_searchQuery ?? string.Empty).Trim();
+            bool filtering = trimmedQuery.Length > 0;
+
+            var desired = new List<TrackItem>(_playList.Tracks.Count);
+            foreach (TrackItem item in _playList.Tracks)
+            {
+                if (!filtering || MatchesSearchQuery(item, trimmedQuery))
+                    desired.Add(item);
+            }
+
+            if (AreSameSequence(_filteredTracks, desired))
+                return;
+
+            _filteredTracks.Clear();
+            foreach (TrackItem item in desired)
+                _filteredTracks.Add(item);
+        }
+
+        private static bool MatchesSearchQuery(TrackItem track, string trimmedQuery)
+        {
+            if (track == null)
+                return false;
+
+            if (ContainsIgnoreCase(track.DisplayTitle, trimmedQuery) ||
+                ContainsIgnoreCase(track.Title, trimmedQuery) ||
+                ContainsIgnoreCase(track.Artist, trimmedQuery) ||
+                ContainsIgnoreCase(track.Album, trimmedQuery))
+            {
+                return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(track.Path))
+            {
+                try
+                {
+                    string fileName = Path.GetFileName(track.Path);
+                    if (ContainsIgnoreCase(fileName, trimmedQuery))
+                        return true;
+                }
+                catch (ArgumentException)
+                {
+                }
+            }
+
+            return false;
+        }
+
+        private static bool ContainsIgnoreCase(string source, string query) =>
+            !string.IsNullOrEmpty(source) &&
+            source.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private void PruneHiddenFromSelection(bool raiseSyncRequest)
+        {
+            if (_selectedTracks.Count == 0 && _selectedTrack == null)
+                return;
+
+            var visibleSet = new HashSet<TrackItem>(_filteredTracks, ReferenceEqualityComparer<TrackItem>.Instance);
+            var surviving = new List<TrackItem>();
+            foreach (TrackItem item in _selectedTracks)
+            {
+                if (visibleSet.Contains(item))
+                    surviving.Add(item);
+            }
+
+            TrackItem nextPrimary = surviving.Count > 0 ? surviving[0] : null;
+            SetSelectionInternal(surviving, primaryOverride: nextPrimary, raiseSyncRequest: raiseSyncRequest, forceSync: raiseSyncRequest);
         }
 
         private void PruneRemovedFromSelection()

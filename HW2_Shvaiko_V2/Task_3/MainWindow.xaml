@@ -355,23 +355,114 @@
         </Border>
 
         <GroupBox x:Name="PlaylistGroupBox" Grid.Row="2" Margin="5,2,5,2" Header="{Binding PlaylistHeaderText}" BorderBrush="Blue" BorderThickness="1">
-            <ListBox x:Name="LbxTreks"
-                     ItemTemplate="{StaticResource TrackTemplate}"
-                     ItemsSource="{Binding Tracks}"
-                     SelectionMode="Extended"
-                     SelectionChanged="LbxTreks_SelectionChanged"
-                     HorizontalContentAlignment="Stretch"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     AllowDrop="True"
-                     PreviewDrop="LbxTreks_OnPreviewDrop"
-                     PreviewDragEnter="LbxTreks_OnPreviewDragEnter"
-                     PreviewDragOver="LbxTreks_OnPreviewDragEnter">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick"/>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-            </ListBox>
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Панель поиска и переупорядочивания треков -->
+                <Border x:Name="PlaylistToolbar"
+                        Grid.Row="0"
+                        Background="#FFF4F4F4"
+                        BorderBrush="#FFD0D0D0"
+                        BorderThickness="0,0,0,1"
+                        Padding="3,2">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0">
+                            <TextBox x:Name="TxbPlaylistSearch"
+                                     Height="22"
+                                     FontSize="11"
+                                     Padding="4,2,20,2"
+                                     VerticalContentAlignment="Center"
+                                     Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Поиск по названию, исполнителю или альбому (Ctrl+F, Esc — очистить)"
+                                     KeyDown="TxbPlaylistSearch_KeyDown"/>
+                            <TextBlock Text="Поиск трека..."
+                                       FontSize="11"
+                                       Foreground="#FF888888"
+                                       Margin="6,0,22,0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ElementName=TxbPlaylistSearch, Path=Text}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button x:Name="BtnClearSearch"
+                                    Content="×"
+                                    FontSize="12"
+                                    FontWeight="Bold"
+                                    Width="18"
+                                    Height="18"
+                                    Padding="0,-2,0,0"
+                                    Margin="0,0,2,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Visibility="{Binding IsFiltering, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Очистить поиск (Esc)"/>
+                        </Grid>
+
+                        <Button x:Name="BtnMoveTrackUp"
+                                Grid.Column="1"
+                                Content="▲"
+                                FontSize="9"
+                                Width="22"
+                                Height="22"
+                                Padding="0"
+                                Margin="4,0,2,0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Command="{Binding MoveSelectedTracksUpCommand}"
+                                ToolTip="Переместить вверх (Alt+↑)"/>
+
+                        <Button x:Name="BtnMoveTrackDown"
+                                Grid.Column="2"
+                                Content="▼"
+                                FontSize="9"
+                                Width="22"
+                                Height="22"
+                                Padding="0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Command="{Binding MoveSelectedTracksDownCommand}"
+                                ToolTip="Переместить вниз (Alt+↓)"/>
+                    </Grid>
+                </Border>
+
+                <ListBox x:Name="LbxTreks"
+                         Grid.Row="1"
+                         ItemTemplate="{StaticResource TrackTemplate}"
+                         ItemsSource="{Binding FilteredTracks}"
+                         SelectionMode="Extended"
+                         SelectionChanged="LbxTreks_SelectionChanged"
+                         HorizontalContentAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AllowDrop="True"
+                         PreviewMouseLeftButtonDown="LbxTreks_PreviewMouseLeftButtonDown"
+                         PreviewMouseMove="LbxTreks_PreviewMouseMove"
+                         PreviewDrop="LbxTreks_OnPreviewDrop"
+                         PreviewDragEnter="LbxTreks_OnPreviewDragEnter"
+                         PreviewDragOver="LbxTreks_OnPreviewDragEnter">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+            </Grid>
         </GroupBox>
 
         <!-- Нижняя статусная строка -->

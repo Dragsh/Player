@@ -88,6 +88,193 @@ namespace Task_3.Models
         }
 
         /// <summary>
+        /// Проверяет, можно ли сдвинуть хотя бы один из выбранных треков на позицию вверх.
+        /// </summary>
+        public bool CanMoveTracksUp(IEnumerable<TrackItem> tracks)
+        {
+            HashSet<TrackItem> selected = BuildSelectedSet(tracks);
+            if (selected.Count == 0 || _tracks.Count < 2)
+                return false;
+
+            for (int i = 1; i < _tracks.Count; i++)
+            {
+                if (selected.Contains(_tracks[i]) && !selected.Contains(_tracks[i - 1]))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Проверяет, можно ли сдвинуть хотя бы один из выбранных треков на позицию вниз.
+        /// </summary>
+        public bool CanMoveTracksDown(IEnumerable<TrackItem> tracks)
+        {
+            HashSet<TrackItem> selected = BuildSelectedSet(tracks);
+            if (selected.Count == 0 || _tracks.Count < 2)
+                return false;
+
+            for (int i = _tracks.Count - 2; i >= 0; i--)
+            {
+                if (selected.Contains(_tracks[i]) && !selected.Contains(_tracks[i + 1]))
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Сдвигает выбранные треки на одну позицию вверх, сохраняя их относительный порядок, и переиндексирует Id.
+        /// </summary>
+        public bool MoveTracksUp(IEnumerable<TrackItem> tracks)
+        {
+            HashSet<TrackItem> selected = BuildSelectedSet(tracks);
+            if (selected.Count == 0 || _tracks.Count < 2)
+                return false;
+
+            bool moved = false;
+            for (int i = 1; i < _tracks.Count; i++)
+            {
+                if (selected.Contains(_tracks[i]) && !selected.Contains(_tracks[i - 1]))
+                {
+                    _tracks.Move(i, i - 1);
+                    moved = true;
+                }
+            }
+
+            if (moved)
+                Reindex();
+
+            return moved;
+        }
+
+        /// <summary>
+        /// Сдвигает выбранные треки на одну позицию вниз, сохраняя их относительный порядок, и переиндексирует Id.
+        /// </summary>
+        public bool MoveTracksDown(IEnumerable<TrackItem> tracks)
+        {
+            HashSet<TrackItem> selected = BuildSelectedSet(tracks);
+            if (selected.Count == 0 || _tracks.Count < 2)
+                return false;
+
+            bool moved = false;
+            for (int i = _tracks.Count - 2; i >= 0; i--)
+            {
+                if (selected.Contains(_tracks[i]) && !selected.Contains(_tracks[i + 1]))
+                {
+                    _tracks.Move(i, i + 1);
+                    moved = true;
+                }
+            }
+
+            if (moved)
+                Reindex();
+
+            return moved;
+        }
+
+        /// <summary>
+        /// Перемещает выбранные треки к целевой позиции списка (например, при Drag&amp;Drop), сохраняя их относительный порядок.
+        /// </summary>
+        public bool MoveTracksToIndex(IEnumerable<TrackItem> tracks, int targetIndex)
+        {
+            HashSet<TrackItem> selected = BuildSelectedSet(tracks);
+            if (selected.Count == 0 || _tracks.Count < 2)
+                return false;
+
+            var movedItems = new List<TrackItem>();
+            var remainingItems = new List<TrackItem>();
+            int firstMovedIndex = -1;
+            int lastMovedIndex = -1;
+            int beforeTargetCount = 0;
+
+            for (int i = 0; i < _tracks.Count; i++)
+            {
+                TrackItem item = _tracks[i];
+                if (selected.Contains(item))
+                {
+                    movedItems.Add(item);
+                    if (firstMovedIndex < 0)
+                        firstMovedIndex = i;
+                    lastMovedIndex = i;
+                    if (i < targetIndex)
+                        beforeTargetCount++;
+                }
+                else
+                {
+                    remainingItems.Add(item);
+                }
+            }
+
+            if (movedItems.Count == 0 || remainingItems.Count == 0)
+                return false;
+
+            int insertIndex;
+            if (targetIndex <= 0)
+            {
+                insertIndex = 0;
+            }
+            else if (targetIndex >= _tracks.Count)
+            {
+                insertIndex = remainingItems.Count;
+            }
+            else
+            {
+                TrackItem targetItem = _tracks[targetIndex];
+                int remainingTargetIndex = remainingItems.IndexOf(targetItem);
+                if (remainingTargetIndex < 0)
+                {
+                    insertIndex = targetIndex - beforeTargetCount;
+                    if (insertIndex < 0) insertIndex = 0;
+                    if (insertIndex > remainingItems.Count) insertIndex = remainingItems.Count;
+                }
+                else if (lastMovedIndex < targetIndex)
+                {
+                    insertIndex = remainingTargetIndex + 1;
+                }
+                else
+                {
+                    insertIndex = remainingTargetIndex;
+                }
+            }
+
+            var reordered = new List<TrackItem>(_tracks.Count);
+            reordered.AddRange(remainingItems.GetRange(0, insertIndex));
+            reordered.AddRange(movedItems);
+            reordered.AddRange(remainingItems.GetRange(insertIndex, remainingItems.Count - insertIndex));
+
+            bool changed = false;
+            for (int i = 0; i < _tracks.Count; i++)
+            {
+                if (!ReferenceEquals(_tracks[i], reordered[i]))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+
+            if (!changed)
+                return false;
+
+            if (movedItems.Count == 1)
+            {
+                int oldIndex = _tracks.IndexOf(movedItems[0]);
+                int newIndex = reordered.IndexOf(movedItems[0]);
+                if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
+                    _tracks.Move(oldIndex, newIndex);
+            }
+            else
+            {
+                _tracks.Clear();
+                foreach (TrackItem item in reordered)
+                    _tracks.Add(item);
+            }
+
+            Reindex();
+            return true;
+        }
+
+        /// <summary>
         /// Очищает список треков.
         /// </summary>
         public void Clear()
@@ -121,6 +308,21 @@ namespace Task_3.Models
         /// </summary>
         public IReadOnlyList<TrackItem> CreatePersistenceSnapshot() =>
             _tracks.Select(t => t.CloneForPersistence()).ToList();
+
+        private static HashSet<TrackItem> BuildSelectedSet(IEnumerable<TrackItem> tracks)
+        {
+            var set = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            if (tracks == null)
+                return set;
+
+            foreach (TrackItem track in tracks)
+            {
+                if (track != null)
+                    set.Add(track);
+            }
+
+            return set;
+        }
 
         private void Reindex()
         {

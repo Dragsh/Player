@@ -30,6 +30,8 @@ namespace Task_3.Models
 
         public bool IsRepeat { get; set; }
 
+        public WindowBounds WindowBounds { get; set; }
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -41,7 +43,8 @@ namespace Task_3.Models
                 Volume = DefaultVolume,
                 Balance = DefaultBalance,
                 IsShuffle = false,
-                IsRepeat = false
+                IsRepeat = false,
+                WindowBounds = null
             };
         }
 
@@ -67,7 +70,8 @@ namespace Task_3.Models
                 Volume = NormalizeClamped(Volume, 0.0, 100.0, DefaultVolume),
                 Balance = NormalizeClamped(Balance, -100.0, 100.0, DefaultBalance),
                 IsShuffle = IsShuffle,
-                IsRepeat = IsRepeat
+                IsRepeat = IsRepeat,
+                WindowBounds = WindowBounds?.Normalize()
             };
         }
 
