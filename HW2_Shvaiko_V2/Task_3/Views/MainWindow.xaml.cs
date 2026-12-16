@@ -10,7 +10,7 @@ using System.Windows.Media.Animation;
 using Task_3.Models;
 using Task_3.ViewModels;
 
-namespace Task_3
+namespace Task_3.Views
 {
     /// <summary>
     /// View-слой главного окна: транслирует UI-жесты (Drag&amp;Drop, перемотка, бегущая строка) в команды ViewModel.

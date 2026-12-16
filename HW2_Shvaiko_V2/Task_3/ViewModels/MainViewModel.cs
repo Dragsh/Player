@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Task_3.Models;
+using Task_3.Properties;
 using Task_3.Services;
 
 namespace Task_3.ViewModels
@@ -20,14 +21,9 @@ namespace Task_3.ViewModels
         public const double DefaultSeekStepSeconds = 5.0;
         public const double DefaultVolumeStep = 5.0;
 
-        private const string DefaultTrackInfo = "Трек";
         private const string DefaultBitRate = "000";
         private const string DefaultKhz = "00,0";
         private const string DefaultTimeText = "00:00";
-        private const string NotPlayingStatus = "Not playing...";
-        private const string NoFileSelectedStatus = "No file selected...";
-        private const string DefaultPlaylistHeader = "Плейлист";
-        private const string DefaultRemoveButtonToolTip = "Удалить трек (ПКМ — очистить плейлист)";
         private const int MaxMissingPreviewItems = 5;
 
         private readonly PlayList _playList;
@@ -38,6 +34,7 @@ namespace Task_3.ViewModels
         private readonly IDialogService _dialogService;
         private readonly IEqualizerSettingsService _equalizerSettings;
         private readonly ISessionStateService _sessionState;
+        private readonly IErrorLogService _errorLog;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
@@ -48,6 +45,8 @@ namespace Task_3.ViewModels
         private double? _pendingRestorePositionSeconds;
         private string _searchQuery = string.Empty;
         private bool _isDraggingProgress;
+        private bool _isAutoAdvancing;
+        private string _lastAutoAdvanceError;
         private bool _hasUserModifiedPlaylist;
         private bool _hasUserModifiedVolume;
         private bool _hasUserModifiedBalance;
@@ -59,8 +58,8 @@ namespace Task_3.ViewModels
         private double _progressMaximum;
         private double _progressValue;
         private string _currentTimeText = DefaultTimeText;
-        private string _statusText = NotPlayingStatus;
-        private string _trackInfoText = DefaultTrackInfo;
+        private string _statusText = Resources.StatusNotPlaying;
+        private string _trackInfoText = Resources.DefaultTrackInfo;
         private string _bitRateText = DefaultBitRate;
         private string _khzText = DefaultKhz;
 
@@ -120,18 +119,18 @@ namespace Task_3.ViewModels
             get
             {
                 string baseHeader = IsFiltering
-                    ? $"{DefaultPlaylistHeader} (найдено: {_filteredTracks.Count} из {TotalTracks})"
-                    : DefaultPlaylistHeader;
+                    ? string.Format(Resources.PlaylistHeaderFilteredFormat, _filteredTracks.Count, TotalTracks)
+                    : Resources.PlaylistHeaderDefault;
 
                 return _selectedTracks.Count > 1
-                    ? $"{baseHeader} — выбрано: {_selectedTracks.Count}"
+                    ? string.Format(Resources.PlaylistHeaderSelectedFormat, baseHeader, _selectedTracks.Count)
                     : baseHeader;
             }
         }
 
         public string RemoveButtonToolTip => _selectedTracks.Count > 1
-            ? $"Удалить выбранные треки ({_selectedTracks.Count}) (ПКМ — очистить плейлист)"
-            : DefaultRemoveButtonToolTip;
+            ? string.Format(Resources.RemoveButtonToolTipMultipleFormat, _selectedTracks.Count)
+            : Resources.RemoveButtonToolTipDefault;
 
         public TrackItem SelectedTrack
         {
@@ -280,7 +279,8 @@ namespace Task_3.ViewModels
             IAudioPlayerService audioPlayer,
             IDialogService dialogService,
             IEqualizerSettingsService equalizerSettings = null,
-            ISessionStateService sessionState = null)
+            ISessionStateService sessionState = null,
+            IErrorLogService errorLog = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -290,6 +290,7 @@ namespace Task_3.ViewModels
             _dialogService = dialogService ?? throw new ArgumentNullException(nameof(dialogService));
             _equalizerSettings = equalizerSettings;
             _sessionState = sessionState;
+            _errorLog = errorLog;
 
             FilteredTracks = new ReadOnlyObservableCollection<TrackItem>(_filteredTracks);
             RebuildFilteredTracks();
@@ -384,6 +385,7 @@ namespace Task_3.ViewModels
             }
             catch (Exception ex)
             {
+                _errorLog?.LogError("PlaylistIO", "Ошибка загрузки дефолтного плейлиста при старте.", ex);
                 if (!_disposed)
                     _dialogService.ShowWarning(ex.Message);
             }
@@ -411,9 +413,10 @@ namespace Task_3.ViewModels
             {
                 return null;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // При повреждённом файле состояния сессии безопасно остаёмся на значениях по умолчанию.
+                _errorLog?.LogError("SessionIO", "Не удалось загрузить состояние сессии; использованы значения по умолчанию.", ex);
                 return null;
             }
         }
@@ -564,9 +567,10 @@ namespace Task_3.ViewModels
             catch (OperationCanceledException)
             {
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // При повреждённом файле настроек эквалайзера безопасно остаёмся на значении по умолчанию (Flat, 0 dB).
+                _errorLog?.LogError("EqualizerIO", "Не удалось загрузить настройки эквалайзера; использованы значения по умолчанию.", ex);
             }
         }
 
@@ -596,6 +600,7 @@ namespace Task_3.ViewModels
             }
             catch (Exception ex)
             {
+                _errorLog?.LogError("PlaylistIO", "Ошибка сохранения плейлиста при закрытии приложения.", ex);
                 _dialogService.ShowWarning(ex.Message);
             }
 
@@ -609,6 +614,7 @@ namespace Task_3.ViewModels
                 }
                 catch (Exception ex)
                 {
+                    _errorLog?.LogError("EqualizerIO", "Ошибка сохранения настроек эквалайзера при закрытии приложения.", ex);
                     _dialogService.ShowWarning(ex.Message);
                 }
             }
@@ -623,6 +629,7 @@ namespace Task_3.ViewModels
                 }
                 catch (Exception ex)
                 {
+                    _errorLog?.LogError("SessionIO", "Ошибка сохранения состояния сессии при закрытии приложения.", ex);
                     _dialogService.ShowWarning(ex.Message);
                 }
             }
@@ -697,6 +704,7 @@ namespace Task_3.ViewModels
             }
             catch (Exception ex)
             {
+                _errorLog?.LogError("Metadata", "Ошибка добавления аудиофайлов.", ex);
                 if (!_disposed)
                     _dialogService.ShowWarning(ex.Message);
             }
@@ -955,7 +963,9 @@ namespace Task_3.ViewModels
             {
                 await _playlistStorage.SaveAsync(_playList.CreatePersistenceSnapshot(), fileName, _lifetimeCts.Token);
                 if (_disposed) return;
-                _dialogService.ShowInfo($"Плейлист сохранён \"{Path.GetFileName(fileName)}\"", "Отлично!");
+                _dialogService.ShowInfo(
+                    string.Format(Resources.PlaylistSavedMessageFormat, Path.GetFileName(fileName)),
+                    Resources.SuccessDialogTitle);
             }
             catch (OperationCanceledException)
             {
@@ -974,7 +984,7 @@ namespace Task_3.ViewModels
 
                 if (!result.FileExists)
                 {
-                    _dialogService.ShowWarning($"Файл плейлиста не найден: \"{fileName}\".");
+                    _dialogService.ShowWarning(string.Format(Resources.PlaylistNotFoundMessageFormat, fileName));
                     return;
                 }
 
@@ -982,8 +992,8 @@ namespace Task_3.ViewModels
                 ApplyTransition(_session.LoadTracks(result.Tracks));
                 NotifyMissingTracksIfAny(result);
                 _dialogService.ShowInfo(
-                    $"Плейлист загружен \"{Path.GetFileName(fileName)}\" (треков: {result.Tracks.Count}).",
-                    "Отлично!");
+                    string.Format(Resources.PlaylistLoadedMessageFormat, Path.GetFileName(fileName), result.Tracks.Count),
+                    Resources.SuccessDialogTitle);
             }
             catch (OperationCanceledException)
             {
@@ -995,7 +1005,11 @@ namespace Task_3.ViewModels
             _playList.AddTracks(result.Tracks);
 
             if (result.Errors.Count > 0)
-                _dialogService.ShowWarning(string.Join(Environment.NewLine, result.Errors));
+            {
+                string combined = string.Join(Environment.NewLine, result.Errors);
+                _errorLog?.LogError("Metadata", combined);
+                _dialogService.ShowWarning(combined);
+            }
         }
 
         private void NotifyMissingTracksIfAny(PlaylistLoadResult result)
@@ -1010,12 +1024,12 @@ namespace Task_3.ViewModels
             string details = string.Join(Environment.NewLine, preview);
             int remaining = result.MissingTrackPaths.Count - MaxMissingPreviewItems;
             string more = remaining > 0
-                ? $"{Environment.NewLine}... и ещё {remaining}"
+                ? $"{Environment.NewLine}{string.Format(Resources.MissingTracksMoreFormat, remaining)}"
                 : string.Empty;
 
             _dialogService.ShowWarning(
-                $"Из плейлиста удалено отсутствующих треков: {result.MissingTrackPaths.Count}, так как диск с этими файлами не подключен (или файлы перемещены/удалены).{Environment.NewLine}{Environment.NewLine}{details}{more}",
-                "Отсутствующие файлы");
+                $"{string.Format(Resources.MissingTracksMessageFormat, result.MissingTrackPaths.Count)}{Environment.NewLine}{Environment.NewLine}{details}{more}",
+                Resources.MissingTracksTitle);
         }
 
         private static string FormatMissingEntry(string path)
@@ -1121,10 +1135,10 @@ namespace Task_3.ViewModels
 
         private void ResetTrackDisplay()
         {
-            TrackInfoText = DefaultTrackInfo;
+            TrackInfoText = Resources.DefaultTrackInfo;
             BitRateText = DefaultBitRate;
             KhzText = DefaultKhz;
-            StatusText = NotPlayingStatus;
+            StatusText = Resources.StatusNotPlaying;
             ProgressMaximum = 0;
             ResetProgressDisplay();
         }
@@ -1212,7 +1226,55 @@ namespace Task_3.ViewModels
             _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
             _seekTrack = null;
-            ApplyTransition(_session.HandleMediaEnded());
+
+            int maxAttempts = Math.Max(1, _playList.Tracks.Count);
+            var attemptedTracks = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+
+            _isAutoAdvancing = true;
+            _lastAutoAdvanceError = null;
+            try
+            {
+                for (int attempt = 0; attempt < maxAttempts; attempt++)
+                {
+                    PlaybackTransition transition = _session.HandleMediaEnded();
+                    if (transition == null)
+                        return;
+
+                    if (!transition.ShouldPlay || transition.Track == null)
+                    {
+                        ApplyTransition(transition);
+                        if (!string.IsNullOrWhiteSpace(_lastAutoAdvanceError))
+                            StatusText = string.Format(Resources.StatusTrackErrorFormat, _lastAutoAdvanceError);
+                        return;
+                    }
+
+                    if (!attemptedTracks.Add(transition.Track))
+                    {
+                        _session.HandleMediaFailed();
+                        ResetTrackDisplay();
+                        if (!string.IsNullOrWhiteSpace(_lastAutoAdvanceError))
+                            StatusText = string.Format(Resources.StatusTrackErrorFormat, _lastAutoAdvanceError);
+                        NotifyPlaybackStateChanged();
+                        return;
+                    }
+
+                    ApplyTransition(transition);
+
+                    if (_audioPlayer.HasMedia && _session.IsPlaying)
+                        return;
+                }
+
+                _session.HandleMediaFailed();
+                ResetTrackDisplay();
+                if (!string.IsNullOrWhiteSpace(_lastAutoAdvanceError))
+                    StatusText = string.Format(Resources.StatusTrackErrorFormat, _lastAutoAdvanceError);
+                NotifyPlaybackStateChanged();
+            }
+            finally
+            {
+                _isAutoAdvancing = false;
+                _lastAutoAdvanceError = null;
+            }
         }
 
         private void AudioPlayer_MediaFailed(object sender, MediaErrorEventArgs e)
@@ -1225,7 +1287,21 @@ namespace Task_3.ViewModels
             _session.HandleMediaFailed();
             ProgressMaximum = 0;
             ResetProgressDisplay();
-            StatusText = NotPlayingStatus;
+
+            string trackContext = _session.CurrentTrack != null
+                ? $"{_session.CurrentTrack.DisplayTitle} ({_session.CurrentTrack.Path}): {e.Message}"
+                : e.Message;
+            _errorLog?.LogError("MediaFailed", trackContext);
+
+            if (_isAutoAdvancing)
+            {
+                _lastAutoAdvanceError = e.Message;
+                StatusText = string.Format(Resources.StatusTrackErrorFormat, e.Message);
+                NotifyPlaybackStateChanged();
+                return;
+            }
+
+            StatusText = Resources.StatusNotPlaying;
             NotifyPlaybackStateChanged();
 
             _dialogService.ShowWarning(e.Message);
@@ -1248,7 +1324,7 @@ namespace Task_3.ViewModels
             }
             else if (!_audioPlayer.HasMedia)
             {
-                StatusText = NoFileSelectedStatus;
+                StatusText = Resources.StatusNoFileSelected;
             }
         }
 
@@ -1432,6 +1508,7 @@ namespace Task_3.ViewModels
 
         private void ShowWarning(Exception ex)
         {
+            _errorLog?.LogError("CommandError", ex?.Message, ex);
             if (!_disposed)
                 _dialogService.ShowWarning(ex.Message);
         }

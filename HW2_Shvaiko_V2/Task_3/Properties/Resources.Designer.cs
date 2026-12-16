@@ -10,33 +10,29 @@
 
 namespace Task_3.Properties {
     using System;
-    
-    
+
+
     /// <summary>
     ///   Класс ресурса со строгой типизацией для поиска локализованных строк и т.д.
     /// </summary>
-    // Этот класс создан автоматически классом StronglyTypedResourceBuilder
-    // с помощью такого средства, как ResGen или Visual Studio.
-    // Чтобы добавить или удалить член, измените файл .ResX и снова запустите ResGen
-    // с параметром /str или перестройте свой проект VS.
     [global::System.CodeDom.Compiler.GeneratedCodeAttribute("System.Resources.Tools.StronglyTypedResourceBuilder", "15.0.0.0")]
     [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
     [global::System.Runtime.CompilerServices.CompilerGeneratedAttribute()]
-    internal class Resources {
-        
+    public class Resources {
+
         private static global::System.Resources.ResourceManager resourceMan;
-        
+
         private static global::System.Globalization.CultureInfo resourceCulture;
-        
+
         [global::System.Diagnostics.CodeAnalysis.SuppressMessageAttribute("Microsoft.Performance", "CA1811:AvoidUncalledPrivateCode")]
         internal Resources() {
         }
-        
+
         /// <summary>
         ///   Возвращает кэшированный экземпляр ResourceManager, использованный этим классом.
         /// </summary>
         [global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Advanced)]
-        internal static global::System.Resources.ResourceManager ResourceManager {
+        public static global::System.Resources.ResourceManager ResourceManager {
             get {
                 if (object.ReferenceEquals(resourceMan, null)) {
                     global::System.Resources.ResourceManager temp = new global::System.Resources.ResourceManager("Task_3.Properties.Resources", typeof(Resources).Assembly);
@@ -45,13 +41,13 @@ namespace Task_3.Properties {
                 return resourceMan;
             }
         }
-        
+
         /// <summary>
         ///   Перезаписывает свойство CurrentUICulture текущего потока для всех
         ///   обращений к ресурсу с помощью этого класса ресурса со строгой типизацией.
         /// </summary>
         [global::System.ComponentModel.EditorBrowsableAttribute(global::System.ComponentModel.EditorBrowsableState.Advanced)]
-        internal static global::System.Globalization.CultureInfo Culture {
+        public static global::System.Globalization.CultureInfo Culture {
             get {
                 return resourceCulture;
             }
@@ -59,5 +55,29 @@ namespace Task_3.Properties {
                 resourceCulture = value;
             }
         }
+
+        public static string AudioFilesDialogFilter => ResourceManager.GetString(nameof(AudioFilesDialogFilter), resourceCulture);
+        public static string AudioFilesDialogTitle => ResourceManager.GetString(nameof(AudioFilesDialogTitle), resourceCulture);
+        public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
+        public static string InfoDialogTitle => ResourceManager.GetString(nameof(InfoDialogTitle), resourceCulture);
+        public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);
+        public static string MissingTracksMoreFormat => ResourceManager.GetString(nameof(MissingTracksMoreFormat), resourceCulture);
+        public static string MissingTracksTitle => ResourceManager.GetString(nameof(MissingTracksTitle), resourceCulture);
+        public static string OpenPlaylistDialogTitle => ResourceManager.GetString(nameof(OpenPlaylistDialogTitle), resourceCulture);
+        public static string PlaylistFilesDialogFilter => ResourceManager.GetString(nameof(PlaylistFilesDialogFilter), resourceCulture);
+        public static string PlaylistHeaderDefault => ResourceManager.GetString(nameof(PlaylistHeaderDefault), resourceCulture);
+        public static string PlaylistHeaderFilteredFormat => ResourceManager.GetString(nameof(PlaylistHeaderFilteredFormat), resourceCulture);
+        public static string PlaylistHeaderSelectedFormat => ResourceManager.GetString(nameof(PlaylistHeaderSelectedFormat), resourceCulture);
+        public static string PlaylistLoadedMessageFormat => ResourceManager.GetString(nameof(PlaylistLoadedMessageFormat), resourceCulture);
+        public static string PlaylistNotFoundMessageFormat => ResourceManager.GetString(nameof(PlaylistNotFoundMessageFormat), resourceCulture);
+        public static string PlaylistSavedMessageFormat => ResourceManager.GetString(nameof(PlaylistSavedMessageFormat), resourceCulture);
+        public static string RemoveButtonToolTipDefault => ResourceManager.GetString(nameof(RemoveButtonToolTipDefault), resourceCulture);
+        public static string RemoveButtonToolTipMultipleFormat => ResourceManager.GetString(nameof(RemoveButtonToolTipMultipleFormat), resourceCulture);
+        public static string SavePlaylistDialogTitle => ResourceManager.GetString(nameof(SavePlaylistDialogTitle), resourceCulture);
+        public static string StatusNoFileSelected => ResourceManager.GetString(nameof(StatusNoFileSelected), resourceCulture);
+        public static string StatusNotPlaying => ResourceManager.GetString(nameof(StatusNotPlaying), resourceCulture);
+        public static string StatusTrackErrorFormat => ResourceManager.GetString(nameof(StatusTrackErrorFormat), resourceCulture);
+        public static string SuccessDialogTitle => ResourceManager.GetString(nameof(SuccessDialogTitle), resourceCulture);
+        public static string WarningDialogTitle => ResourceManager.GetString(nameof(WarningDialogTitle), resourceCulture);
     }
 }

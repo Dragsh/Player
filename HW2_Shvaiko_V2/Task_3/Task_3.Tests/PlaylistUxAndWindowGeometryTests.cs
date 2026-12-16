@@ -14,6 +14,7 @@ using Task_3.Models;
 using Task_3.Services;
 using Task_3.Tests.Fakes;
 using Task_3.ViewModels;
+using Task_3.Views;
 
 namespace Task_3.Tests
 {

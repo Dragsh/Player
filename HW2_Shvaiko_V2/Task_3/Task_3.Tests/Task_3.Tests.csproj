@@ -48,6 +48,7 @@
   <ItemGroup>
     <Compile Include="EqualizerTests.cs" />
     <Compile Include="Fakes\TestServiceFakes.cs" />
+    <Compile Include="HygieneAndObservabilityTests.cs" />
     <Compile Include="KeyboardShortcutsTests.cs" />
     <Compile Include="MainViewModelTests.cs" />
     <Compile Include="PlaybackSessionTests.cs" />

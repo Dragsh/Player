@@ -114,4 +114,73 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AudioFilesDialogFilter" xml:space="preserve">
+    <value>Аудиофайлы (*.mp3)|*.mp3|Все файлы (*.*)|*.*</value>
+  </data>
+  <data name="AudioFilesDialogTitle" xml:space="preserve">
+    <value>Выбрать аудиофайлы</value>
+  </data>
+  <data name="DefaultTrackInfo" xml:space="preserve">
+    <value>Трек</value>
+  </data>
+  <data name="InfoDialogTitle" xml:space="preserve">
+    <value>Информация</value>
+  </data>
+  <data name="MissingTracksMessageFormat" xml:space="preserve">
+    <value>Из плейлиста удалено отсутствующих треков: {0}, так как диск с этими файлами не подключен (или файлы перемещены/удалены).</value>
+  </data>
+  <data name="MissingTracksMoreFormat" xml:space="preserve">
+    <value>... и ещё {0}</value>
+  </data>
+  <data name="MissingTracksTitle" xml:space="preserve">
+    <value>Отсутствующие файлы</value>
+  </data>
+  <data name="OpenPlaylistDialogTitle" xml:space="preserve">
+    <value>Открыть плейлист</value>
+  </data>
+  <data name="PlaylistFilesDialogFilter" xml:space="preserve">
+    <value>XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*</value>
+  </data>
+  <data name="PlaylistHeaderDefault" xml:space="preserve">
+    <value>Плейлист</value>
+  </data>
+  <data name="PlaylistHeaderFilteredFormat" xml:space="preserve">
+    <value>Плейлист (найдено: {0} из {1})</value>
+  </data>
+  <data name="PlaylistHeaderSelectedFormat" xml:space="preserve">
+    <value>{0} — выбрано: {1}</value>
+  </data>
+  <data name="PlaylistLoadedMessageFormat" xml:space="preserve">
+    <value>Плейлист загружен "{0}" (треков: {1}).</value>
+  </data>
+  <data name="PlaylistNotFoundMessageFormat" xml:space="preserve">
+    <value>Файл плейлиста не найден: "{0}".</value>
+  </data>
+  <data name="PlaylistSavedMessageFormat" xml:space="preserve">
+    <value>Плейлист сохранён "{0}"</value>
+  </data>
+  <data name="RemoveButtonToolTipDefault" xml:space="preserve">
+    <value>Удалить трек (ПКМ — очистить плейлист)</value>
+  </data>
+  <data name="RemoveButtonToolTipMultipleFormat" xml:space="preserve">
+    <value>Удалить выбранные треки ({0}) (ПКМ — очистить плейлист)</value>
+  </data>
+  <data name="SavePlaylistDialogTitle" xml:space="preserve">
+    <value>Сохранить плейлист</value>
+  </data>
+  <data name="StatusNoFileSelected" xml:space="preserve">
+    <value>Файл не выбран</value>
+  </data>
+  <data name="StatusNotPlaying" xml:space="preserve">
+    <value>Воспроизведение остановлено</value>
+  </data>
+  <data name="StatusTrackErrorFormat" xml:space="preserve">
+    <value>Ошибка трека: {0}</value>
+  </data>
+  <data name="SuccessDialogTitle" xml:space="preserve">
+    <value>Отлично!</value>
+  </data>
+  <data name="WarningDialogTitle" xml:space="preserve">
+    <value>Внимание</value>
+  </data>
 </root>

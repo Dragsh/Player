@@ -358,4 +358,20 @@ namespace Task_3.Tests.Fakes
             return Task.FromResult(new SessionStateLoadResult(true, StoredState));
         }
     }
+
+    internal sealed class FakeErrorLogService : IErrorLogService
+    {
+        public string LogDirectoryPath { get; set; } = @"C:\Temp\logs";
+        public bool IsEnabled { get; set; } = true;
+        public List<(string Category, string Message, Exception Exception)> Entries { get; } =
+            new List<(string, string, Exception)>();
+
+        public void LogError(string category, string message, Exception exception = null)
+        {
+            if (!IsEnabled)
+                return;
+
+            Entries.Add((category, message, exception));
+        }
+    }
 }

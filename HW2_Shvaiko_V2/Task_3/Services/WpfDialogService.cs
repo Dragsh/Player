@@ -3,6 +3,7 @@ using Microsoft.WindowsAPICodePack.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using Task_3.Properties;
 
 namespace Task_3.Services
 {
@@ -15,8 +16,9 @@ namespace Task_3.Services
         {
             var dialog = new OpenFileDialog
             {
+                Title = Resources.AudioFilesDialogTitle,
                 Multiselect = true,
-                Filter = "Media files (*.mp3)|*.mp3|All files (*.*)|*.*"
+                Filter = Resources.AudioFilesDialogFilter
             };
 
             return dialog.ShowDialog() == true
@@ -38,9 +40,9 @@ namespace Task_3.Services
         {
             var dialog = new SaveFileDialog
             {
-                Title = "Сохранить плейлист",
+                Title = Resources.SavePlaylistDialogTitle,
                 InitialDirectory = Environment.CurrentDirectory,
-                Filter = "XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*",
+                Filter = Resources.PlaylistFilesDialogFilter,
                 FilterIndex = 1,
                 DefaultExt = ".xml",
                 AddExtension = true,
@@ -54,23 +56,23 @@ namespace Task_3.Services
         {
             var dialog = new OpenFileDialog
             {
-                Title = "Открыть плейлист",
+                Title = Resources.OpenPlaylistDialogTitle,
                 InitialDirectory = Environment.CurrentDirectory,
-                Filter = "XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*",
+                Filter = Resources.PlaylistFilesDialogFilter,
                 FilterIndex = 1
             };
 
             return dialog.ShowDialog() == true ? dialog.FileName : null;
         }
 
-        public void ShowInfo(string message, string title = "Информация")
+        public void ShowInfo(string message, string title = null)
         {
-            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(message, title ?? Resources.InfoDialogTitle, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
-        public void ShowWarning(string message, string title = "Внимание")
+        public void ShowWarning(string message, string title = null)
         {
-            MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Exclamation);
+            MessageBox.Show(message, title ?? Resources.WarningDialogTitle, MessageBoxButton.OK, MessageBoxImage.Exclamation);
         }
     }
 }

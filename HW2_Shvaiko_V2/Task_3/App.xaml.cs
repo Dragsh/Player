@@ -2,6 +2,7 @@
 using Task_3.Models;
 using Task_3.Services;
 using Task_3.ViewModels;
+using Task_3.Views;
 
 namespace Task_3
 {
@@ -26,7 +27,8 @@ namespace Task_3
                 new NAudioPlayerService(),
                 new WpfDialogService(),
                 new XmlEqualizerSettingsService(),
-                new XmlSessionStateService());
+                new XmlSessionStateService(),
+                new FileErrorLogService());
 
             var window = new MainWindow(_mainViewModel);
             MainWindow = window;
