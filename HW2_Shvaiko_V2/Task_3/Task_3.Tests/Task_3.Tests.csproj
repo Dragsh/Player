@@ -49,6 +49,7 @@
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="AppVersioningTests.cs" />
     <Compile Include="EqualizerTests.cs" />
     <Compile Include="Fakes\TestServiceFakes.cs" />
     <Compile Include="HygieneAndObservabilityTests.cs" />

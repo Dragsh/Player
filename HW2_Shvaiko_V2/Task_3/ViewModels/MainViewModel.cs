@@ -38,6 +38,7 @@ namespace Task_3.ViewModels
         private readonly IEqualizerSettingsService _equalizerSettings;
         private readonly ISessionStateService _sessionState;
         private readonly IErrorLogService _errorLog;
+        private readonly IAppVersionProvider _versionProvider;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
@@ -87,6 +88,10 @@ namespace Task_3.ViewModels
         public ReadOnlyObservableCollection<TrackItem> FilteredTracks { get; }
 
         public EqualizerViewModel Equalizer { get; }
+
+        public string AppVersion { get; }
+
+        public string WindowTitle { get; }
 
         public int TotalTracks => _playList.Tracks.Count;
 
@@ -459,7 +464,8 @@ namespace Task_3.ViewModels
             IDialogService dialogService,
             IEqualizerSettingsService equalizerSettings = null,
             ISessionStateService sessionState = null,
-            IErrorLogService errorLog = null)
+            IErrorLogService errorLog = null,
+            IAppVersionProvider versionProvider = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -470,6 +476,12 @@ namespace Task_3.ViewModels
             _equalizerSettings = equalizerSettings;
             _sessionState = sessionState;
             _errorLog = errorLog;
+            _versionProvider = versionProvider ?? new AssemblyAppVersionProvider();
+
+            AppVersion = AssemblyAppVersionProvider.NormalizeVersionString(_versionProvider.DisplayVersion);
+            WindowTitle = string.IsNullOrEmpty(AppVersion)
+                ? Resources.AppTitle
+                : string.Format(Resources.MainWindowTitleFormat, Resources.AppTitle, AppVersion);
 
             _volume = Clamp(_audioPlayer.Volume, 0, 100);
             _lastNonZeroVolume = _volume > 0.0 ? _volume : SessionState.DefaultVolume;

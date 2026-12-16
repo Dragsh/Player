@@ -393,4 +393,14 @@ namespace Task_3.Tests.Fakes
             Entries.Add((category, message, exception));
         }
     }
+
+    internal sealed class FakeAppVersionProvider : IAppVersionProvider
+    {
+        public FakeAppVersionProvider(string displayVersion = "0.4.0-beta.1")
+        {
+            DisplayVersion = displayVersion;
+        }
+
+        public string DisplayVersion { get; set; }
+    }
 }

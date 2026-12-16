@@ -28,7 +28,8 @@ namespace Task_3
                 new WpfDialogService(),
                 new XmlEqualizerSettingsService(),
                 new XmlSessionStateService(),
-                new FileErrorLogService());
+                new FileErrorLogService(),
+                new AssemblyAppVersionProvider());
 
             var window = new MainWindow(_mainViewModel);
             MainWindow = window;

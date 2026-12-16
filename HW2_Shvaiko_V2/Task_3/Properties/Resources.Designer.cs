@@ -57,12 +57,14 @@ namespace Task_3.Properties {
         }
 
         public static string AllFilesFilterLabel => ResourceManager.GetString(nameof(AllFilesFilterLabel), resourceCulture);
+        public static string AppTitle => ResourceManager.GetString(nameof(AppTitle), resourceCulture);
         public static string AudioFilesDialogFilter => ResourceManager.GetString(nameof(AudioFilesDialogFilter), resourceCulture);
         public static string AudioFilesDialogTitle => ResourceManager.GetString(nameof(AudioFilesDialogTitle), resourceCulture);
         public static string AudioFilesFilterLabel => ResourceManager.GetString(nameof(AudioFilesFilterLabel), resourceCulture);
         public static string CoverArtDefaultToolTip => ResourceManager.GetString(nameof(CoverArtDefaultToolTip), resourceCulture);
         public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
         public static string InfoDialogTitle => ResourceManager.GetString(nameof(InfoDialogTitle), resourceCulture);
+        public static string MainWindowTitleFormat => ResourceManager.GetString(nameof(MainWindowTitleFormat), resourceCulture);
         public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);
         public static string MissingTracksMoreFormat => ResourceManager.GetString(nameof(MissingTracksMoreFormat), resourceCulture);
         public static string MissingTracksTitle => ResourceManager.GetString(nameof(MissingTracksTitle), resourceCulture);

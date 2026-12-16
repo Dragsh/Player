@@ -117,6 +117,9 @@
   <data name="AllFilesFilterLabel" xml:space="preserve">
     <value>Все файлы</value>
   </data>
+  <data name="AppTitle" xml:space="preserve">
+    <value>Simple Winamp</value>
+  </data>
   <data name="AudioFilesDialogFilter" xml:space="preserve">
     <value>Аудиофайлы (*.mp3;*.wav;*.flac;*.m4a)|*.mp3;*.wav;*.flac;*.m4a|Все файлы (*.*)|*.*</value>
   </data>
@@ -134,6 +137,9 @@
   </data>
   <data name="InfoDialogTitle" xml:space="preserve">
     <value>Информация</value>
+  </data>
+  <data name="MainWindowTitleFormat" xml:space="preserve">
+    <value>{0} — v{1}</value>
   </data>
   <data name="MissingTracksMessageFormat" xml:space="preserve">
     <value>Из плейлиста удалено отсутствующих треков: {0}, так как диск с этими файлами не подключен (или файлы перемещены/удалены).</value>

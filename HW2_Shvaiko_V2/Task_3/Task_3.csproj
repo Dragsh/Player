@@ -110,8 +110,10 @@
     <Compile Include="Models\TrackDetails.cs" />
     <Compile Include="Models\TrackItem.cs" />
     <Compile Include="Models\WindowBounds.cs" />
+    <Compile Include="Services\AssemblyAppVersionProvider.cs" />
     <Compile Include="Services\EqualizerSampleProvider.cs" />
     <Compile Include="Services\FileErrorLogService.cs" />
+    <Compile Include="Services\IAppVersionProvider.cs" />
     <Compile Include="Services\IAudioPlayerService.cs" />
     <Compile Include="Services\IDialogService.cs" />
     <Compile Include="Services\IEqualizerSettingsService.cs" />
