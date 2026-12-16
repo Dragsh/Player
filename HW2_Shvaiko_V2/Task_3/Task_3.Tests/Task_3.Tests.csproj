@@ -54,6 +54,7 @@
     <Compile Include="HygieneAndObservabilityTests.cs" />
     <Compile Include="KeyboardShortcutsTests.cs" />
     <Compile Include="MainViewModelTests.cs" />
+    <Compile Include="MuteAndModeShortcutsTests.cs" />
     <Compile Include="PlaybackSessionTests.cs" />
     <Compile Include="PlayerFeaturesTests.cs" />
     <Compile Include="PlayListTests.cs" />

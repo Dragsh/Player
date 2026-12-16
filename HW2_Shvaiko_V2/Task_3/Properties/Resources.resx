@@ -144,6 +144,12 @@
   <data name="MissingTracksTitle" xml:space="preserve">
     <value>Отсутствующие файлы</value>
   </data>
+  <data name="MuteButtonToolTipMuted" xml:space="preserve">
+    <value>Включить звук (M)</value>
+  </data>
+  <data name="MuteButtonToolTipUnmuted" xml:space="preserve">
+    <value>Выключить звук (M)</value>
+  </data>
   <data name="OpenPlaylistDialogTitle" xml:space="preserve">
     <value>Открыть плейлист</value>
   </data>
@@ -178,19 +184,19 @@
     <value>Все</value>
   </data>
   <data name="RepeatModeAllToolTip" xml:space="preserve">
-    <value>Повтор: весь плейлист (клик — повтор одного трека)</value>
+    <value>Повтор: весь плейлист (R; клик — повтор одного трека)</value>
   </data>
   <data name="RepeatModeOffLabel" xml:space="preserve">
     <value>Выкл</value>
   </data>
   <data name="RepeatModeOffToolTip" xml:space="preserve">
-    <value>Повтор: выкл (клик — повтор плейлиста)</value>
+    <value>Повтор: выкл (R; клик — повтор плейлиста)</value>
   </data>
   <data name="RepeatModeOneLabel" xml:space="preserve">
     <value>1</value>
   </data>
   <data name="RepeatModeOneToolTip" xml:space="preserve">
-    <value>Повтор: один трек (клик — выключить)</value>
+    <value>Повтор: один трек (R; клик — выключить)</value>
   </data>
   <data name="SavePlaylistDialogTitle" xml:space="preserve">
     <value>Сохранить плейлист</value>

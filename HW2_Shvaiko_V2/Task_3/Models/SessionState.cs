@@ -28,6 +28,8 @@ namespace Task_3.Models
 
         public double Volume { get; set; } = DefaultVolume;
 
+        public bool IsMuted { get; set; }
+
         public double Balance { get; set; } = DefaultBalance;
 
         public bool IsShuffle { get; set; }
@@ -69,6 +71,7 @@ namespace Task_3.Models
                 PositionSeconds = 0.0,
                 RestorePaused = false,
                 Volume = DefaultVolume,
+                IsMuted = false,
                 Balance = DefaultBalance,
                 IsShuffle = false,
                 RepeatMode = RepeatMode.Off,
@@ -99,6 +102,7 @@ namespace Task_3.Models
                 PositionSeconds = normalizedPosition,
                 RestorePaused = normalizedRestorePaused,
                 Volume = NormalizeClamped(Volume, 0.0, 100.0, DefaultVolume),
+                IsMuted = IsMuted,
                 Balance = NormalizeClamped(Balance, -100.0, 100.0, DefaultBalance),
                 IsShuffle = IsShuffle,
                 RepeatMode = normalizedRepeatMode,

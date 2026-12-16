@@ -64,12 +64,16 @@ namespace Task_3.ViewModels
         private string _lastAutoAdvanceError;
         private bool _hasUserModifiedPlaylist;
         private bool _hasUserModifiedVolume;
+        private bool _hasUserModifiedMute;
         private bool _hasUserModifiedBalance;
         private bool _hasUserModifiedShuffle;
         private bool _hasUserModifiedRepeat;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
+        private double _volume = SessionState.DefaultVolume;
+        private double _lastNonZeroVolume = SessionState.DefaultVolume;
+        private bool _isMuted;
         private double _progressMaximum;
         private double _progressValue;
         private string _currentTimeText = DefaultTimeText;
@@ -299,16 +303,60 @@ namespace Task_3.ViewModels
 
         public double Volume
         {
-            get => _audioPlayer.Volume;
+            get => _volume;
             set
             {
                 _hasUserModifiedVolume = true;
                 double clamped = Clamp(value, 0, 100);
-                if (Math.Abs(_audioPlayer.Volume - clamped) < 0.001) return;
-                _audioPlayer.Volume = clamped;
-                OnPropertyChanged();
+                bool volumeChanged = Math.Abs(_volume - clamped) >= 0.001;
+                bool shouldAutoUnmute = _isMuted && clamped > 0.0;
+
+                if (!volumeChanged && !shouldAutoUnmute)
+                    return;
+
+                _volume = clamped;
+                if (_volume > 0.0)
+                    _lastNonZeroVolume = _volume;
+
+                if (shouldAutoUnmute)
+                {
+                    _hasUserModifiedMute = true;
+                    _isMuted = false;
+                    OnPropertyChanged(nameof(IsMuted));
+                    OnPropertyChanged(nameof(MuteButtonToolTip));
+                }
+
+                _audioPlayer.Volume = _isMuted ? 0.0 : _volume;
+                if (volumeChanged)
+                    OnPropertyChanged();
             }
         }
+
+        public bool IsMuted
+        {
+            get => _isMuted;
+            set
+            {
+                _hasUserModifiedMute = true;
+                if (_isMuted == value)
+                    return;
+
+                _isMuted = value;
+                if (!_isMuted && _volume <= 0.0)
+                {
+                    _volume = _lastNonZeroVolume > 0.0 ? _lastNonZeroVolume : SessionState.DefaultVolume;
+                    OnPropertyChanged(nameof(Volume));
+                }
+
+                _audioPlayer.Volume = _isMuted ? 0.0 : _volume;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(MuteButtonToolTip));
+            }
+        }
+
+        public string MuteButtonToolTip => _isMuted
+            ? Resources.MuteButtonToolTipMuted
+            : Resources.MuteButtonToolTipUnmuted;
 
         public double Balance
         {
@@ -385,6 +433,8 @@ namespace Task_3.ViewModels
         public ICommand NextCommand { get; }
         public ICommand PreviousCommand { get; }
         public ICommand CycleRepeatModeCommand { get; }
+        public ICommand ToggleShuffleCommand { get; }
+        public ICommand ToggleMuteCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -420,6 +470,9 @@ namespace Task_3.ViewModels
             _equalizerSettings = equalizerSettings;
             _sessionState = sessionState;
             _errorLog = errorLog;
+
+            _volume = Clamp(_audioPlayer.Volume, 0, 100);
+            _lastNonZeroVolume = _volume > 0.0 ? _volume : SessionState.DefaultVolume;
 
             FilteredTracks = new ReadOnlyObservableCollection<TrackItem>(_filteredTracks);
             RebuildFilteredTracks();
@@ -464,6 +517,8 @@ namespace Task_3.ViewModels
                 ApplyTransition(_session.Previous());
             }, () => TotalTracks > 0);
             CycleRepeatModeCommand = new RelayCommand(CycleRepeatMode);
+            ToggleShuffleCommand = new RelayCommand(() => IsShuffle = !IsShuffle);
+            ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -559,12 +614,25 @@ namespace Task_3.ViewModels
             if (!_hasUserModifiedVolume)
             {
                 double clampedVolume = Clamp(state.Volume, 0, 100);
-                if (Math.Abs(_audioPlayer.Volume - clampedVolume) >= 0.001)
+                if (Math.Abs(_volume - clampedVolume) >= 0.001)
                 {
-                    _audioPlayer.Volume = clampedVolume;
+                    _volume = clampedVolume;
+                    if (_volume > 0.0)
+                        _lastNonZeroVolume = _volume;
                     OnPropertyChanged(nameof(Volume));
                 }
             }
+
+            if (!_hasUserModifiedMute && _isMuted != state.IsMuted)
+            {
+                _isMuted = state.IsMuted;
+                OnPropertyChanged(nameof(IsMuted));
+                OnPropertyChanged(nameof(MuteButtonToolTip));
+            }
+
+            double effectiveAudioVolume = _isMuted ? 0.0 : _volume;
+            if (Math.Abs(_audioPlayer.Volume - effectiveAudioVolume) >= 0.001)
+                _audioPlayer.Volume = effectiveAudioVolume;
 
             if (!_hasUserModifiedBalance)
             {
@@ -671,6 +739,7 @@ namespace Task_3.ViewModels
                 PositionSeconds = positionSeconds,
                 RestorePaused = restorePaused,
                 Volume = Volume,
+                IsMuted = IsMuted,
                 Balance = Balance,
                 IsShuffle = IsShuffle,
                 RepeatMode = RepeatMode,

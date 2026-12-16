@@ -1,10 +1,10 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-16  
-**Актуальный коммит кода:** `ce8c6d9` (`main`)  
+**Актуальный коммит кода:** рабочая копия поверх `23f870e` (Mute + горячие клавиши `M`/`R`/`S` реализованы)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
-**Статус сборки и тестов:** Debug и Release собираются без ошибок; **112 / 112 тестов пройдено** (`vstest.console.exe`).
+**Статус сборки и тестов:** Debug и Release собираются без ошибок; **115 / 115 тестов пройдено** (`vstest.console.exe`).
 
 ---
 
@@ -24,7 +24,7 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── PlayList.cs                         # Инкапсулированная коллекция треков (ReadOnlyObservableCollection<TrackItem>) + пакетное удаление и переупорядочивание (MoveTracksUp/Down/ToIndex)
 │   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, RepeatMode { Off, All, One }, RestoreTrack, TogglePlayPause)
 │   ├── WindowBounds.cs                     # Сериализуемая геометрия окна + валидация видимости на мониторах (ConstrainToScreen)
-│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, Balance, Shuffle, RepeatMode с обратной совместимостью по IsRepeat, WindowBounds)
+│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode с обратной совместимостью по IsRepeat, WindowBounds)
 │   ├── EqualizerBandDefinition.cs          # Спецификация 5 полос эквалайзера (60, 230, 910, 3.6k, 14k Гц) и нормализация dB
 │   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom
 │   ├── EqualizerSettings.cs                # Сериализуемая модель настроек эквалайзера (IsEnabled, PresetName, BandGains)
@@ -63,7 +63,8 @@ HW2_Shvaiko_V2/Task_3/
     ├── KeyboardShortcutsTests.cs           # Тесты TogglePlayPause, перемотки ±5 с, громкости ±5%, Window.InputBindings, медиа-клавиш и контекстного PreviewKeyDown (STA UI)
     ├── PlaylistUxAndWindowGeometryTests.cs # Тесты поиска/фильтрации, переупорядочивания (кнопки + Drag&Drop), автопрокрутки ScrollIntoView и сохранения/валидации WindowBounds (unit + STA UI)
     ├── HygieneAndObservabilityTests.cs     # Тесты FileErrorLogService, тихого пропуска битых треков при автопереходе, логирования I/O, локализованных ресурсов и загрузки Views/MainWindow + /Images/
-    └── PlayerFeaturesTests.cs              # Тесты RepeatMode (Off/All/One + legacy XML), форматов .mp3/.wav/.flac/.m4a (включая реальный WAV + NAudio), обложки альбома и расширенных тегов (unit + STA UI)
+    ├── PlayerFeaturesTests.cs              # Тесты RepeatMode (Off/All/One + legacy XML), форматов .mp3/.wav/.flac/.m4a (включая реальный WAV + NAudio), обложки альбома и расширенных тегов (unit + STA UI)
+    └── MuteAndModeShortcutsTests.cs        # Тесты Mute (сохранение громкости, автоснятие, персистентность IsMuted, BtnMute), аппаратной клавиши VolumeMute и контекстных клавиш M/R/S (unit + STA UI)
 ```
 
 ### Ключевые архитектурные инварианты и швы
@@ -72,7 +73,7 @@ HW2_Shvaiko_V2/Task_3/
 - **Защита коллекции (`PlayList`) и проекция поиска (`FilteredTracks`):** наружу отдаётся `ReadOnlyObservableCollection<TrackItem>`, что исключает изменение коллекции в обход переиндексации `Id`/`DisplayNumber` и `PlaybackSession`. Поиск работает поверх отдельной thread-safe проекции `FilteredTracks`, не затрагивая основной список треков и не прерывая воспроизведение.
 - **Единый паттерн атомарной XML-персистентности и локализации:** все три хранилища (`playListSave.xml`, `equalizerSettings.xml`, `sessionState.xml`) лежат в `%LocalAppData%\SimpleWinamp\`, пишут через `.tmp` + `File.Replace` и запрещают DTD/XXE. Пользовательские тексты статусов и диалогов централизованы в `Properties\Resources.resx` на русском языке.
 - **Наблюдаемость ошибок и устойчивость автоперехода:** все события `MediaFailed`, ошибки I/O и чтения метаданных пишутся через опциональный `IErrorLogService` в `%LocalAppData%\SimpleWinamp\logs\`; при автопереходе (`MediaEnded`) битые треки пропускаются без блокирующих `MessageBox` (с защитой от зацикливания при `Repeat`), тогда как ручной запуск неисправного файла по-прежнему предупреждает пользователя.
-- **Клавиатурная и мультимедийная маршрутизация (`Views/MainWindow`):** глобальные комбинации (`Ctrl+O`, `Ctrl+A`, `Delete`, `MediaPlayPause`/`MediaNextTrack`/`MediaPreviousTrack`/`MediaStop`, `Ctrl+Стрелки`) объявлены в `Window.InputBindings`, а контекстные клавиши (`Ctrl+F`, `Esc` в поиске, `Alt+↑`/`Alt+↓`, `Space`, `Enter` в плейлисте, стрелки перемотки ±5 с и громкости ±5%) перехватываются в `Window_PreviewKeyDown` с защитой фокуса.
+- **Клавиатурная и мультимедийная маршрутизация (`Views/MainWindow`):** глобальные комбинации (`Ctrl+O`, `Ctrl+A`, `Delete`, `MediaPlayPause`/`MediaNextTrack`/`MediaPreviousTrack`/`MediaStop`/`VolumeMute`, `Ctrl+Стрелки`) объявлены в `Window.InputBindings`, а контекстные клавиши (`Ctrl+F`, `Esc` в поиске, `Alt+↑`/`Alt+↓`, `Space`, `M`/`R`/`S`, `Enter` в плейлисте, стрелки перемотки ±5 с и громкости ±5%) перехватываются в `Window_PreviewKeyDown` с защитой фокуса.
 
 ---
 
@@ -97,6 +98,10 @@ HW2_Shvaiko_V2/Task_3/
   - **Обложка альбома и расширенные теги (`Year`, `Genre`, `Album`):** расширена модель `TrackItem`, добавлен DTO `TrackDetails` и асинхронный `ITrackMetadataService.LoadTrackDetailsAsync` с отменой устаревших загрузок и защитой от битых изображений; в шапке `MainWindow` добавлена кликабельная миниатюра обложки (`BtnCoverArt`), строка метаданных (`TxbTrackSubtitle`) и всплывающая карточка `TrackDetailsPopup`.
   - **Мультиформатность (`.mp3`, `.wav`, `.flac`, `.m4a`):** единая точка истины `TagLibTrackMetadataService.SupportedExtensions` и `BuildAudioFilesDialogFilter()` для сканирования папок, Drag&Drop и `WpfDialogService` (подтверждено реальным `.wav` + `NAudioPlayerService`).
   - Добавлено 7 тестов в `PlayerFeaturesTests.cs` (итого **112 / 112 тестов**).
+- *(текущая рабочая копия)* — **Mute (`M` / `VolumeMute`) и быстрые клавиши режимов (`R`, `S`)** (спецификация `.scratch/mute-and-mode-shortcuts/spec.md`):
+  - Добавлена кнопка `BtnMute` с векторной иконкой динамика, затемнением `VolumeSlider` при Mute, сохранением логической громкости, автоснятием Mute при увеличении громкости и персистентностью `IsMuted` в `sessionState.xml`.
+  - Добавлены команды `ToggleMuteCommand` / `ToggleShuffleCommand`, аппаратный `KeyBinding` для `VolumeMute` и контекстные горячие клавиши `M` (Mute), `R` (`Repeat`), `S` (`Shuffle`) с защитой поля поиска и выпадающих списков.
+  - Добавлено 3 теста в `MuteAndModeShortcutsTests.cs` (итого **115 / 115 тестов**).
 
 ---
 
@@ -113,7 +118,7 @@ $vsRoot = & $vswhere -latest -products * -property installationPath
 
 ## 4. Следующие шаги (Backlog)
 
-Все запланированные этапы (Приоритет 1, Приоритет 2, Приоритет 3) завершены. Возможные направления дальнейшего развития по запросу:
-1. **Горячая клавиша для циклического переключения `Repeat` / `Shuffle`** (например, `R` / `S` вне текстовых полей) и **кнопка Mute (`M`)**.
-2. **Поддержка форматов плейлистов `.m3u` / `.m3u8`** (экспорт и импорт наряду с `.xml`).
-3. **Сворачивание в системный трей и мини-режим окна** (с базовыми кнопками управления воспроизведением).
+Возможные направления дальнейшего развития по запросу:
+1. **Импорт/экспорт плейлистов `.m3u` / `.m3u8`** (включая относительные пути, `#EXTINF` и Drag&Drop файлов плейлистов).
+2. **Сортировка плейлиста и удаление дубликатов** (по названию, исполнителю, альбому, длительности, обратный порядок + очистка дублей по пути).
+3. **Классическая тёмная тема Winamp и компактный мини-режим (Window Shade)** (с сохранением настроек в `sessionState.xml`).

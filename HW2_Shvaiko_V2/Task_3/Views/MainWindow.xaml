@@ -15,6 +15,7 @@
         <KeyBinding Key="MediaNextTrack" Command="{Binding NextCommand}"/>
         <KeyBinding Key="MediaPreviousTrack" Command="{Binding PreviousCommand}"/>
         <KeyBinding Key="MediaStop" Command="{Binding StopCommand}"/>
+        <KeyBinding Key="VolumeMute" Command="{Binding ToggleMuteCommand}"/>
         <KeyBinding Key="Up" Modifiers="Control" Command="{Binding VolumeUpCommand}"/>
         <KeyBinding Key="Down" Modifiers="Control" Command="{Binding VolumeDownCommand}"/>
         <KeyBinding Key="Right" Modifiers="Control" Command="{Binding SeekForwardCommand}"/>
@@ -231,12 +232,63 @@
 
                     <Grid Height="26" Margin="4,0,4,0">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="3*"/>
                             <ColumnDefinition Width="2*"/>
                         </Grid.ColumnDefinitions>
 
-                        <Slider x:Name="VolumeSlider"
+                        <Button x:Name="BtnMute"
                                 Grid.Column="0"
+                                Width="22"
+                                Height="22"
+                                Padding="2"
+                                Margin="0,2,2,2"
+                                Command="{Binding ToggleMuteCommand}"
+                                ToolTip="{Binding MuteButtonToolTip}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                            <Setter Property="Background" Value="#FFFCE8E8"/>
+                                            <Setter Property="BorderBrush" Value="#FFE08A8A"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Viewbox Width="14" Height="14" Stretch="Uniform">
+                                <Canvas Width="16" Height="16">
+                                    <Path Data="M 1.5,5.5 L 4.8,5.5 L 8.8,2.2 L 8.8,13.8 L 4.8,10.5 L 1.5,10.5 Z"
+                                          Fill="#FF333333"/>
+                                    <Path x:Name="MuteWavesPath"
+                                          Data="M 10.8,5.4 Q 12.8,8 10.8,10.6 M 12.6,3.4 Q 15.3,8 12.6,12.6"
+                                          Stroke="#FF333333"
+                                          StrokeThickness="1.4"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <Path x:Name="MuteCrossPath"
+                                          Data="M 10.8,5.3 L 14.8,10.7 M 14.8,5.3 L 10.8,10.7"
+                                          Stroke="#FFC62828"
+                                          StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          Visibility="{Binding IsMuted, Converter={StaticResource BoolToVis}}"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+
+                        <Slider x:Name="VolumeSlider"
+                                Grid.Column="1"
                                 AutoToolTipPlacement="TopLeft"
                                 AutoToolTipPrecision="0"
                                 Cursor="Hand"
@@ -246,12 +298,23 @@
                                 SmallChange="1"
                                 LargeChange="5"
                                 Margin="2,4,6,4"
-                                ToolTip="Громкость (↑ / ↓, Ctrl+↑ / Ctrl+↓)"
+                                ToolTip="Громкость (↑ / ↓, Ctrl+↑ / Ctrl+↓, M — без звука)"
                                 Foreground="Aqua"
-                                Value="{Binding Volume, Mode=TwoWay}"/>
+                                Value="{Binding Volume, Mode=TwoWay}">
+                            <Slider.Style>
+                                <Style TargetType="Slider">
+                                    <Setter Property="Opacity" Value="1.0"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                            <Setter Property="Opacity" Value="0.45"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Slider.Style>
+                        </Slider>
 
                         <Slider x:Name="BalanceSlider"
-                                Grid.Column="1"
+                                Grid.Column="2"
                                 AutoToolTipPlacement="TopLeft"
                                 AutoToolTipPrecision="0"
                                 Cursor="Hand"
@@ -317,7 +380,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <StackPanel Margin="0,0,8,0" ToolTip="Перемешать плейлист">
+                        <StackPanel Margin="0,0,8,0" ToolTip="Перемешать плейлист (S)">
                             <Image Source="/Task_3;component/Images/intersectingarr.png" Height="18" Width="18"/>
                             <CheckBox x:Name="CheckBoxShaffl" HorizontalAlignment="Center" IsChecked="{Binding IsShuffle, Mode=TwoWay}"/>
                         </StackPanel>

@@ -144,6 +144,15 @@ namespace Task_3.Views
                     ExecuteCommandIfPossible(_viewModel.TogglePlayPauseCommand);
                     return true;
 
+                case Key.M:
+                    return ExecuteCommandIfPossible(_viewModel.ToggleMuteCommand);
+
+                case Key.R:
+                    return ExecuteCommandIfPossible(_viewModel.CycleRepeatModeCommand);
+
+                case Key.S:
+                    return ExecuteCommandIfPossible(_viewModel.ToggleShuffleCommand);
+
                 case Key.Enter:
                     if (FindAncestor<ListBox>(source) == LbxTreks)
                         return ExecuteCommandIfPossible(_viewModel.PlaySelectedCommand);

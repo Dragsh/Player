@@ -66,6 +66,8 @@ namespace Task_3.Properties {
         public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);
         public static string MissingTracksMoreFormat => ResourceManager.GetString(nameof(MissingTracksMoreFormat), resourceCulture);
         public static string MissingTracksTitle => ResourceManager.GetString(nameof(MissingTracksTitle), resourceCulture);
+        public static string MuteButtonToolTipMuted => ResourceManager.GetString(nameof(MuteButtonToolTipMuted), resourceCulture);
+        public static string MuteButtonToolTipUnmuted => ResourceManager.GetString(nameof(MuteButtonToolTipUnmuted), resourceCulture);
         public static string OpenPlaylistDialogTitle => ResourceManager.GetString(nameof(OpenPlaylistDialogTitle), resourceCulture);
         public static string PlaylistFilesDialogFilter => ResourceManager.GetString(nameof(PlaylistFilesDialogFilter), resourceCulture);
         public static string PlaylistHeaderDefault => ResourceManager.GetString(nameof(PlaylistHeaderDefault), resourceCulture);
