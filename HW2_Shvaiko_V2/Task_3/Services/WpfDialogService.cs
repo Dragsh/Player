@@ -18,7 +18,7 @@ namespace Task_3.Services
             {
                 Title = Resources.AudioFilesDialogTitle,
                 Multiselect = true,
-                Filter = Resources.AudioFilesDialogFilter
+                Filter = TagLibTrackMetadataService.BuildAudioFilesDialogFilter()
             };
 
             return dialog.ShowDialog() == true

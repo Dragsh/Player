@@ -72,6 +72,12 @@ namespace Task_3.Models
                 if (!string.IsNullOrWhiteSpace(Album))
                     lines.Add($"Альбом: {Album}");
 
+                if (!string.IsNullOrWhiteSpace(Year))
+                    lines.Add($"Год: {Year}");
+
+                if (!string.IsNullOrWhiteSpace(Genre))
+                    lines.Add($"Жанр: {Genre}");
+
                 string meta = BuildTechnicalSummary();
                 if (!string.IsNullOrEmpty(meta))
                     lines.Add(meta);
@@ -98,6 +104,8 @@ namespace Task_3.Models
         public string Artist { get; set; }
         public string Album { get; set; }
         public string Title { get; set; }
+        public string Year { get; set; }
+        public string Genre { get; set; }
         public string Duration { get; set; }
         public string BitRate { get; set; }
         public string Khz { get; set; }
@@ -111,13 +119,17 @@ namespace Task_3.Models
             string title,
             string duration,
             string bitRate,
-            string khz)
+            string khz,
+            string year = "",
+            string genre = "")
         {
             _isPlaying = false;
             Path = path ?? string.Empty;
             Artist = artist ?? string.Empty;
             Album = album ?? string.Empty;
             Title = title ?? string.Empty;
+            Year = year ?? string.Empty;
+            Genre = genre ?? string.Empty;
             Duration = string.IsNullOrWhiteSpace(duration) ? "00:00" : duration;
             BitRate = string.IsNullOrWhiteSpace(bitRate) ? "000" : bitRate;
             Khz = string.IsNullOrWhiteSpace(khz) ? "00,0" : khz;
@@ -134,6 +146,8 @@ namespace Task_3.Models
             Title = string.IsNullOrWhiteSpace(Title)
                 ? System.IO.Path.GetFileNameWithoutExtension(Path) ?? string.Empty
                 : Title;
+            Year = (Year ?? string.Empty).Trim();
+            Genre = (Genre ?? string.Empty).Trim();
             Duration = string.IsNullOrWhiteSpace(Duration) ? "00:00" : Duration;
             BitRate = string.IsNullOrWhiteSpace(BitRate) ? "000" : BitRate;
             Khz = string.IsNullOrWhiteSpace(Khz) ? "00,0" : Khz;
@@ -150,6 +164,8 @@ namespace Task_3.Models
             Artist = Artist ?? string.Empty,
             Album = Album ?? string.Empty,
             Title = Title ?? string.Empty,
+            Year = Year ?? string.Empty,
+            Genre = Genre ?? string.Empty,
             Duration = Duration ?? "00:00",
             BitRate = BitRate ?? "000",
             Khz = Khz ?? "00,0"

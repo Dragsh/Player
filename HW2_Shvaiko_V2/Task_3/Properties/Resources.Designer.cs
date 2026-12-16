@@ -56,8 +56,11 @@ namespace Task_3.Properties {
             }
         }
 
+        public static string AllFilesFilterLabel => ResourceManager.GetString(nameof(AllFilesFilterLabel), resourceCulture);
         public static string AudioFilesDialogFilter => ResourceManager.GetString(nameof(AudioFilesDialogFilter), resourceCulture);
         public static string AudioFilesDialogTitle => ResourceManager.GetString(nameof(AudioFilesDialogTitle), resourceCulture);
+        public static string AudioFilesFilterLabel => ResourceManager.GetString(nameof(AudioFilesFilterLabel), resourceCulture);
+        public static string CoverArtDefaultToolTip => ResourceManager.GetString(nameof(CoverArtDefaultToolTip), resourceCulture);
         public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
         public static string InfoDialogTitle => ResourceManager.GetString(nameof(InfoDialogTitle), resourceCulture);
         public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);
@@ -73,11 +76,18 @@ namespace Task_3.Properties {
         public static string PlaylistSavedMessageFormat => ResourceManager.GetString(nameof(PlaylistSavedMessageFormat), resourceCulture);
         public static string RemoveButtonToolTipDefault => ResourceManager.GetString(nameof(RemoveButtonToolTipDefault), resourceCulture);
         public static string RemoveButtonToolTipMultipleFormat => ResourceManager.GetString(nameof(RemoveButtonToolTipMultipleFormat), resourceCulture);
+        public static string RepeatModeAllLabel => ResourceManager.GetString(nameof(RepeatModeAllLabel), resourceCulture);
+        public static string RepeatModeAllToolTip => ResourceManager.GetString(nameof(RepeatModeAllToolTip), resourceCulture);
+        public static string RepeatModeOffLabel => ResourceManager.GetString(nameof(RepeatModeOffLabel), resourceCulture);
+        public static string RepeatModeOffToolTip => ResourceManager.GetString(nameof(RepeatModeOffToolTip), resourceCulture);
+        public static string RepeatModeOneLabel => ResourceManager.GetString(nameof(RepeatModeOneLabel), resourceCulture);
+        public static string RepeatModeOneToolTip => ResourceManager.GetString(nameof(RepeatModeOneToolTip), resourceCulture);
         public static string SavePlaylistDialogTitle => ResourceManager.GetString(nameof(SavePlaylistDialogTitle), resourceCulture);
         public static string StatusNoFileSelected => ResourceManager.GetString(nameof(StatusNoFileSelected), resourceCulture);
         public static string StatusNotPlaying => ResourceManager.GetString(nameof(StatusNotPlaying), resourceCulture);
         public static string StatusTrackErrorFormat => ResourceManager.GetString(nameof(StatusTrackErrorFormat), resourceCulture);
         public static string SuccessDialogTitle => ResourceManager.GetString(nameof(SuccessDialogTitle), resourceCulture);
+        public static string TrackDetailsNotAvailable => ResourceManager.GetString(nameof(TrackDetailsNotAvailable), resourceCulture);
         public static string WarningDialogTitle => ResourceManager.GetString(nameof(WarningDialogTitle), resourceCulture);
     }
 }

@@ -17,16 +17,21 @@ namespace Task_3.Tests.Fakes
             string duration = "03:30",
             string path = null,
             string bitRate = "320",
-            string khz = "44,1")
+            string khz = "44,1",
+            string album = "Album",
+            string year = "",
+            string genre = "")
         {
             return new TrackItem(
                 path ?? $@"C:\Music\{title}.mp3",
                 artist,
-                "Album",
+                album,
                 title,
                 duration,
                 bitRate,
-                khz);
+                khz,
+                year,
+                genre);
         }
     }
 
@@ -158,15 +163,14 @@ namespace Task_3.Tests.Fakes
     {
         public Func<IEnumerable<string>, Task<TrackLoadResult>> OnLoadFromFilesAsync { get; set; }
         public Func<string, Task<TrackLoadResult>> OnLoadFromFolderAsync { get; set; }
+        public Func<string, CancellationToken, Task<TrackDetails>> OnLoadTrackDetailsAsync { get; set; }
 
         public List<string[]> RequestedFileBatches { get; } = new List<string[]>();
         public List<string> RequestedFolders { get; } = new List<string>();
+        public List<string> RequestedDetailsPaths { get; } = new List<string>();
 
-        public bool IsSupportedAudioFile(string filePath)
-        {
-            if (string.IsNullOrWhiteSpace(filePath)) return false;
-            return string.Equals(Path.GetExtension(filePath), ".mp3", StringComparison.OrdinalIgnoreCase);
-        }
+        public bool IsSupportedAudioFile(string filePath) =>
+            TagLibTrackMetadataService.IsSupportedAudioExtension(filePath);
 
         public Task<TrackLoadResult> LoadFromFilesAsync(
             IEnumerable<string> filePaths,
@@ -191,6 +195,18 @@ namespace Task_3.Tests.Fakes
                 return OnLoadFromFolderAsync(folderPath);
 
             return Task.FromResult(new TrackLoadResult(Array.Empty<TrackItem>(), Array.Empty<string>()));
+        }
+
+        public Task<TrackDetails> LoadTrackDetailsAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            RequestedDetailsPaths.Add(filePath);
+
+            if (OnLoadTrackDetailsAsync != null)
+                return OnLoadTrackDetailsAsync(filePath, cancellationToken);
+
+            return Task.FromResult(TrackDetails.Empty);
         }
     }
 

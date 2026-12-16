@@ -14,6 +14,10 @@ namespace Task_3.Models
         public const double DefaultBalance = 0.0;
         public const int NoTrackIndex = -1;
 
+        private bool _hasExplicitRepeatMode;
+        private RepeatMode _repeatMode = RepeatMode.Off;
+        private bool _isRepeat;
+
         public string TrackPath { get; set; } = string.Empty;
 
         public int TrackIndex { get; set; } = NoTrackIndex;
@@ -28,7 +32,31 @@ namespace Task_3.Models
 
         public bool IsShuffle { get; set; }
 
-        public bool IsRepeat { get; set; }
+        /// <summary>
+        /// Совместимость со старым форматом sessionState.xml (до появления RepeatMode).
+        /// При чтении legacy-файла без элемента RepeatMode значение true преобразуется в RepeatMode.All.
+        /// </summary>
+        public bool IsRepeat
+        {
+            get => _hasExplicitRepeatMode ? _repeatMode != RepeatMode.Off : _isRepeat;
+            set
+            {
+                _isRepeat = value;
+                if (!_hasExplicitRepeatMode)
+                    _repeatMode = value ? RepeatMode.All : RepeatMode.Off;
+            }
+        }
+
+        public RepeatMode RepeatMode
+        {
+            get => _repeatMode;
+            set
+            {
+                _repeatMode = Enum.IsDefined(typeof(RepeatMode), value) ? value : RepeatMode.Off;
+                _hasExplicitRepeatMode = true;
+                _isRepeat = _repeatMode != RepeatMode.Off;
+            }
+        }
 
         public WindowBounds WindowBounds { get; set; }
 
@@ -43,7 +71,7 @@ namespace Task_3.Models
                 Volume = DefaultVolume,
                 Balance = DefaultBalance,
                 IsShuffle = false,
-                IsRepeat = false,
+                RepeatMode = RepeatMode.Off,
                 WindowBounds = null
             };
         }
@@ -60,6 +88,9 @@ namespace Task_3.Models
             double normalizedPosition = normalizedRestorePaused && IsValidPositiveFinite(PositionSeconds)
                 ? PositionSeconds
                 : 0.0;
+            RepeatMode normalizedRepeatMode = Enum.IsDefined(typeof(RepeatMode), RepeatMode)
+                ? RepeatMode
+                : RepeatMode.Off;
 
             return new SessionState
             {
@@ -70,7 +101,7 @@ namespace Task_3.Models
                 Volume = NormalizeClamped(Volume, 0.0, 100.0, DefaultVolume),
                 Balance = NormalizeClamped(Balance, -100.0, 100.0, DefaultBalance),
                 IsShuffle = IsShuffle,
-                IsRepeat = IsRepeat,
+                RepeatMode = normalizedRepeatMode,
                 WindowBounds = WindowBounds?.Normalize()
             };
         }

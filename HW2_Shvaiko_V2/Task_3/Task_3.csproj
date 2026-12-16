@@ -107,6 +107,7 @@
     <Compile Include="Models\PlaybackSession.cs" />
     <Compile Include="Models\PlayList.cs" />
     <Compile Include="Models\SessionState.cs" />
+    <Compile Include="Models\TrackDetails.cs" />
     <Compile Include="Models\TrackItem.cs" />
     <Compile Include="Models\WindowBounds.cs" />
     <Compile Include="Services\EqualizerSampleProvider.cs" />

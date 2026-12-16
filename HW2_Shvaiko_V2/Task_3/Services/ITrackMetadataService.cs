@@ -38,5 +38,12 @@ namespace Task_3.Services
         Task<TrackLoadResult> LoadFromFolderAsync(
             string folderPath,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Асинхронно читает расширенные теги и встроенную обложку альбома для одного аудиофайла.
+        /// </summary>
+        Task<TrackDetails> LoadTrackDetailsAsync(
+            string filePath,
+            CancellationToken cancellationToken = default);
     }
 }

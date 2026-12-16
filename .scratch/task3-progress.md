@@ -1,10 +1,10 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-16  
-**Актуальный коммит кода:** `325c6fa` (`main`, синхронизирован с `origin/main`)  
+**Актуальный коммит кода:** рабочая копия поверх `a098ee8` (Приоритет 2 реализован, готов к коммиту)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
-**Статус сборки и тестов:** Debug и Release собираются без ошибок; **105 / 105 тестов пройдено** (`vstest.console.exe`).
+**Статус сборки и тестов:** Debug и Release собираются без ошибок; **112 / 112 тестов пройдено** (`vstest.console.exe`).
 
 ---
 
@@ -17,13 +17,14 @@ HW2_Shvaiko_V2/Task_3/
 ├── Properties/
 │   └── Resources.resx / .Designer.cs       # Единые русскоязычные строковые ресурсы статусов, заголовков, подсказок и диалогов
 ├── Views/
-│   └── MainWindow.xaml / .xaml.cs          # View-слой (Task_3.Views): привязки MVVM, UI-жесты (Drag&Drop файлов и треков, поиск/переупорядочивание, автопрокрутка, геометрия окна, эквалайзер, горячие и мультимедиа-клавиши)
+│   └── MainWindow.xaml / .xaml.cs          # View-слой (Task_3.Views): привязки MVVM, UI-жесты (Drag&Drop файлов и треков, поиск/переупорядочивание, автопрокрутка, геометрия окна, эквалайзер, 3-режимный Repeat, обложка альбома и TrackDetailsPopup, горячие и мультимедиа-клавиши)
 ├── Models/
-│   ├── TrackItem.cs                        # Доменная модель трека + DisplayTitle/DisplayHeader/ToolTipText/NormalizeMetadata
+│   ├── TrackItem.cs                        # Доменная модель трека + Year/Genre, DisplayTitle/DisplayHeader/ToolTipText/NormalizeMetadata
+│   ├── TrackDetails.cs                     # Неизменяемый DTO расширенных тегов и встроенной обложки альбома (загружается по требованию)
 │   ├── PlayList.cs                         # Инкапсулированная коллекция треков (ReadOnlyObservableCollection<TrackItem>) + пакетное удаление и переупорядочивание (MoveTracksUp/Down/ToIndex)
-│   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, Repeat, RestoreTrack, TogglePlayPause)
+│   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, RepeatMode { Off, All, One }, RestoreTrack, TogglePlayPause)
 │   ├── WindowBounds.cs                     # Сериализуемая геометрия окна + валидация видимости на мониторах (ConstrainToScreen)
-│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, Balance, Shuffle, Repeat, WindowBounds)
+│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, Balance, Shuffle, RepeatMode с обратной совместимостью по IsRepeat, WindowBounds)
 │   ├── EqualizerBandDefinition.cs          # Спецификация 5 полос эквалайзера (60, 230, 910, 3.6k, 14k Гц) и нормализация dB
 │   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom
 │   ├── EqualizerSettings.cs                # Сериализуемая модель настроек эквалайзера (IsEnabled, PresetName, BandGains)
@@ -41,10 +42,10 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── XmlSessionStateService.cs           # Атомарный XML-адаптер (%LocalAppData%\SimpleWinamp\sessionState.xml), XXE-защита
 │   ├── IErrorLogService.cs                 # Контракт опционального диагностического логирования ошибок
 │   ├── FileErrorLogService.cs              # Потокобезопасный файловый логгер (%LocalAppData%\SimpleWinamp\logs\simplewinamp-YYYY-MM-DD.log)
-│   ├── ITrackMetadataService.cs            # Контракт чтения аудиометаданных + IsSupportedAudioFile
-│   ├── TagLibTrackMetadataService.cs       # Фоновое чтение ID3/аудиосвойств через TagLib# (файлы и папки)
+│   ├── ITrackMetadataService.cs            # Контракт чтения аудиометаданных, обложек (LoadTrackDetailsAsync) + IsSupportedAudioFile
+│   ├── TagLibTrackMetadataService.cs       # Единая точка истины поддерживаемых форматов (.mp3, .wav, .flac, .m4a), фоновое чтение тегов и встроенных обложек через TagLib#
 │   ├── IDialogService.cs                   # Контракт диалогов выбора файлов/папок и уведомлений
-│   └── WpfDialogService.cs                 # WPF OpenFileDialog/SaveFileDialog + CommonOpenFileDialog + MessageBox (строки из Resources)
+│   └── WpfDialogService.cs                 # WPF OpenFileDialog/SaveFileDialog (фильтр из TagLibTrackMetadataService) + CommonOpenFileDialog + MessageBox (строки из Resources)
 ├── ViewModels/
 │   ├── ViewModelBase.cs                    # Базовый INotifyPropertyChanged (SetProperty)
 │   ├── RelayCommand.cs                     # RelayCommand (с проверкой CanExecute) и AsyncRelayCommand (защита от реентера)
@@ -61,7 +62,8 @@ HW2_Shvaiko_V2/Task_3/
     ├── SessionRestoreTests.cs              # Тесты SessionState, XmlSessionStateService, PlaybackSession.RestoreTrack, MainViewModel restore/shutdown, NAudio seek-before-play, STA UI-тест восстановления сессии
     ├── KeyboardShortcutsTests.cs           # Тесты TogglePlayPause, перемотки ±5 с, громкости ±5%, Window.InputBindings, медиа-клавиш и контекстного PreviewKeyDown (STA UI)
     ├── PlaylistUxAndWindowGeometryTests.cs # Тесты поиска/фильтрации, переупорядочивания (кнопки + Drag&Drop), автопрокрутки ScrollIntoView и сохранения/валидации WindowBounds (unit + STA UI)
-    └── HygieneAndObservabilityTests.cs     # Тесты FileErrorLogService, тихого пропуска битых треков при автопереходе, логирования I/O, локализованных ресурсов и загрузки Views/MainWindow + /Images/
+    ├── HygieneAndObservabilityTests.cs     # Тесты FileErrorLogService, тихого пропуска битых треков при автопереходе, логирования I/O, локализованных ресурсов и загрузки Views/MainWindow + /Images/
+    └── PlayerFeaturesTests.cs              # Тесты RepeatMode (Off/All/One + legacy XML), форматов .mp3/.wav/.flac/.m4a (включая реальный WAV + NAudio), обложки альбома и расширенных тегов (unit + STA UI)
 ```
 
 ### Ключевые архитектурные инварианты и швы
@@ -90,6 +92,11 @@ HW2_Shvaiko_V2/Task_3/
   - Унификация всех статусов и диалогов на русском языке через `Properties\Resources.resx` (`"Воспроизведение остановлено"`, `"Файл не выбран"`, русские фильтры `OpenFileDialog`).
   - Добавлен опциональный файловый логгер `IErrorLogService` / `FileErrorLogService` (`%LocalAppData%\SimpleWinamp\logs\`) и тихий пропуск битых треков при автопереходе (`MediaEnded`) без навязчивых `MessageBox`.
   - Добавлено 4 теста в `HygieneAndObservabilityTests.cs` (итого **105 / 105 тестов**).
+- *(текущая рабочая копия)* — Приоритет 2 (Расширение функциональности плеера, спецификация `.scratch/player-features/spec.md`):
+  - **Режим повтора одного трека (`RepeatMode { Off, All, One }`):** циклическое переключение `CycleRepeatMode`, приоритет `Repeat One` над `Shuffle` при автозавершении, обратно совместимая XML-сериализация в `SessionState` (`<IsRepeat>` + `<RepeatMode>`), 3-позиционная кнопка `BtnRepeatMode` с бейджем `1` и локализованными подписями/подсказками.
+  - **Обложка альбома и расширенные теги (`Year`, `Genre`, `Album`):** расширена модель `TrackItem`, добавлен DTO `TrackDetails` и асинхронный `ITrackMetadataService.LoadTrackDetailsAsync` с отменой устаревших загрузок и защитой от битых изображений; в шапке `MainWindow` добавлена кликабельная миниатюра обложки (`BtnCoverArt`), строка метаданных (`TxbTrackSubtitle`) и всплывающая карточка `TrackDetailsPopup`.
+  - **Мультиформатность (`.mp3`, `.wav`, `.flac`, `.m4a`):** единая точка истины `TagLibTrackMetadataService.SupportedExtensions` и `BuildAudioFilesDialogFilter()` для сканирования папок, Drag&Drop и `WpfDialogService` (подтверждено реальным `.wav` + `NAudioPlayerService`).
+  - Добавлено 7 тестов в `PlayerFeaturesTests.cs` (итого **112 / 112 тестов**).
 
 ---
 
@@ -106,7 +113,7 @@ $vsRoot = & $vswhere -latest -products * -property installationPath
 
 ## 4. Следующие шаги (Backlog)
 
-### Приоритет 2 — Расширение функциональности плеера
-1. **Режим повтора одного трека (`Repeat One`):** расширить `IsRepeat` до перечисления `RepeatMode { Off, All, One }` с визуальным индикатором (и обратной совместимостью при чтении `sessionState.xml`).
-2. **Отображение обложки альбома и расширенных тегов:** чтение встроенной обложки `TagLib.Tag.Pictures` и отображение миниатюры/альбома в шапке или всплывающей панели.
-3. **Поддержка дополнительных форматов (`.wav`, `.flac`, `.m4a`):** расширить список поддерживаемых форматов в `TagLibTrackMetadataService` (единая точка истины) и фильтре `WpfDialogService` (с учётом возможностей `NAudio` `AudioFileReader`).
+Все запланированные этапы (Приоритет 1, Приоритет 2, Приоритет 3) завершены. Возможные направления дальнейшего развития по запросу:
+1. **Горячая клавиша для циклического переключения `Repeat` / `Shuffle`** (например, `R` / `S` вне текстовых полей) и **кнопка Mute (`M`)**.
+2. **Поддержка форматов плейлистов `.m3u` / `.m3u8`** (экспорт и импорт наряду с `.xml`).
+3. **Сворачивание в системный трей и мини-режим окна** (с базовыми кнопками управления воспроизведением).

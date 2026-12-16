@@ -823,7 +823,9 @@ namespace Task_3.Tests
                         var progressBar = (ProgressBar)window.FindName("ProgressPosition");
                         var timeText = (TextBlock)window.FindName("TxbTimeTrekStatus");
                         var shuffleBox = (CheckBox)window.FindName("CheckBoxShaffl");
-                        var repeatBox = (CheckBox)window.FindName("CheckBoxRepit");
+                        var repeatButton = (Button)window.FindName("BtnRepeatMode");
+                        var repeatLabel = (TextBlock)window.FindName("TxbRepeatModeLabel");
+                        var repeatOneBadge = (Border)window.FindName("RepeatOneBadge");
                         var tracksList = (ListBox)window.FindName("LbxTreks");
 
                         Assert.AreEqual(0, audio.PlayCalls);
@@ -831,7 +833,10 @@ namespace Task_3.Tests
                         Assert.AreEqual(82.0, volumeSlider.Value, 0.001);
                         Assert.AreEqual(-25.0, balanceSlider.Value, 0.001);
                         Assert.AreEqual(true, shuffleBox.IsChecked);
-                        Assert.AreEqual(true, repeatBox.IsChecked);
+                        Assert.IsNotNull(repeatButton);
+                        Assert.AreEqual(RepeatMode.All, vm.RepeatMode);
+                        Assert.AreEqual("Все", repeatLabel.Text);
+                        Assert.AreEqual(Visibility.Collapsed, repeatOneBadge.Visibility);
                         Assert.IsTrue(progressSlider.IsEnabled);
                         Assert.AreEqual(200.0, progressSlider.Maximum, 0.001);
                         Assert.AreEqual(75.0, progressSlider.Value, 0.001);

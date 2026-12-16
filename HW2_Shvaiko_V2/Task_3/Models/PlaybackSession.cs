@@ -14,6 +14,16 @@ namespace Task_3.Models
     }
 
     /// <summary>
+    /// Режим повтора воспроизведения: выключен, весь плейлист или один трек.
+    /// </summary>
+    public enum RepeatMode
+    {
+        Off = 0,
+        All = 1,
+        One = 2
+    }
+
+    /// <summary>
     /// Результат операции над очередью воспроизведения, описывающий требуемую реакцию UI/плеера.
     /// </summary>
     public sealed class PlaybackTransition
@@ -61,13 +71,47 @@ namespace Task_3.Models
         private readonly Random _random;
         private readonly Func<int, int, int> _nextRandomInclusive;
 
+        private RepeatMode _repeatMode = RepeatMode.Off;
+
         public PlayList PlayList { get; }
         public TrackItem CurrentTrack { get; private set; }
         public PlaybackState State { get; private set; } = PlaybackState.Stopped;
         public bool IsPlaying => State == PlaybackState.Playing;
         public bool IsPaused => State == PlaybackState.Paused;
         public bool IsShuffle { get; set; }
-        public bool IsRepeat { get; set; }
+
+        public RepeatMode RepeatMode
+        {
+            get => _repeatMode;
+            set => _repeatMode = Enum.IsDefined(typeof(RepeatMode), value) ? value : RepeatMode.Off;
+        }
+
+        public bool IsRepeat
+        {
+            get => _repeatMode != RepeatMode.Off;
+            set => _repeatMode = value ? RepeatMode.All : RepeatMode.Off;
+        }
+
+        /// <summary>
+        /// Циклически переключает режим повтора: Off -> All -> One -> Off.
+        /// </summary>
+        public RepeatMode CycleRepeatMode()
+        {
+            switch (_repeatMode)
+            {
+                case RepeatMode.Off:
+                    _repeatMode = RepeatMode.All;
+                    break;
+                case RepeatMode.All:
+                    _repeatMode = RepeatMode.One;
+                    break;
+                default:
+                    _repeatMode = RepeatMode.Off;
+                    break;
+            }
+
+            return _repeatMode;
+        }
 
         public PlaybackSession(PlayList playList, Func<int, int, int> nextRandomInclusive = null)
         {
@@ -212,11 +256,17 @@ namespace Task_3.Models
                 return new PlaybackTransition(null, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
             }
 
+            if (RepeatMode == RepeatMode.One)
+            {
+                State = PlaybackState.Playing;
+                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+            }
+
             if (IsShuffle)
             {
                 if (PlayList.Tracks.Count == 1)
                 {
-                    if (IsRepeat)
+                    if (RepeatMode == RepeatMode.All)
                     {
                         State = PlaybackState.Playing;
                         return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
@@ -241,7 +291,7 @@ namespace Task_3.Models
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
 
-            if (IsRepeat)
+            if (RepeatMode == RepeatMode.All)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
                 State = PlaybackState.Playing;

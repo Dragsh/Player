@@ -7,6 +7,8 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Task_3.Models;
 using Task_3.Properties;
 using Task_3.Services;
@@ -25,6 +27,7 @@ namespace Task_3.ViewModels
         private const string DefaultKhz = "00,0";
         private const string DefaultTimeText = "00:00";
         private const int MaxMissingPreviewItems = 5;
+        private const int CoverArtDecodePixelWidth = 160;
 
         private readonly PlayList _playList;
         private readonly PlaybackSession _session;
@@ -39,9 +42,21 @@ namespace Task_3.ViewModels
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
 
+        private CancellationTokenSource _coverArtCts;
+        private TrackItem _coverArtTrack;
         private TrackItem _selectedTrack;
         private TrackItem _seekTrack;
         private WindowBounds _windowBounds;
+        private ImageSource _currentCoverArt;
+        private bool _hasCurrentTrack;
+        private string _currentTrackTitle = string.Empty;
+        private string _currentTrackArtist = string.Empty;
+        private string _currentTrackAlbum = string.Empty;
+        private string _currentTrackYear = string.Empty;
+        private string _currentTrackGenre = string.Empty;
+        private string _currentTrackSubtitle = string.Empty;
+        private string _currentTrackFormatSummary = string.Empty;
+        private string _currentTrackDetailsToolTip = Resources.CoverArtDefaultToolTip;
         private double? _pendingRestorePositionSeconds;
         private string _searchQuery = string.Empty;
         private bool _isDraggingProgress;
@@ -157,16 +172,129 @@ namespace Task_3.ViewModels
             }
         }
 
-        public bool IsRepeat
+        public RepeatMode RepeatMode
         {
-            get => _session.IsRepeat;
+            get => _session.RepeatMode;
             set
             {
                 _hasUserModifiedRepeat = true;
-                if (_session.IsRepeat == value) return;
-                _session.IsRepeat = value;
-                OnPropertyChanged();
+                RepeatMode normalized = Enum.IsDefined(typeof(RepeatMode), value) ? value : RepeatMode.Off;
+                if (_session.RepeatMode == normalized) return;
+                _session.RepeatMode = normalized;
+                NotifyRepeatModeChanged();
             }
+        }
+
+        public bool IsRepeat
+        {
+            get => _session.IsRepeat;
+            set => RepeatMode = value ? RepeatMode.All : RepeatMode.Off;
+        }
+
+        public bool IsRepeatOne => _session.RepeatMode == RepeatMode.One;
+
+        public string RepeatModeLabel
+        {
+            get
+            {
+                switch (_session.RepeatMode)
+                {
+                    case RepeatMode.All:
+                        return Resources.RepeatModeAllLabel;
+                    case RepeatMode.One:
+                        return Resources.RepeatModeOneLabel;
+                    default:
+                        return Resources.RepeatModeOffLabel;
+                }
+            }
+        }
+
+        public string RepeatModeToolTip
+        {
+            get
+            {
+                switch (_session.RepeatMode)
+                {
+                    case RepeatMode.All:
+                        return Resources.RepeatModeAllToolTip;
+                    case RepeatMode.One:
+                        return Resources.RepeatModeOneToolTip;
+                    default:
+                        return Resources.RepeatModeOffToolTip;
+                }
+            }
+        }
+
+        public ImageSource CurrentCoverArt
+        {
+            get => _currentCoverArt;
+            private set
+            {
+                if (SetProperty(ref _currentCoverArt, value))
+                    OnPropertyChanged(nameof(HasCoverArt));
+            }
+        }
+
+        public bool HasCoverArt => _currentCoverArt != null;
+
+        public bool HasCurrentTrack
+        {
+            get => _hasCurrentTrack;
+            private set => SetProperty(ref _hasCurrentTrack, value);
+        }
+
+        public string CurrentTrackTitle
+        {
+            get => _currentTrackTitle;
+            private set => SetProperty(ref _currentTrackTitle, value);
+        }
+
+        public string CurrentTrackArtist
+        {
+            get => _currentTrackArtist;
+            private set => SetProperty(ref _currentTrackArtist, value);
+        }
+
+        public string CurrentTrackAlbum
+        {
+            get => _currentTrackAlbum;
+            private set => SetProperty(ref _currentTrackAlbum, value);
+        }
+
+        public string CurrentTrackYear
+        {
+            get => _currentTrackYear;
+            private set => SetProperty(ref _currentTrackYear, value);
+        }
+
+        public string CurrentTrackGenre
+        {
+            get => _currentTrackGenre;
+            private set => SetProperty(ref _currentTrackGenre, value);
+        }
+
+        public string CurrentTrackSubtitle
+        {
+            get => _currentTrackSubtitle;
+            private set
+            {
+                if (SetProperty(ref _currentTrackSubtitle, value))
+                    OnPropertyChanged(nameof(HasTrackSubtitle));
+            }
+        }
+
+        public bool HasTrackSubtitle => !string.IsNullOrWhiteSpace(_currentTrackSubtitle);
+
+        public string CurrentTrackFormatSummary
+        {
+            get => _currentTrackFormatSummary;
+            private set => SetProperty(ref _currentTrackFormatSummary, value);
+        }
+
+        public string CurrentTrackDetailsToolTip
+        {
+            get => _currentTrackDetailsToolTip;
+            private set => SetProperty(ref _currentTrackDetailsToolTip, value);
         }
 
         public double Volume
@@ -256,6 +384,7 @@ namespace Task_3.ViewModels
         public ICommand StopCommand { get; }
         public ICommand NextCommand { get; }
         public ICommand PreviousCommand { get; }
+        public ICommand CycleRepeatModeCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -334,6 +463,7 @@ namespace Task_3.ViewModels
                 _hasUserInteractedWithPlayback = true;
                 ApplyTransition(_session.Previous());
             }, () => TotalTracks > 0);
+            CycleRepeatModeCommand = new RelayCommand(CycleRepeatMode);
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -452,10 +582,10 @@ namespace Task_3.ViewModels
                 OnPropertyChanged(nameof(IsShuffle));
             }
 
-            if (!_hasUserModifiedRepeat && _session.IsRepeat != state.IsRepeat)
+            if (!_hasUserModifiedRepeat && _session.RepeatMode != state.RepeatMode)
             {
-                _session.IsRepeat = state.IsRepeat;
-                OnPropertyChanged(nameof(IsRepeat));
+                _session.RepeatMode = state.RepeatMode;
+                NotifyRepeatModeChanged();
             }
 
             WindowBounds restoredBounds = state.WindowBounds?.Normalize();
@@ -543,7 +673,7 @@ namespace Task_3.ViewModels
                 Volume = Volume,
                 Balance = Balance,
                 IsShuffle = IsShuffle,
-                IsRepeat = IsRepeat,
+                RepeatMode = RepeatMode,
                 WindowBounds = _windowBounds?.Normalize()
             }.Normalize();
         }
@@ -639,6 +769,8 @@ namespace Task_3.ViewModels
         {
             if (_disposed) return;
             _disposed = true;
+
+            CancelPendingCoverArtLoad();
 
             try
             {
@@ -1126,15 +1258,217 @@ namespace Task_3.ViewModels
             NotifyPlaybackStateChanged();
         }
 
+        private void CycleRepeatMode()
+        {
+            _hasUserModifiedRepeat = true;
+            _session.CycleRepeatMode();
+            NotifyRepeatModeChanged();
+        }
+
+        private void NotifyRepeatModeChanged()
+        {
+            OnPropertyChanged(nameof(RepeatMode));
+            OnPropertyChanged(nameof(IsRepeat));
+            OnPropertyChanged(nameof(IsRepeatOne));
+            OnPropertyChanged(nameof(RepeatModeLabel));
+            OnPropertyChanged(nameof(RepeatModeToolTip));
+        }
+
         private void UpdateTrackDisplay(TrackItem track)
         {
             TrackInfoText = $"{track.DisplayTitle} ({track.Duration})";
             BitRateText = string.IsNullOrWhiteSpace(track.BitRate) ? DefaultBitRate : track.BitRate;
             KhzText = string.IsNullOrWhiteSpace(track.Khz) ? DefaultKhz : track.Khz;
+            HasCurrentTrack = true;
+
+            ApplyCurrentTrackMetadata(track, track.Album, track.Year, track.Genre);
+
+            if (ReferenceEquals(_coverArtTrack, track) && _currentCoverArt != null)
+                return;
+
+            CurrentCoverArt = null;
+            _coverArtTrack = track;
+            _ = LoadCurrentTrackDetailsAsync(track);
+        }
+
+        private async Task LoadCurrentTrackDetailsAsync(TrackItem track)
+        {
+            CancelPendingCoverArtLoad();
+
+            if (_disposed || track == null || string.IsNullOrWhiteSpace(track.Path))
+                return;
+
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(_lifetimeCts.Token);
+            _coverArtCts = cts;
+
+            try
+            {
+                TrackDetails details = await _metadataService.LoadTrackDetailsAsync(track.Path, cts.Token);
+                if (_disposed || cts.IsCancellationRequested || !ReferenceEquals(_session.CurrentTrack, track))
+                    return;
+
+                if (details == null)
+                    return;
+
+                string effectiveAlbum = !string.IsNullOrWhiteSpace(track.Album) ? track.Album : details.Album;
+                string effectiveYear = !string.IsNullOrWhiteSpace(track.Year) ? track.Year : details.Year;
+                string effectiveGenre = !string.IsNullOrWhiteSpace(track.Genre) ? track.Genre : details.Genre;
+
+                ApplyCurrentTrackMetadata(track, effectiveAlbum, effectiveYear, effectiveGenre);
+
+                if (details.HasCoverArt)
+                    CurrentCoverArt = TryDecodeCoverArt(details.CoverArtBytes, track.Path);
+                else
+                    CurrentCoverArt = null;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _errorLog?.LogError("CoverArt", $"Не удалось загрузить обложку или теги трека \"{track.Path}\".", ex);
+            }
+            finally
+            {
+                if (ReferenceEquals(_coverArtCts, cts))
+                    _coverArtCts = null;
+
+                cts.Dispose();
+            }
+        }
+
+        private void ApplyCurrentTrackMetadata(TrackItem track, string album, string year, string genre)
+        {
+            string fallback = Resources.TrackDetailsNotAvailable;
+            string cleanTitle = !string.IsNullOrWhiteSpace(track.Title) ? track.Title.Trim() : track.DisplayTitle;
+            string cleanArtist = (track.Artist ?? string.Empty).Trim();
+            string cleanAlbum = (album ?? string.Empty).Trim();
+            string cleanYear = (year ?? string.Empty).Trim();
+            string cleanGenre = (genre ?? string.Empty).Trim();
+
+            CurrentTrackTitle = string.IsNullOrWhiteSpace(cleanTitle) ? fallback : cleanTitle;
+            CurrentTrackArtist = string.IsNullOrWhiteSpace(cleanArtist) ? fallback : cleanArtist;
+            CurrentTrackAlbum = string.IsNullOrWhiteSpace(cleanAlbum) ? fallback : cleanAlbum;
+            CurrentTrackYear = string.IsNullOrWhiteSpace(cleanYear) ? fallback : cleanYear;
+            CurrentTrackGenre = string.IsNullOrWhiteSpace(cleanGenre) ? fallback : cleanGenre;
+
+            var subtitleParts = new List<string>(3);
+            if (!string.IsNullOrWhiteSpace(cleanAlbum))
+                subtitleParts.Add(cleanAlbum);
+            if (!string.IsNullOrWhiteSpace(cleanYear))
+                subtitleParts.Add(cleanYear);
+            if (!string.IsNullOrWhiteSpace(cleanGenre))
+                subtitleParts.Add(cleanGenre);
+            CurrentTrackSubtitle = string.Join(" • ", subtitleParts);
+
+            string formatExt = ExtractFormatLabel(track.Path);
+            var formatParts = new List<string>(4);
+            if (!string.IsNullOrWhiteSpace(formatExt))
+                formatParts.Add(formatExt);
+            if (!string.IsNullOrWhiteSpace(BitRateText) && BitRateText != DefaultBitRate)
+                formatParts.Add($"{BitRateText} kbps");
+            if (!string.IsNullOrWhiteSpace(KhzText) && KhzText != DefaultKhz)
+                formatParts.Add($"{KhzText} kHz");
+            if (!string.IsNullOrWhiteSpace(track.Duration))
+                formatParts.Add(track.Duration);
+            CurrentTrackFormatSummary = formatParts.Count > 0 ? string.Join(" • ", formatParts) : fallback;
+
+            var tooltipLines = new List<string>();
+            if (!string.IsNullOrWhiteSpace(track.DisplayTitle))
+                tooltipLines.Add(track.DisplayTitle);
+            if (!string.IsNullOrWhiteSpace(cleanAlbum))
+                tooltipLines.Add($"Альбом: {cleanAlbum}");
+            if (!string.IsNullOrWhiteSpace(cleanYear))
+                tooltipLines.Add($"Год: {cleanYear}");
+            if (!string.IsNullOrWhiteSpace(cleanGenre))
+                tooltipLines.Add($"Жанр: {cleanGenre}");
+            if (formatParts.Count > 0)
+                tooltipLines.Add(CurrentTrackFormatSummary);
+
+            CurrentTrackDetailsToolTip = tooltipLines.Count > 0
+                ? string.Join(Environment.NewLine, tooltipLines)
+                : Resources.CoverArtDefaultToolTip;
+        }
+
+        private ImageSource TryDecodeCoverArt(byte[] imageBytes, string trackPath)
+        {
+            if (imageBytes == null || imageBytes.Length == 0)
+                return null;
+
+            try
+            {
+                using (var stream = new MemoryStream(imageBytes))
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.DecodePixelWidth = CoverArtDecodePixelWidth;
+                    bitmap.StreamSource = stream;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    return bitmap;
+                }
+            }
+            catch (Exception ex)
+            {
+                _errorLog?.LogError("CoverArt", $"Повреждённая встроенная обложка в файле \"{trackPath}\".", ex);
+                return null;
+            }
+        }
+
+        private static string ExtractFormatLabel(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return string.Empty;
+
+            try
+            {
+                string ext = Path.GetExtension(filePath);
+                return !string.IsNullOrWhiteSpace(ext)
+                    ? ext.TrimStart('.').ToUpperInvariant()
+                    : string.Empty;
+            }
+            catch (ArgumentException)
+            {
+                return string.Empty;
+            }
+        }
+
+        private void CancelPendingCoverArtLoad()
+        {
+            CancellationTokenSource cts = _coverArtCts;
+            _coverArtCts = null;
+            if (cts == null)
+                return;
+
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+            finally
+            {
+                cts.Dispose();
+            }
         }
 
         private void ResetTrackDisplay()
         {
+            CancelPendingCoverArtLoad();
+            _coverArtTrack = null;
+            CurrentCoverArt = null;
+            HasCurrentTrack = false;
+            CurrentTrackTitle = string.Empty;
+            CurrentTrackArtist = string.Empty;
+            CurrentTrackAlbum = string.Empty;
+            CurrentTrackYear = string.Empty;
+            CurrentTrackGenre = string.Empty;
+            CurrentTrackSubtitle = string.Empty;
+            CurrentTrackFormatSummary = string.Empty;
+            CurrentTrackDetailsToolTip = Resources.CoverArtDefaultToolTip;
+
             TrackInfoText = Resources.DefaultTrackInfo;
             BitRateText = DefaultBitRate;
             KhzText = DefaultKhz;
@@ -1379,7 +1713,8 @@ namespace Task_3.ViewModels
             if (ContainsIgnoreCase(track.DisplayTitle, trimmedQuery) ||
                 ContainsIgnoreCase(track.Title, trimmedQuery) ||
                 ContainsIgnoreCase(track.Artist, trimmedQuery) ||
-                ContainsIgnoreCase(track.Album, trimmedQuery))
+                ContainsIgnoreCase(track.Album, trimmedQuery) ||
+                ContainsIgnoreCase(track.Genre, trimmedQuery))
             {
                 return true;
             }

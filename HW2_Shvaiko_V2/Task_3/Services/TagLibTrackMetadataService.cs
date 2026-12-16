@@ -6,30 +6,68 @@ using System.Security;
 using System.Threading;
 using System.Threading.Tasks;
 using Task_3.Models;
+using Task_3.Properties;
 
 namespace Task_3.Services
 {
     /// <summary>
-    /// Адаптер чтения ID3-тегов и аудиосвойств через TagLib# вне UI-потока.
+    /// Адаптер чтения тегов, обложек альбомов и аудиосвойств через TagLib# вне UI-потока.
+    /// Является единой точкой истины для поддерживаемых аудиоформатов.
     /// </summary>
     public sealed class TagLibTrackMetadataService : ITrackMetadataService
     {
-        private const string SupportedExtension = ".mp3";
+        private const int MaxCoverArtBytes = 10 * 1024 * 1024;
 
-        public bool IsSupportedAudioFile(string filePath)
+        private static readonly string[] SupportedExtensionsArray =
+        {
+            ".mp3",
+            ".wav",
+            ".flac",
+            ".m4a"
+        };
+
+        private static readonly HashSet<string> SupportedExtensionSet =
+            new HashSet<string>(SupportedExtensionsArray, StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Единый список поддерживаемых расширений аудиофайлов (совместим с TagLib# и NAudio AudioFileReader).
+        /// </summary>
+        public static IReadOnlyList<string> SupportedExtensions { get; } =
+            Array.AsReadOnly(SupportedExtensionsArray);
+
+        /// <summary>
+        /// Формирует строку фильтра для OpenFileDialog из единого списка SupportedExtensions.
+        /// </summary>
+        public static string BuildAudioFilesDialogFilter()
+        {
+            string patterns = string.Join(";", SupportedExtensionsArray.Select(ext => "*" + ext));
+            string audioLabel = string.IsNullOrWhiteSpace(Resources.AudioFilesFilterLabel)
+                ? "Аудиофайлы"
+                : Resources.AudioFilesFilterLabel;
+            string allLabel = string.IsNullOrWhiteSpace(Resources.AllFilesFilterLabel)
+                ? "Все файлы"
+                : Resources.AllFilesFilterLabel;
+
+            return $"{audioLabel} ({patterns})|{patterns}|{allLabel} (*.*)|*.*";
+        }
+
+        public static bool IsSupportedAudioExtension(string filePath)
         {
             if (string.IsNullOrWhiteSpace(filePath))
                 return false;
 
             try
             {
-                return string.Equals(Path.GetExtension(filePath), SupportedExtension, StringComparison.OrdinalIgnoreCase);
+                string extension = Path.GetExtension(filePath);
+                return !string.IsNullOrEmpty(extension) && SupportedExtensionSet.Contains(extension);
             }
             catch (ArgumentException)
             {
                 return false;
             }
         }
+
+        public bool IsSupportedAudioFile(string filePath) => IsSupportedAudioExtension(filePath);
 
         public Task<TrackLoadResult> LoadFromFilesAsync(
             IEnumerable<string> filePaths,
@@ -56,7 +94,7 @@ namespace Task_3.Services
                 }
 
                 var errors = new List<string>();
-                List<string> files = CollectMp3Files(folderPath, errors, cancellationToken);
+                List<string> files = CollectAudioFiles(folderPath, errors, cancellationToken);
                 TrackLoadResult readResult = ReadTracks(files, cancellationToken);
 
                 if (errors.Count > 0)
@@ -66,6 +104,13 @@ namespace Task_3.Services
 
                 return new TrackLoadResult(readResult.Tracks, errors);
             }, cancellationToken);
+        }
+
+        public Task<TrackDetails> LoadTrackDetailsAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() => ReadTrackDetails(filePath, cancellationToken), cancellationToken);
         }
 
         private TrackLoadResult ReadPaths(
@@ -81,7 +126,7 @@ namespace Task_3.Services
 
                 if (Directory.Exists(path))
                 {
-                    filesToRead.AddRange(CollectMp3Files(path, errors, cancellationToken));
+                    filesToRead.AddRange(CollectAudioFiles(path, errors, cancellationToken));
                 }
                 else if (File.Exists(path))
                 {
@@ -145,14 +190,18 @@ namespace Task_3.Services
                             : tag.Title;
 
                         string album = tag?.Album ?? string.Empty;
+                        string year = ExtractYear(tag);
+                        string genre = ExtractGenre(tag);
                         TimeSpan rawDuration = props?.Duration ?? TimeSpan.Zero;
                         string duration = DurationFormatter.Format(rawDuration);
-                        string bitRate = props != null ? props.AudioBitrate.ToString() : "000";
-                        string khz = props != null
+                        string bitRate = props != null && props.AudioBitrate > 0
+                            ? props.AudioBitrate.ToString()
+                            : "000";
+                        string khz = props != null && props.AudioSampleRate > 0
                             ? (props.AudioSampleRate / 1000.0).ToString("F1")
                             : "00,0";
 
-                        tracks.Add(new TrackItem(path, artist, album, title, duration, bitRate, khz));
+                        tracks.Add(new TrackItem(path, artist, album, title, duration, bitRate, khz, year, genre));
                     }
                 }
                 catch (Exception ex)
@@ -164,7 +213,84 @@ namespace Task_3.Services
             return new TrackLoadResult(tracks, errors);
         }
 
-        private static List<string> CollectMp3Files(
+        private static TrackDetails ReadTrackDetails(
+            string filePath,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                return TrackDetails.Empty;
+
+            try
+            {
+                using (TagLib.File tagFile = TagLib.File.Create(filePath))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    TagLib.Tag tag = tagFile.Tag;
+                    if (tag == null)
+                        return TrackDetails.Empty;
+
+                    TagLib.IPicture selectedPicture = SelectCoverPicture(tag.Pictures);
+                    byte[] imageBytes = selectedPicture?.Data?.Data;
+                    if (imageBytes != null && (imageBytes.Length == 0 || imageBytes.Length > MaxCoverArtBytes))
+                        imageBytes = null;
+
+                    return new TrackDetails(
+                        coverArtBytes: imageBytes,
+                        coverArtMimeType: imageBytes != null ? selectedPicture.MimeType : string.Empty,
+                        album: tag.Album,
+                        year: ExtractYear(tag),
+                        genre: ExtractGenre(tag));
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                return TrackDetails.Empty;
+            }
+        }
+
+        private static TagLib.IPicture SelectCoverPicture(TagLib.IPicture[] pictures)
+        {
+            if (pictures == null || pictures.Length == 0)
+                return null;
+
+            TagLib.IPicture fallback = null;
+            foreach (TagLib.IPicture picture in pictures)
+            {
+                byte[] data = picture?.Data?.Data;
+                if (data == null || data.Length == 0 || data.Length > MaxCoverArtBytes)
+                    continue;
+
+                if (picture.Type == TagLib.PictureType.FrontCover)
+                    return picture;
+
+                if (fallback == null)
+                    fallback = picture;
+            }
+
+            return fallback;
+        }
+
+        private static string ExtractYear(TagLib.Tag tag) =>
+            tag != null && tag.Year > 0 ? tag.Year.ToString() : string.Empty;
+
+        private static string ExtractGenre(TagLib.Tag tag)
+        {
+            if (tag == null || tag.Genres == null || tag.Genres.Length == 0)
+                return string.Empty;
+
+            return string.Join(", ", tag.Genres
+                .Where(g => !string.IsNullOrWhiteSpace(g))
+                .Select(g => g.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+        }
+
+        private static List<string> CollectAudioFiles(
             string rootFolder,
             List<string> errors,
             CancellationToken cancellationToken)
@@ -180,7 +306,11 @@ namespace Task_3.Services
 
                 try
                 {
-                    result.AddRange(Directory.EnumerateFiles(currentDir, "*.mp3"));
+                    foreach (string file in Directory.EnumerateFiles(currentDir))
+                    {
+                        if (IsSupportedAudioExtension(file))
+                            result.Add(file);
+                    }
 
                     foreach (string subDir in Directory.EnumerateDirectories(currentDir))
                         pending.Push(subDir);

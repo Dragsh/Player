@@ -39,6 +39,9 @@
     <Reference Include="NAudio, Version=1.10.0.0, Culture=neutral, processorArchitecture=MSIL">
       <HintPath>..\..\packages\NAudio.1.10.0\lib\net35\NAudio.dll</HintPath>
     </Reference>
+    <Reference Include="taglib-sharp, Version=2.1.0.0, Culture=neutral, processorArchitecture=MSIL">
+      <HintPath>..\..\packages\taglib-sharp-netstandard2.0.2.1.0\lib\netstandard2.0\taglib-sharp.dll</HintPath>
+    </Reference>
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
     <Reference Include="System" />
@@ -52,6 +55,7 @@
     <Compile Include="KeyboardShortcutsTests.cs" />
     <Compile Include="MainViewModelTests.cs" />
     <Compile Include="PlaybackSessionTests.cs" />
+    <Compile Include="PlayerFeaturesTests.cs" />
     <Compile Include="PlayListTests.cs" />
     <Compile Include="PlaylistUxAndWindowGeometryTests.cs" />
     <Compile Include="ServicesTests.cs" />

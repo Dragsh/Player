@@ -114,11 +114,20 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AllFilesFilterLabel" xml:space="preserve">
+    <value>Все файлы</value>
+  </data>
   <data name="AudioFilesDialogFilter" xml:space="preserve">
-    <value>Аудиофайлы (*.mp3)|*.mp3|Все файлы (*.*)|*.*</value>
+    <value>Аудиофайлы (*.mp3;*.wav;*.flac;*.m4a)|*.mp3;*.wav;*.flac;*.m4a|Все файлы (*.*)|*.*</value>
   </data>
   <data name="AudioFilesDialogTitle" xml:space="preserve">
     <value>Выбрать аудиофайлы</value>
+  </data>
+  <data name="AudioFilesFilterLabel" xml:space="preserve">
+    <value>Аудиофайлы</value>
+  </data>
+  <data name="CoverArtDefaultToolTip" xml:space="preserve">
+    <value>Обложка и теги трека (клик — подробнее)</value>
   </data>
   <data name="DefaultTrackInfo" xml:space="preserve">
     <value>Трек</value>
@@ -165,6 +174,24 @@
   <data name="RemoveButtonToolTipMultipleFormat" xml:space="preserve">
     <value>Удалить выбранные треки ({0}) (ПКМ — очистить плейлист)</value>
   </data>
+  <data name="RepeatModeAllLabel" xml:space="preserve">
+    <value>Все</value>
+  </data>
+  <data name="RepeatModeAllToolTip" xml:space="preserve">
+    <value>Повтор: весь плейлист (клик — повтор одного трека)</value>
+  </data>
+  <data name="RepeatModeOffLabel" xml:space="preserve">
+    <value>Выкл</value>
+  </data>
+  <data name="RepeatModeOffToolTip" xml:space="preserve">
+    <value>Повтор: выкл (клик — повтор плейлиста)</value>
+  </data>
+  <data name="RepeatModeOneLabel" xml:space="preserve">
+    <value>1</value>
+  </data>
+  <data name="RepeatModeOneToolTip" xml:space="preserve">
+    <value>Повтор: один трек (клик — выключить)</value>
+  </data>
   <data name="SavePlaylistDialogTitle" xml:space="preserve">
     <value>Сохранить плейлист</value>
   </data>
@@ -179,6 +206,9 @@
   </data>
   <data name="SuccessDialogTitle" xml:space="preserve">
     <value>Отлично!</value>
+  </data>
+  <data name="TrackDetailsNotAvailable" xml:space="preserve">
+    <value>—</value>
   </data>
   <data name="WarningDialogTitle" xml:space="preserve">
     <value>Внимание</value>

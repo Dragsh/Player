@@ -62,6 +62,7 @@ namespace Task_3.Views
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
+            TrackDetailsPopup.IsOpen = false;
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
 
             WindowBounds capturedBounds = CaptureCurrentWindowBounds();
@@ -341,6 +342,14 @@ namespace Task_3.Views
         {
             _viewModel.ResetBalance();
             e.Handled = true;
+        }
+
+        private void BtnCoverArt_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_viewModel.HasCurrentTrack)
+                return;
+
+            TrackDetailsPopup.IsOpen = !TrackDetailsPopup.IsOpen;
         }
 
         private void EqualizerBandSlider_MouseDoubleClick(object sender, MouseButtonEventArgs e)

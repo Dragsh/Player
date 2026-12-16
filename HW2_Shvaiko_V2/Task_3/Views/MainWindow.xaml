@@ -32,22 +32,142 @@
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="0" Orientation="Vertical" VerticalAlignment="Top">
-                    <Border Margin="4" BorderBrush="Blue" CornerRadius="2" BorderThickness="1">
+                <!-- Миниатюра обложки альбома + всплывающая карточка расширенных тегов -->
+                <Grid Grid.Column="0" VerticalAlignment="Top" Margin="2,4,2,2">
+                    <Button x:Name="BtnCoverArt"
+                            Style="{StaticResource IconButtonStyle}"
+                            Padding="1"
+                            ToolTip="{Binding CurrentTrackDetailsToolTip}"
+                            Click="BtnCoverArt_Click">
+                        <Border Width="52"
+                                Height="52"
+                                BorderBrush="#FFB0B0B0"
+                                BorderThickness="1"
+                                CornerRadius="2"
+                                Background="#FFF0F0F0"
+                                ClipToBounds="True">
+                            <Image x:Name="ImgTrackCoverArt">
+                                <Image.Style>
+                                    <Style TargetType="Image">
+                                        <Setter Property="Source" Value="/Task_3;component/Images/songplaylist.png"/>
+                                        <Setter Property="Opacity" Value="0.45"/>
+                                        <Setter Property="Stretch" Value="Uniform"/>
+                                        <Setter Property="Margin" Value="8"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                                <Setter Property="Source" Value="{Binding CurrentCoverArt}"/>
+                                                <Setter Property="Opacity" Value="1.0"/>
+                                                <Setter Property="Stretch" Value="UniformToFill"/>
+                                                <Setter Property="Margin" Value="0"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Image.Style>
+                            </Image>
+                        </Border>
+                    </Button>
+
+                    <Popup x:Name="TrackDetailsPopup"
+                           PlacementTarget="{Binding ElementName=BtnCoverArt}"
+                           Placement="Bottom"
+                           VerticalOffset="4"
+                           StaysOpen="False"
+                           AllowsTransparency="True">
+                        <Border Background="White"
+                                BorderBrush="#FF5B9BD5"
+                                BorderThickness="1"
+                                CornerRadius="3"
+                                Padding="10"
+                                MaxWidth="350">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Width="96"
+                                        Height="96"
+                                        BorderBrush="#FFD0D0D0"
+                                        BorderThickness="1"
+                                        CornerRadius="2"
+                                        Background="#FFF4F4F4"
+                                        ClipToBounds="True"
+                                        VerticalAlignment="Top"
+                                        Margin="0,0,10,0">
+                                    <Image x:Name="ImgPopupCoverArt">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Setter Property="Source" Value="/Task_3;component/Images/songplaylist.png"/>
+                                                <Setter Property="Opacity" Value="0.45"/>
+                                                <Setter Property="Stretch" Value="Uniform"/>
+                                                <Setter Property="Margin" Value="16"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                                        <Setter Property="Source" Value="{Binding CurrentCoverArt}"/>
+                                                        <Setter Property="Opacity" Value="1.0"/>
+                                                        <Setter Property="Stretch" Value="UniformToFill"/>
+                                                        <Setter Property="Margin" Value="0"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
+                                </Border>
+
+                                <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                                    <TextBlock x:Name="TxbPopupTitle"
+                                               Text="{Binding CurrentTrackTitle}"
+                                               FontSize="13"
+                                               FontWeight="Bold"
+                                               Foreground="#FF222222"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="TxbPopupArtist"
+                                               Text="{Binding CurrentTrackArtist}"
+                                               FontSize="11.5"
+                                               Foreground="#FF444444"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,6"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock Text="Альбом: " FontSize="10.5" FontWeight="SemiBold" Foreground="#FF666666"/>
+                                        <TextBlock x:Name="TxbPopupAlbum" Text="{Binding CurrentTrackAlbum}" FontSize="10.5" Foreground="#FF333333" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock Text="Год: " FontSize="10.5" FontWeight="SemiBold" Foreground="#FF666666"/>
+                                        <TextBlock x:Name="TxbPopupYear" Text="{Binding CurrentTrackYear}" FontSize="10.5" Foreground="#FF333333"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,1">
+                                        <TextBlock Text="Жанр: " FontSize="10.5" FontWeight="SemiBold" Foreground="#FF666666"/>
+                                        <TextBlock x:Name="TxbPopupGenre" Text="{Binding CurrentTrackGenre}" FontSize="10.5" Foreground="#FF333333" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxbPopupFormat"
+                                               Text="{Binding CurrentTrackFormatSummary}"
+                                               FontSize="10"
+                                               Foreground="#FF777777"
+                                               Margin="0,5,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Popup>
+                </Grid>
+
+                <StackPanel Grid.Column="1" Orientation="Vertical" VerticalAlignment="Top">
+                    <Border Margin="4,4,4,2" BorderBrush="Blue" CornerRadius="2" BorderThickness="1">
                         <TextBlock x:Name="TxbTimeTrekStatus"
-                                   Height="40"
-                                   MinWidth="100"
+                                   Height="38"
+                                   MinWidth="86"
                                    Text="{Binding CurrentTimeText}"
                                    FontFamily="Segoe UI"
-                                   FontSize="18"
+                                   FontSize="17"
                                    FontWeight="Bold"
                                    VerticalAlignment="Center"
                                    HorizontalAlignment="Center"
                                    TextAlignment="Center"
-                                   Padding="6,8,6,0">
+                                   Padding="6,7,6,0">
                             <TextBlock.Foreground>
                                 <SolidColorBrush Color="Black"/>
                             </TextBlock.Foreground>
@@ -83,16 +203,16 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Margin="4,0,0,0" Orientation="Vertical">
-                    <Border Margin="4" BorderBrush="Blue" CornerRadius="2" BorderThickness="1" ToolTip="{Binding TrackInfoText}">
+                <StackPanel Grid.Column="2" Margin="2,0,0,0" Orientation="Vertical">
+                    <Border Margin="4,4,4,2" BorderBrush="Blue" CornerRadius="2" BorderThickness="1" ToolTip="{Binding CurrentTrackDetailsToolTip}">
                         <Canvas x:Name="MarqueeCanvas"
                                 Background="Transparent"
-                                Height="25"
+                                Height="24"
                                 ClipToBounds="True"
                                 SizeChanged="Marquee_SizeChanged">
                             <TextBlock x:Name="TxbTrekInfo"
-                                       Canvas.Top="3"
-                                       FontSize="14"
+                                       Canvas.Top="2"
+                                       FontSize="13.5"
                                        FontWeight="Bold"
                                        Foreground="#555"
                                        Text="{Binding TrackInfoText}"
@@ -100,7 +220,16 @@
                         </Canvas>
                     </Border>
 
-                    <Grid Height="28" Margin="4,1,4,1">
+                    <TextBlock x:Name="TxbTrackSubtitle"
+                               Text="{Binding CurrentTrackSubtitle}"
+                               ToolTip="{Binding CurrentTrackDetailsToolTip}"
+                               FontSize="10"
+                               Foreground="#FF666666"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="6,0,6,1"
+                               Visibility="{Binding HasTrackSubtitle, Converter={StaticResource BoolToVis}}"/>
+
+                    <Grid Height="26" Margin="4,0,4,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="3*"/>
                             <ColumnDefinition Width="2*"/>
@@ -193,10 +322,62 @@
                             <CheckBox x:Name="CheckBoxShaffl" HorizontalAlignment="Center" IsChecked="{Binding IsShuffle, Mode=TwoWay}"/>
                         </StackPanel>
 
-                        <StackPanel ToolTip="Повтор плейлиста">
-                            <Image Source="/Task_3;component/Images/twocirclingarrows.png" Height="18" Width="18"/>
-                            <CheckBox x:Name="CheckBoxRepit" HorizontalAlignment="Center" IsChecked="{Binding IsRepeat, Mode=TwoWay}"/>
-                        </StackPanel>
+                        <Button x:Name="BtnRepeatMode"
+                                Command="{Binding CycleRepeatModeCommand}"
+                                ToolTip="{Binding RepeatModeToolTip}"
+                                Padding="4,1"
+                                MinWidth="34"
+                                VerticalAlignment="Center">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRepeat}" Value="True">
+                                            <Setter Property="Background" Value="#FFDCEEFF"/>
+                                            <Setter Property="BorderBrush" Value="#FF5B9BD5"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                                <Grid Width="20" Height="18" HorizontalAlignment="Center">
+                                    <Image x:Name="ImgRepeatIcon" Source="/Task_3;component/Images/twocirclingarrows.png" Height="18" Width="18">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Setter Property="Opacity" Value="0.45"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsRepeat}" Value="True">
+                                                        <Setter Property="Opacity" Value="1.0"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
+                                    <Border x:Name="RepeatOneBadge"
+                                            Background="#FF1F6FD6"
+                                            CornerRadius="6"
+                                            Width="11"
+                                            Height="11"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Bottom"
+                                            Margin="0,0,-2,-1"
+                                            Visibility="{Binding IsRepeatOne, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="1"
+                                                   FontSize="8"
+                                                   FontWeight="Bold"
+                                                   Foreground="White"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,-1,0,0"/>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="TxbRepeatModeLabel"
+                                           Text="{Binding RepeatModeLabel}"
+                                           FontSize="9"
+                                           Foreground="#FF333333"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,1,0,0"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Grid>
             </Border>
