@@ -1,7 +1,7 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-16  
-**Актуальный коммит кода:** рабочая копия поверх `a098ee8` (Приоритет 2 реализован, готов к коммиту)  
+**Актуальный коммит кода:** `ce8c6d9` (`main`)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
 **Статус сборки и тестов:** Debug и Release собираются без ошибок; **112 / 112 тестов пройдено** (`vstest.console.exe`).
@@ -92,7 +92,7 @@ HW2_Shvaiko_V2/Task_3/
   - Унификация всех статусов и диалогов на русском языке через `Properties\Resources.resx` (`"Воспроизведение остановлено"`, `"Файл не выбран"`, русские фильтры `OpenFileDialog`).
   - Добавлен опциональный файловый логгер `IErrorLogService` / `FileErrorLogService` (`%LocalAppData%\SimpleWinamp\logs\`) и тихий пропуск битых треков при автопереходе (`MediaEnded`) без навязчивых `MessageBox`.
   - Добавлено 4 теста в `HygieneAndObservabilityTests.cs` (итого **105 / 105 тестов**).
-- *(текущая рабочая копия)* — Приоритет 2 (Расширение функциональности плеера, спецификация `.scratch/player-features/spec.md`):
+- `ce8c6d9` — Приоритет 2 (Расширение функциональности плеера, спецификация `.scratch/player-features/spec.md`):
   - **Режим повтора одного трека (`RepeatMode { Off, All, One }`):** циклическое переключение `CycleRepeatMode`, приоритет `Repeat One` над `Shuffle` при автозавершении, обратно совместимая XML-сериализация в `SessionState` (`<IsRepeat>` + `<RepeatMode>`), 3-позиционная кнопка `BtnRepeatMode` с бейджем `1` и локализованными подписями/подсказками.
   - **Обложка альбома и расширенные теги (`Year`, `Genre`, `Album`):** расширена модель `TrackItem`, добавлен DTO `TrackDetails` и асинхронный `ITrackMetadataService.LoadTrackDetailsAsync` с отменой устаревших загрузок и защитой от битых изображений; в шапке `MainWindow` добавлена кликабельная миниатюра обложки (`BtnCoverArt`), строка метаданных (`TxbTrackSubtitle`) и всплывающая карточка `TrackDetailsPopup`.
   - **Мультиформатность (`.mp3`, `.wav`, `.flac`, `.m4a`):** единая точка истины `TagLibTrackMetadataService.SupportedExtensions` и `BuildAudioFilesDialogFilter()` для сканирования папок, Drag&Drop и `WpfDialogService` (подтверждено реальным `.wav` + `NAudioPlayerService`).
