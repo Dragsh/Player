@@ -16,9 +16,9 @@ Single-context layout (`GLOSSARY.md` + `docs/adr/` at the repo root). See `docs/
 - Вся новая разработка, рефакторинг и правки кода выполняются строго внутри директории `HW2_Shvaiko_V2/Task_3/`.
 - Директории `HW2_Shvaiko_V2/Task_1/` и `HW2_Shvaiko_V2/Task_2/` являются эталонными — изменять или удалять в них файлы запрещено без явного запроса пользователя.
 
-## Версионирование (SemVer 2.0.0)
+## Versioning Policy
 
-Единый источник версии — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs` (`Task_3.Tests` версионируется независимо).
+Единый источник версии (SemVer 2.0.0) — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs` (`Task_3.Tests` версионируется независимо). Подробная спецификация — `.scratch/app-versioning/spec.md`.
 
 Перед каждым коммитом, меняющим продакшн-код в `HW2_Shvaiko_V2/Task_3/`, обновляй все три версионных атрибута синхронно один раз на коммит:
 
