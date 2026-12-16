@@ -214,6 +214,9 @@ namespace Task_3.Tests.Fakes
     {
         public string DefaultPlaylistPath { get; set; } = @"C:\Temp\default_playlist.xml";
 
+        public bool IsSupportedPlaylistFile(string filePath) =>
+            XmlPlaylistStorageService.IsSupportedPlaylistExtension(filePath);
+
         public Dictionary<string, IReadOnlyList<TrackItem>> StoredPlaylists { get; } =
             new Dictionary<string, IReadOnlyList<TrackItem>>(StringComparer.OrdinalIgnoreCase);
 

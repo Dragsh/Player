@@ -53,6 +53,7 @@
     <Compile Include="Fakes\TestServiceFakes.cs" />
     <Compile Include="HygieneAndObservabilityTests.cs" />
     <Compile Include="KeyboardShortcutsTests.cs" />
+    <Compile Include="M3uPlaylistTests.cs" />
     <Compile Include="MainViewModelTests.cs" />
     <Compile Include="MuteAndModeShortcutsTests.cs" />
     <Compile Include="PlaybackSessionTests.cs" />

@@ -85,6 +85,7 @@ namespace Task_3.Properties {
         public static string RepeatModeOneLabel => ResourceManager.GetString(nameof(RepeatModeOneLabel), resourceCulture);
         public static string RepeatModeOneToolTip => ResourceManager.GetString(nameof(RepeatModeOneToolTip), resourceCulture);
         public static string SavePlaylistDialogTitle => ResourceManager.GetString(nameof(SavePlaylistDialogTitle), resourceCulture);
+        public static string SavePlaylistFilesDialogFilter => ResourceManager.GetString(nameof(SavePlaylistFilesDialogFilter), resourceCulture);
         public static string StatusNoFileSelected => ResourceManager.GetString(nameof(StatusNoFileSelected), resourceCulture);
         public static string StatusNotPlaying => ResourceManager.GetString(nameof(StatusNotPlaying), resourceCulture);
         public static string StatusTrackErrorFormat => ResourceManager.GetString(nameof(StatusTrackErrorFormat), resourceCulture);

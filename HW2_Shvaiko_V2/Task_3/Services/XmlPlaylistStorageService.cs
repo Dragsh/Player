@@ -11,15 +11,47 @@ using Task_3.Models;
 namespace Task_3.Services
 {
     /// <summary>
-    /// XML-хранилище плейлиста, совместимое с форматом ArrayOfTrackItem.
-    /// Обеспечивает атомарную запись, безопасную десериализацию и фильтрацию отсутствующих файлов.
+    /// Хранилище плейлиста с поддержкой XML (ArrayOfTrackItem), M3U и M3U8.
+    /// Обеспечивает атомарную запись, безопасную десериализацию (XXE-защита) и фильтрацию отсутствующих файлов.
     /// </summary>
     public sealed class XmlPlaylistStorageService : IPlaylistStorageService
     {
         private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(List<TrackItem>));
+
+        private static readonly string[] SupportedExtensionsArray =
+        {
+            ".xml",
+            ".m3u",
+            ".m3u8"
+        };
+
+        private static readonly HashSet<string> SupportedExtensionSet =
+            new HashSet<string>(SupportedExtensionsArray, StringComparer.OrdinalIgnoreCase);
+
+        public static IReadOnlyList<string> SupportedExtensions { get; } =
+            Array.AsReadOnly(SupportedExtensionsArray);
+
         private readonly Func<string, bool> _fileExists;
 
         public string DefaultPlaylistPath { get; }
+
+        public static bool IsSupportedPlaylistExtension(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return false;
+
+            try
+            {
+                string extension = Path.GetExtension(filePath);
+                return !string.IsNullOrEmpty(extension) && SupportedExtensionSet.Contains(extension);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        public bool IsSupportedPlaylistFile(string filePath) => IsSupportedPlaylistExtension(filePath);
 
         public XmlPlaylistStorageService(string defaultPlaylistPath = null, Func<string, bool> fileExists = null)
         {
@@ -55,14 +87,9 @@ namespace Task_3.Services
                 .Select(t => t.CloneForPersistence())
                 .ToList();
 
-            byte[] buffer;
-            using (var memoryStream = new MemoryStream())
-            {
-                Serializer.Serialize(memoryStream, snapshot);
-                buffer = memoryStream.ToArray();
-            }
-
             string directory = Path.GetDirectoryName(fullPath);
+            byte[] buffer = SerializeByExtension(snapshot, fullPath, directory);
+
             if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
                 Directory.CreateDirectory(directory);
 
@@ -127,7 +154,7 @@ namespace Task_3.Services
                 buffer = memoryStream.ToArray();
             }
 
-            List<TrackItem> loaded = DeserializeTracks(buffer, Path.GetFileName(fullPath));
+            List<TrackItem> loaded = DeserializeByExtension(buffer, fullPath);
             var validTracks = new List<TrackItem>();
             var missingPaths = new List<string>();
 
@@ -167,6 +194,34 @@ namespace Task_3.Services
             {
                 return false;
             }
+        }
+
+        private static byte[] SerializeByExtension(List<TrackItem> snapshot, string fullPath, string directory)
+        {
+            string extension = Path.GetExtension(fullPath);
+            if (string.Equals(extension, ".m3u8", StringComparison.OrdinalIgnoreCase))
+                return M3uPlaylistCodec.Serialize(snapshot, directory, emitUtf8Bom: false);
+
+            if (string.Equals(extension, ".m3u", StringComparison.OrdinalIgnoreCase))
+                return M3uPlaylistCodec.Serialize(snapshot, directory, emitUtf8Bom: true);
+
+            using (var memoryStream = new MemoryStream())
+            {
+                Serializer.Serialize(memoryStream, snapshot);
+                return memoryStream.ToArray();
+            }
+        }
+
+        private static List<TrackItem> DeserializeByExtension(byte[] buffer, string fullPath)
+        {
+            string extension = Path.GetExtension(fullPath);
+            if (string.Equals(extension, ".m3u8", StringComparison.OrdinalIgnoreCase))
+                return M3uPlaylistCodec.Parse(buffer, fullPath, isUtf8Format: true);
+
+            if (string.Equals(extension, ".m3u", StringComparison.OrdinalIgnoreCase))
+                return M3uPlaylistCodec.Parse(buffer, fullPath, isUtf8Format: false);
+
+            return DeserializeTracks(buffer, Path.GetFileName(fullPath));
         }
 
         private static List<TrackItem> DeserializeTracks(byte[] buffer, string fileName)

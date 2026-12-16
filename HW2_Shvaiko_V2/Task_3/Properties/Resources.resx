@@ -154,7 +154,10 @@
     <value>Открыть плейлист</value>
   </data>
   <data name="PlaylistFilesDialogFilter" xml:space="preserve">
-    <value>XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*</value>
+    <value>Все плейлисты (*.xml;*.m3u;*.m3u8)|*.xml;*.m3u;*.m3u8|Плейлисты M3U8 (*.m3u8)|*.m3u8|Плейлисты M3U (*.m3u)|*.m3u|XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*</value>
+  </data>
+  <data name="SavePlaylistFilesDialogFilter" xml:space="preserve">
+    <value>XML-плейлист (*.xml)|*.xml|Плейлист M3U8 (UTF-8) (*.m3u8)|*.m3u8|Плейлист M3U (*.m3u)|*.m3u|Все файлы (*.*)|*.*</value>
   </data>
   <data name="PlaylistHeaderDefault" xml:space="preserve">
     <value>Плейлист</value>

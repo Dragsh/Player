@@ -42,7 +42,7 @@ namespace Task_3.Services
             {
                 Title = Resources.SavePlaylistDialogTitle,
                 InitialDirectory = Environment.CurrentDirectory,
-                Filter = Resources.PlaylistFilesDialogFilter,
+                Filter = Resources.SavePlaylistFilesDialogFilter,
                 FilterIndex = 1,
                 DefaultExt = ".xml",
                 AddExtension = true,

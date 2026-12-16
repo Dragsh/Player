@@ -873,7 +873,7 @@ namespace Task_3.ViewModels
                 if (string.IsNullOrWhiteSpace(path))
                     continue;
 
-                if (_metadataService.IsSupportedAudioFile(path))
+                if (_metadataService.IsSupportedAudioFile(path) || _playlistStorage.IsSupportedPlaylistFile(path))
                     return true;
 
                 try
@@ -893,10 +893,61 @@ namespace Task_3.ViewModels
         {
             if (_disposed || fileNames == null) return;
 
+            var playlistPaths = new List<string>();
+            var audioOrFolderPaths = new List<string>();
+
+            foreach (string path in fileNames)
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
+
+                if (_playlistStorage.IsSupportedPlaylistFile(path))
+                    playlistPaths.Add(path);
+                else
+                    audioOrFolderPaths.Add(path);
+            }
+
+            if (playlistPaths.Count == 0 && audioOrFolderPaths.Count == 0)
+                return;
+
             _hasUserModifiedPlaylist = true;
+
+            foreach (string playlistPath in playlistPaths)
+            {
+                if (_disposed) return;
+
+                try
+                {
+                    PlaylistLoadResult playlistResult = await _playlistStorage.LoadAsync(playlistPath, _lifetimeCts.Token);
+                    if (_disposed) return;
+
+                    if (!playlistResult.FileExists)
+                    {
+                        _dialogService.ShowWarning(string.Format(Resources.PlaylistNotFoundMessageFormat, playlistPath));
+                        continue;
+                    }
+
+                    _playList.AddTracks(playlistResult.Tracks);
+                    NotifyMissingTracksIfAny(playlistResult);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _errorLog?.LogError("PlaylistIO", $"Ошибка загрузки плейлиста \"{playlistPath}\" при перетаскивании.", ex);
+                    if (!_disposed)
+                        _dialogService.ShowWarning(ex.Message);
+                }
+            }
+
+            if (audioOrFolderPaths.Count == 0 || _disposed)
+                return;
+
             try
             {
-                TrackLoadResult result = await _metadataService.LoadFromFilesAsync(fileNames, _lifetimeCts.Token);
+                TrackLoadResult result = await _metadataService.LoadFromFilesAsync(audioOrFolderPaths, _lifetimeCts.Token);
                 if (_disposed) return;
                 ApplyTrackLoadResult(result);
             }

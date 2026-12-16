@@ -36,6 +36,11 @@ namespace Task_3.Services
     {
         string DefaultPlaylistPath { get; }
 
+        /// <summary>
+        /// Быстрая проверка по расширению файла (без обращения к диску), является ли путь поддерживаемым плейлистом.
+        /// </summary>
+        bool IsSupportedPlaylistFile(string filePath);
+
         Task SaveAsync(
             IEnumerable<TrackItem> tracks,
             string filePath,
