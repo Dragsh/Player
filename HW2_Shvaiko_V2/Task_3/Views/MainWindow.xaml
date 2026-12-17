@@ -617,6 +617,7 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
                         <Grid Grid.Column="0">
@@ -680,9 +681,35 @@
                                 Width="22"
                                 Height="22"
                                 Padding="0"
+                                Margin="0,0,2,0"
                                 Style="{StaticResource EqualizerButtonStyle}"
                                 Command="{Binding MoveSelectedTracksDownCommand}"
                                 ToolTip="Переместить вниз (Alt+↓)"/>
+
+                        <Button x:Name="BtnPlaylistActions"
+                                Grid.Column="3"
+                                Content="↕"
+                                FontSize="11"
+                                Width="24"
+                                Height="22"
+                                Padding="0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Click="BtnPlaylistActions_Click"
+                                ToolTip="Сортировка и удаление дубликатов">
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="PlaylistActionsMenu">
+                                    <MenuItem x:Name="MenuSortByTitle" Header="Сортировать по названию" Command="{Binding SortByTitleCommand}"/>
+                                    <MenuItem x:Name="MenuSortByArtist" Header="Сортировать по исполнителю" Command="{Binding SortByArtistCommand}"/>
+                                    <MenuItem x:Name="MenuSortByAlbum" Header="Сортировать по альбому" Command="{Binding SortByAlbumCommand}"/>
+                                    <MenuItem x:Name="MenuSortByDuration" Header="Сортировать по длительности" Command="{Binding SortByDurationCommand}"/>
+                                    <MenuItem x:Name="MenuSortByPath" Header="Сортировать по пути файла" Command="{Binding SortByPathCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuReversePlaylist" Header="Обратный порядок" Command="{Binding ReversePlaylistCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuRemoveDuplicates" Header="Удалить дубликаты" Command="{Binding RemoveDuplicatesCommand}"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                     </Grid>
                 </Border>
 

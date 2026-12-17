@@ -63,6 +63,8 @@ namespace Task_3.Properties {
         public static string AudioFilesFilterLabel => ResourceManager.GetString(nameof(AudioFilesFilterLabel), resourceCulture);
         public static string CoverArtDefaultToolTip => ResourceManager.GetString(nameof(CoverArtDefaultToolTip), resourceCulture);
         public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
+        public static string DuplicatesDialogTitle => ResourceManager.GetString(nameof(DuplicatesDialogTitle), resourceCulture);
+        public static string DuplicatesRemovedMessageFormat => ResourceManager.GetString(nameof(DuplicatesRemovedMessageFormat), resourceCulture);
         public static string InfoDialogTitle => ResourceManager.GetString(nameof(InfoDialogTitle), resourceCulture);
         public static string MainWindowTitleFormat => ResourceManager.GetString(nameof(MainWindowTitleFormat), resourceCulture);
         public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);
@@ -70,6 +72,7 @@ namespace Task_3.Properties {
         public static string MissingTracksTitle => ResourceManager.GetString(nameof(MissingTracksTitle), resourceCulture);
         public static string MuteButtonToolTipMuted => ResourceManager.GetString(nameof(MuteButtonToolTipMuted), resourceCulture);
         public static string MuteButtonToolTipUnmuted => ResourceManager.GetString(nameof(MuteButtonToolTipUnmuted), resourceCulture);
+        public static string NoDuplicatesFoundMessage => ResourceManager.GetString(nameof(NoDuplicatesFoundMessage), resourceCulture);
         public static string OpenPlaylistDialogTitle => ResourceManager.GetString(nameof(OpenPlaylistDialogTitle), resourceCulture);
         public static string PlaylistFilesDialogFilter => ResourceManager.GetString(nameof(PlaylistFilesDialogFilter), resourceCulture);
         public static string PlaylistHeaderDefault => ResourceManager.GetString(nameof(PlaylistHeaderDefault), resourceCulture);

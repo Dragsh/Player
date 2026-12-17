@@ -1,9 +1,23 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 
 namespace Task_3.Models
 {
+    /// <summary>
+    /// Критерий сортировки треков в плейлисте.
+    /// </summary>
+    public enum PlaylistSortField
+    {
+        Title,
+        Artist,
+        Album,
+        Duration,
+        Path
+    }
+
     /// <summary>
     /// Упорядоченная коллекция треков в памяти без логики сериализации и файлового I/O.
     /// </summary>
@@ -275,6 +289,79 @@ namespace Task_3.Models
         }
 
         /// <summary>
+        /// Выполняет стабильную сортировку плейлиста по указанному критерию и переиндексирует Id.
+        /// Возвращает true, если порядок элементов изменился.
+        /// </summary>
+        public bool Sort(PlaylistSortField field, bool descending = false)
+        {
+            if (_tracks.Count < 2)
+                return false;
+
+            List<TrackItem> sorted = BuildSortedSequence(_tracks, field, descending);
+            if (IsSameOrder(_tracks, sorted))
+                return false;
+
+            ReplaceOrderPreservingItems(sorted);
+            return true;
+        }
+
+        /// <summary>
+        /// Инвертирует порядок треков в плейлисте и переиндексирует Id.
+        /// Возвращает true, если порядок элементов изменился.
+        /// </summary>
+        public bool Reverse()
+        {
+            if (_tracks.Count < 2)
+                return false;
+
+            var reversed = new List<TrackItem>(_tracks.Count);
+            for (int i = _tracks.Count - 1; i >= 0; i--)
+                reversed.Add(_tracks[i]);
+
+            ReplaceOrderPreservingItems(reversed);
+            return true;
+        }
+
+        /// <summary>
+        /// Находит дубликаты треков по каноническому пути файла (без учёта регистра),
+        /// возвращая отображение каждого дубликата на сохраняемое первое вхождение.
+        /// </summary>
+        public IReadOnlyDictionary<TrackItem, TrackItem> FindDuplicateMappings()
+        {
+            var result = new Dictionary<TrackItem, TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            if (_tracks.Count < 2)
+                return result;
+
+            var firstByCanonicalPath = new Dictionary<string, TrackItem>(StringComparer.OrdinalIgnoreCase);
+            foreach (TrackItem track in _tracks)
+            {
+                string key = GetCanonicalPathKey(track?.Path);
+                if (key == null)
+                    continue;
+
+                if (firstByCanonicalPath.TryGetValue(key, out TrackItem keeper))
+                    result[track] = keeper;
+                else
+                    firstByCanonicalPath[key] = track;
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Удаляет дубликаты треков по каноническому пути (сохраняя первое вхождение) и переиндексирует Id.
+        /// Возвращает количество удалённых дубликатов.
+        /// </summary>
+        public int RemoveDuplicates()
+        {
+            IReadOnlyDictionary<TrackItem, TrackItem> duplicates = FindDuplicateMappings();
+            if (duplicates.Count == 0)
+                return 0;
+
+            return RemoveTracks(duplicates.Keys);
+        }
+
+        /// <summary>
         /// Очищает список треков.
         /// </summary>
         public void Clear()
@@ -308,6 +395,123 @@ namespace Task_3.Models
         /// </summary>
         public IReadOnlyList<TrackItem> CreatePersistenceSnapshot() =>
             _tracks.Select(t => t.CloneForPersistence()).ToList();
+
+        private static List<TrackItem> BuildSortedSequence(
+            IReadOnlyList<TrackItem> source,
+            PlaylistSortField field,
+            bool descending)
+        {
+            StringComparer textComparer = StringComparer.CurrentCultureIgnoreCase;
+            StringComparer pathComparer = StringComparer.OrdinalIgnoreCase;
+
+            IOrderedEnumerable<TrackItem> ordered;
+            switch (field)
+            {
+                case PlaylistSortField.Artist:
+                    ordered = descending
+                        ? source.OrderByDescending(t => NormalizeSortText(t.Artist), textComparer)
+                            .ThenByDescending(t => NormalizeSortText(t.Album), textComparer)
+                            .ThenByDescending(t => NormalizeSortTitle(t), textComparer)
+                        : source.OrderBy(t => NormalizeSortText(t.Artist), textComparer)
+                            .ThenBy(t => NormalizeSortText(t.Album), textComparer)
+                            .ThenBy(t => NormalizeSortTitle(t), textComparer);
+                    break;
+
+                case PlaylistSortField.Album:
+                    ordered = descending
+                        ? source.OrderByDescending(t => NormalizeSortText(t.Album), textComparer)
+                            .ThenByDescending(t => NormalizeSortText(t.Artist), textComparer)
+                            .ThenByDescending(t => NormalizeSortTitle(t), textComparer)
+                        : source.OrderBy(t => NormalizeSortText(t.Album), textComparer)
+                            .ThenBy(t => NormalizeSortText(t.Artist), textComparer)
+                            .ThenBy(t => NormalizeSortTitle(t), textComparer);
+                    break;
+
+                case PlaylistSortField.Duration:
+                    ordered = descending
+                        ? source.OrderByDescending(ParseDurationForSort)
+                            .ThenByDescending(t => NormalizeSortText(t.DisplayTitle), textComparer)
+                        : source.OrderBy(ParseDurationForSort)
+                            .ThenBy(t => NormalizeSortText(t.DisplayTitle), textComparer);
+                    break;
+
+                case PlaylistSortField.Path:
+                    ordered = descending
+                        ? source.OrderByDescending(t => NormalizeSortText(t.Path), pathComparer)
+                            .ThenByDescending(t => NormalizeSortText(t.DisplayTitle), textComparer)
+                        : source.OrderBy(t => NormalizeSortText(t.Path), pathComparer)
+                            .ThenBy(t => NormalizeSortText(t.DisplayTitle), textComparer);
+                    break;
+
+                case PlaylistSortField.Title:
+                default:
+                    ordered = descending
+                        ? source.OrderByDescending(t => NormalizeSortTitle(t), textComparer)
+                            .ThenByDescending(t => NormalizeSortText(t.Artist), textComparer)
+                            .ThenByDescending(t => NormalizeSortText(t.Path), pathComparer)
+                        : source.OrderBy(t => NormalizeSortTitle(t), textComparer)
+                            .ThenBy(t => NormalizeSortText(t.Artist), textComparer)
+                            .ThenBy(t => NormalizeSortText(t.Path), pathComparer);
+                    break;
+            }
+
+            return ordered.ToList();
+        }
+
+        private static string NormalizeSortText(string value) => (value ?? string.Empty).Trim();
+
+        private static string NormalizeSortTitle(TrackItem track)
+        {
+            if (track == null)
+                return string.Empty;
+
+            string title = (track.Title ?? string.Empty).Trim();
+            return title.Length > 0 ? title : NormalizeSortText(track.DisplayTitle);
+        }
+
+        private static TimeSpan ParseDurationForSort(TrackItem track) =>
+            track != null && DurationFormatter.TryParse(track.Duration, out TimeSpan parsed)
+                ? parsed
+                : TimeSpan.Zero;
+
+        private static string GetCanonicalPathKey(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return null;
+
+            string trimmed = path.Trim();
+            try
+            {
+                return Path.GetFullPath(trimmed).TrimEnd('\\', '/');
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return trimmed.TrimEnd('\\', '/');
+            }
+        }
+
+        private static bool IsSameOrder(IReadOnlyList<TrackItem> left, IReadOnlyList<TrackItem> right)
+        {
+            if (left.Count != right.Count)
+                return false;
+
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (!ReferenceEquals(left[i], right[i]))
+                    return false;
+            }
+
+            return true;
+        }
+
+        private void ReplaceOrderPreservingItems(IReadOnlyList<TrackItem> reordered)
+        {
+            _tracks.Clear();
+            foreach (TrackItem item in reordered)
+                _tracks.Add(item);
+
+            Reindex();
+        }
 
         private static HashSet<TrackItem> BuildSelectedSet(IEnumerable<TrackItem> tracks)
         {

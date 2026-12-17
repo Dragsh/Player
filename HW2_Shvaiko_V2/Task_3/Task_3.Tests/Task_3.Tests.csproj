@@ -60,6 +60,7 @@
     <Compile Include="PlaybackSessionTests.cs" />
     <Compile Include="PlayerFeaturesTests.cs" />
     <Compile Include="PlayListTests.cs" />
+    <Compile Include="PlaylistSortAndDedupTests.cs" />
     <Compile Include="PlaylistUxAndWindowGeometryTests.cs" />
     <Compile Include="ServicesTests.cs" />
     <Compile Include="SessionRestoreTests.cs" />

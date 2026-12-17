@@ -451,6 +451,13 @@ namespace Task_3.ViewModels
         public ICommand ClearSearchCommand { get; }
         public ICommand MoveSelectedTracksUpCommand { get; }
         public ICommand MoveSelectedTracksDownCommand { get; }
+        public ICommand SortByTitleCommand { get; }
+        public ICommand SortByArtistCommand { get; }
+        public ICommand SortByAlbumCommand { get; }
+        public ICommand SortByDurationCommand { get; }
+        public ICommand SortByPathCommand { get; }
+        public ICommand ReversePlaylistCommand { get; }
+        public ICommand RemoveDuplicatesCommand { get; }
         public ICommand RemoveSelectedTrackCommand { get; }
         public ICommand ClearPlaylistCommand { get; }
         public ICommand SavePlaylistCommand { get; }
@@ -540,6 +547,13 @@ namespace Task_3.ViewModels
             ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty, () => IsFiltering);
             MoveSelectedTracksUpCommand = new RelayCommand(MoveSelectedTracksUp, CanMoveSelectedTracksUp);
             MoveSelectedTracksDownCommand = new RelayCommand(MoveSelectedTracksDown, CanMoveSelectedTracksDown);
+            SortByTitleCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Title), () => TotalTracks > 1);
+            SortByArtistCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Artist), () => TotalTracks > 1);
+            SortByAlbumCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Album), () => TotalTracks > 1);
+            SortByDurationCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Duration), () => TotalTracks > 1);
+            SortByPathCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Path), () => TotalTracks > 1);
+            ReversePlaylistCommand = new RelayCommand(ReversePlaylist, () => TotalTracks > 1);
+            RemoveDuplicatesCommand = new RelayCommand(RemoveDuplicateTracks, () => TotalTracks > 1);
             RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTracks, () => SelectedTrackCount > 0);
             ClearPlaylistCommand = new RelayCommand(ClearPlaylist, () => TotalTracks > 0);
 
@@ -1074,6 +1088,36 @@ namespace Task_3.ViewModels
         }
 
         /// <summary>
+        /// Сортирует плейлист по выбранному полю без прерывания текущего воспроизведения.
+        /// </summary>
+        public void SortPlaylist(PlaylistSortField field, bool descending = false)
+        {
+            if (TotalTracks < 2)
+                return;
+
+            List<TrackItem> previousSelection = NormalizeSelection(_selectedTracks);
+            if (!_playList.Sort(field, descending))
+                return;
+
+            CompletePlaylistReorder(previousSelection);
+        }
+
+        /// <summary>
+        /// Инвертирует порядок треков в плейлисте без прерывания текущего воспроизведения.
+        /// </summary>
+        public void ReversePlaylist()
+        {
+            if (TotalTracks < 2)
+                return;
+
+            List<TrackItem> previousSelection = NormalizeSelection(_selectedTracks);
+            if (!_playList.Reverse())
+                return;
+
+            CompletePlaylistReorder(previousSelection);
+        }
+
+        /// <summary>
         /// Синхронизирует множественное выделение из UI-списка в ViewModel без обратного события синхронизации.
         /// </summary>
         public void UpdateSelectedTracks(IEnumerable<TrackItem> tracks)
@@ -1143,6 +1187,57 @@ namespace Task_3.ViewModels
             TrackItem primary = orderedSelection.Count > 0 ? orderedSelection[0] : null;
             SetSelectionInternal(orderedSelection, primaryOverride: primary, raiseSyncRequest: true, forceSync: true);
             RaiseCommandsCanExecuteChanged();
+        }
+
+        private void CompletePlaylistReorder(IReadOnlyList<TrackItem> preservedSelection)
+        {
+            _hasUserModifiedPlaylist = true;
+            List<TrackItem> orderedSelection = NormalizeSelection(preservedSelection);
+            if (IsFiltering)
+            {
+                var visible = new HashSet<TrackItem>(_filteredTracks, ReferenceEqualityComparer<TrackItem>.Instance);
+                orderedSelection = orderedSelection.Where(t => visible.Contains(t)).ToList();
+            }
+
+            TrackItem primary = orderedSelection.Count > 0 ? orderedSelection[0] : null;
+            SetSelectionInternal(orderedSelection, primaryOverride: primary, raiseSyncRequest: true, forceSync: true);
+            RaiseCommandsCanExecuteChanged();
+        }
+
+        private void RemoveDuplicateTracks()
+        {
+            if (TotalTracks < 2)
+                return;
+
+            IReadOnlyDictionary<TrackItem, TrackItem> duplicateToKeeper = _playList.FindDuplicateMappings();
+            if (duplicateToKeeper.Count == 0)
+            {
+                _dialogService.ShowInfo(Resources.NoDuplicatesFoundMessage, Resources.DuplicatesDialogTitle);
+                return;
+            }
+
+            var preservedSelection = new List<TrackItem>();
+            var seen = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            foreach (TrackItem selected in _selectedTracks)
+            {
+                TrackItem mapped = duplicateToKeeper.TryGetValue(selected, out TrackItem keeper)
+                    ? keeper
+                    : selected;
+                if (mapped != null && seen.Add(mapped))
+                    preservedSelection.Add(mapped);
+            }
+
+            int removedCount = _session.RemoveDuplicates();
+            if (removedCount <= 0)
+            {
+                _dialogService.ShowInfo(Resources.NoDuplicatesFoundMessage, Resources.DuplicatesDialogTitle);
+                return;
+            }
+
+            CompletePlaylistReorder(preservedSelection);
+            _dialogService.ShowInfo(
+                string.Format(Resources.DuplicatesRemovedMessageFormat, removedCount),
+                Resources.DuplicatesDialogTitle);
         }
 
         private void RemoveSelectedTracks()
@@ -1639,6 +1734,13 @@ namespace Task_3.ViewModels
             (ClearSearchCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (MoveSelectedTracksUpCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (MoveSelectedTracksDownCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SortByTitleCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SortByArtistCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SortByAlbumCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SortByDurationCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (SortByPathCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (ReversePlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (RemoveDuplicatesCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (ClearPlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (SavePlaylistCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();

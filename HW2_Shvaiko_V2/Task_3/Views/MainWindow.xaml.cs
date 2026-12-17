@@ -403,6 +403,17 @@ namespace Task_3.Views
             TxbPlaylistSearch.SelectAll();
         }
 
+        private void BtnPlaylistActions_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnPlaylistActions.ContextMenu == null)
+                return;
+
+            BtnPlaylistActions.ContextMenu.PlacementTarget = BtnPlaylistActions;
+            BtnPlaylistActions.ContextMenu.Placement = PlacementMode.Bottom;
+            BtnPlaylistActions.ContextMenu.DataContext = DataContext;
+            BtnPlaylistActions.ContextMenu.IsOpen = true;
+        }
+
         private void TxbPlaylistSearch_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Escape)

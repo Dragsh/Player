@@ -135,8 +135,17 @@
   <data name="DefaultTrackInfo" xml:space="preserve">
     <value>Трек</value>
   </data>
+  <data name="DuplicatesDialogTitle" xml:space="preserve">
+    <value>Удаление дубликатов</value>
+  </data>
+  <data name="DuplicatesRemovedMessageFormat" xml:space="preserve">
+    <value>Удалено дубликатов: {0}.</value>
+  </data>
   <data name="InfoDialogTitle" xml:space="preserve">
     <value>Информация</value>
+  </data>
+  <data name="NoDuplicatesFoundMessage" xml:space="preserve">
+    <value>Дубликаты в плейлисте не найдены.</value>
   </data>
   <data name="MainWindowTitleFormat" xml:space="preserve">
     <value>{0} — v{1}</value>

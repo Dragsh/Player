@@ -390,6 +390,37 @@ namespace Task_3.Models
             return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: wasPlaying, shouldPause: false, shouldStop: !wasPlaying, clearSource: false);
         }
 
+        /// <summary>
+        /// Удаляет дубликаты треков по каноническому пути (сохраняя первое вхождение).
+        /// Если активный трек является дубликатом, бесшовно переносит CurrentTrack и историю перемешивания
+        /// на сохраняемое первое вхождение без прерывания воспроизведения.
+        /// Возвращает количество удалённых дубликатов.
+        /// </summary>
+        public int RemoveDuplicates()
+        {
+            IReadOnlyDictionary<TrackItem, TrackItem> duplicateToKeeper = PlayList.FindDuplicateMappings();
+            if (duplicateToKeeper.Count == 0)
+                return 0;
+
+            if (CurrentTrack != null && duplicateToKeeper.TryGetValue(CurrentTrack, out TrackItem keeper))
+                SetCurrentTrack(keeper);
+
+            for (int i = _shuffleHistory.Count - 1; i >= 0; i--)
+            {
+                TrackItem entry = _shuffleHistory[i];
+                if (duplicateToKeeper.TryGetValue(entry, out TrackItem historyKeeper))
+                    _shuffleHistory[i] = historyKeeper;
+            }
+
+            for (int i = _shuffleHistory.Count - 1; i > 0; i--)
+            {
+                if (ReferenceEquals(_shuffleHistory[i], _shuffleHistory[i - 1]))
+                    _shuffleHistory.RemoveAt(i);
+            }
+
+            return PlayList.RemoveTracks(duplicateToKeeper.Keys);
+        }
+
         public PlaybackTransition Clear()
         {
             _shuffleHistory.Clear();
