@@ -147,6 +147,18 @@
   <data name="DuplicatesRemovedMessageFormat" xml:space="preserve">
     <value>Удалено дубликатов: {0}.</value>
   </data>
+  <data name="EqualizerPresetEmptyNameError" xml:space="preserve">
+    <value>Введите название пресета.</value>
+  </data>
+  <data name="EqualizerPresetReservedNameError" xml:space="preserve">
+    <value>Имя совпадает со встроенным пресетом или Custom. Укажите другое имя.</value>
+  </data>
+  <data name="EqualizerSavePresetPromptLabel" xml:space="preserve">
+    <value>Введите название пользовательского пресета эквалайзера:</value>
+  </data>
+  <data name="EqualizerSavePresetPromptTitle" xml:space="preserve">
+    <value>Сохранить пресет эквалайзера</value>
+  </data>
   <data name="InfoDialogTitle" xml:space="preserve">
     <value>Информация</value>
   </data>

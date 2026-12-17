@@ -67,6 +67,10 @@ namespace Task_3.Properties {
         public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
         public static string DuplicatesDialogTitle => ResourceManager.GetString(nameof(DuplicatesDialogTitle), resourceCulture);
         public static string DuplicatesRemovedMessageFormat => ResourceManager.GetString(nameof(DuplicatesRemovedMessageFormat), resourceCulture);
+        public static string EqualizerPresetEmptyNameError => ResourceManager.GetString(nameof(EqualizerPresetEmptyNameError), resourceCulture);
+        public static string EqualizerPresetReservedNameError => ResourceManager.GetString(nameof(EqualizerPresetReservedNameError), resourceCulture);
+        public static string EqualizerSavePresetPromptLabel => ResourceManager.GetString(nameof(EqualizerSavePresetPromptLabel), resourceCulture);
+        public static string EqualizerSavePresetPromptTitle => ResourceManager.GetString(nameof(EqualizerSavePresetPromptTitle), resourceCulture);
         public static string InfoDialogTitle => ResourceManager.GetString(nameof(InfoDialogTitle), resourceCulture);
         public static string MainWindowTitleFormat => ResourceManager.GetString(nameof(MainWindowTitleFormat), resourceCulture);
         public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);

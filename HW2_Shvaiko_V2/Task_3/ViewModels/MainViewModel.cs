@@ -727,7 +727,7 @@ namespace Task_3.ViewModels
             FilteredTracks = new ReadOnlyObservableCollection<TrackItem>(_filteredTracks);
             RebuildFilteredTracks();
 
-            Equalizer = new EqualizerViewModel(_audioPlayer);
+            Equalizer = new EqualizerViewModel(_audioPlayer, _dialogService);
 
             ((INotifyCollectionChanged)_playList.Tracks).CollectionChanged += Tracks_CollectionChanged;
 

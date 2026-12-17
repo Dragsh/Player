@@ -754,17 +754,32 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0"
-                                       Text="Двойной клик по ползунку — 0 dB"
+                                       Text="Двойной клик — 0 dB"
                                        FontSize="9.5"
                                        Foreground="{DynamicResource SubtleHintTextBrush}"
                                        VerticalAlignment="Center"/>
 
-                            <Button x:Name="BtnResetEqualizer"
-                                    Grid.Column="1"
-                                    Style="{StaticResource EqualizerButtonStyle}"
-                                    Content="Сброс (0 dB)"
-                                    Command="{Binding Equalizer.ResetCommand}"
-                                    ToolTip="Сбросить все полосы эквалайзера в 0 dB (Flat)"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnSaveEqualizerPreset"
+                                        Style="{StaticResource EqualizerButtonStyle}"
+                                        Content="Сохранить..."
+                                        Margin="0,0,4,0"
+                                        Command="{Binding Equalizer.SavePresetCommand}"
+                                        ToolTip="Сохранить текущие настройки как пользовательский пресет"/>
+
+                                <Button x:Name="BtnDeleteEqualizerPreset"
+                                        Style="{StaticResource EqualizerButtonStyle}"
+                                        Content="Удалить"
+                                        Margin="0,0,4,0"
+                                        Command="{Binding Equalizer.DeletePresetCommand}"
+                                        ToolTip="Удалить выбранный пользовательский пресет"/>
+
+                                <Button x:Name="BtnResetEqualizer"
+                                        Style="{StaticResource EqualizerButtonStyle}"
+                                        Content="Сброс (0 dB)"
+                                        Command="{Binding Equalizer.ResetCommand}"
+                                        ToolTip="Сбросить все полосы эквалайзера в 0 dB (Flat)"/>
+                            </StackPanel>
                         </Grid>
                     </Grid>
                 </Border>

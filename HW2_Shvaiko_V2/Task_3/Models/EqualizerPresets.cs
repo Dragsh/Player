@@ -48,6 +48,16 @@ namespace Task_3.Models
         public static IReadOnlyList<string> BuiltInNames { get; } =
             Array.AsReadOnly(BuiltIn.Select(p => p.Name).ToArray());
 
+        public static bool IsReservedPresetName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return false;
+
+            string trimmed = name.Trim();
+            return string.Equals(trimmed, CustomPresetName, StringComparison.OrdinalIgnoreCase) ||
+                   TryGetPreset(trimmed, out _);
+        }
+
         public static bool TryGetPreset(string name, out EqualizerPreset preset)
         {
             preset = null;
