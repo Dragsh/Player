@@ -2,7 +2,7 @@
 
 **Дата фиксации:** 2026-12-17  
 **Актуальная версия приложения:** `0.7.0-beta.1` (SemVer 2.0.0, единый источник — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs`)  
-**Актуальный коммит кода:** `main` (предыдущий — `0d28f4a`, текущие изменения — визуализатор спектра FFT и стереоуровня L/R `0.7.0-beta.1`)  
+**Актуальный коммит кода:** `cb4aeda` (`main`, `v0.7.0-beta.1` — визуализатор спектра FFT и стереоуровня L/R)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
 **Статус сборки и тестов:** Debug и Release собираются без ошибок; **137 / 137 тестов пройдено** (`vstest.console.exe`).
@@ -95,6 +95,7 @@ HW2_Shvaiko_V2/Task_3/
 - **Ленивая загрузка обложек и управление Mute:** встроенные обложки альбомов (`TagLib.Tag.Pictures`) и расширенные теги (`TrackDetails`) читаются асинхронно по требованию только для активного трека с отменой устаревших задач и кэшированием при `Repeat One`; `MainViewModel` хранит логическую громкость отдельно от `IsMuted`, обнуляя `IAudioPlayerService.Volume` при Mute и автоматически снимая Mute при увеличении громкости.
 - **Наблюдаемость ошибок и устойчивость автоперехода:** все события `MediaFailed`, ошибки I/O и чтения метаданных пишутся через опциональный `IErrorLogService` в `%LocalAppData%\SimpleWinamp\logs\`; при автопереходе (`MediaEnded`) битые треки пропускаются без блокирующих `MessageBox` (с защитой от зацикливания при `Repeat`), тогда как ручной запуск неисправного файла по-прежнему предупреждает пользователя.
 - **Клавиатурная и мультимедийная маршрутизация (`Views/MainWindow`):** глобальные комбинации (`Ctrl+O`, `Ctrl+A`, `Delete`, `MediaPlayPause`/`MediaNextTrack`/`MediaPreviousTrack`/`MediaStop`/`VolumeMute`, `Ctrl+Стрелки`) объявлены в `Window.InputBindings`, а контекстные клавиши (`Ctrl+F`, `Esc` в поиске, `Alt+↑`/`Alt+↓`, `Space`, `M`/`R`/`S`, `Enter` в плейлисте, стрелки перемотки ±5 с и громкости ±5%) перехватываются в `Window_PreviewKeyDown` с защитой фокуса.
+- **Аудиоанализатор без аллокаций на аудиопотоке (`AudioAnalyzerSampleProvider` + `SpectrumVisualizerControl`):** захват в кольцевой буфер `1024` и расчёт L/R пиков выполняются после `EqualizerSampleProvider` (post-EQ, post-Volume/Mute, post-Balance), а 1024-точечный FFT с окном Ханна считается строго по запросу UI-таймера (~30 FPS), который полностью останавливается при паузе/остановке после плавного затухания, при минимизации окна и в режиме `VisualizerMode.Off`.
 
 ---
 
@@ -141,7 +142,7 @@ HW2_Shvaiko_V2/Task_3/
   - Добавлены кнопки `BtnToggleTheme` (`Ctrl+T`) и `BtnToggleCompactMode` (`Ctrl+M`) в `PlaybackControlsBar`; мини-режим скрывает эквалайзер, плейлист и нижнюю панель, сжимает высоту окна и запоминает развёрнутую высоту (включая при закрытии в мини-режиме и при `Ctrl+F`).
   - Расширен `SessionState` полями `Theme` и `IsCompactMode` (обратно совместимо со старыми `sessionState.xml`).
   - Добавлено 3 теста в `ThemeAndWindowShadeTests.cs` (итого **132 / 132 тестов**).
-- **`0.7.0-beta.1` — Визуализатор спектра (FFT) и стереоуровня в реальном времени** (спецификация `.scratch/spectrum-visualizer/spec.md`):
+- `cb4aeda` (**`0.7.0-beta.1`**) — **Визуализатор спектра (FFT) и стереоуровня в реальном времени** (спецификация `.scratch/spectrum-visualizer/spec.md`):
   - Добавлены `VisualizerMode { SpectrumAndLevel, LevelOnly, Off }`, `AudioSpectrumSnapshot`, `AudioAnalyzerSampleProvider` (post-`EqualizerSampleProvider` захват в кольцевой буфер 1024 без аллокаций на аудиопотоке, окно Ханна, 1024-точечный FFT в 20 логарифмических полос `40 Гц – 16 кГц` и L/R пики по запросу UI) и метод `IAudioPlayerService.GetSpectrumSnapshot()`.
   - Добавлен кастомный `SpectrumVisualizerControl` (`OnRender` через `DrawingContext` с замороженными кистями, классический градиент Winamp зелёный → жёлтый → красный, падающие пиковые индикаторы, плавное затухание при паузе/остановке с автоостановкой таймера ~30 FPS при простое, минимизации и в режиме `Off`).
   - В `MainWindow.xaml` встроена компактная LCD-полоса `VisualizerBorder` (`Height="36"`) над `SbProgress` (видна и в полном режиме, и в Window Shade); одиночный клик циклически переключает режимы, выбранный режим сохраняется в `sessionState.xml` с обратной совместимостью.
