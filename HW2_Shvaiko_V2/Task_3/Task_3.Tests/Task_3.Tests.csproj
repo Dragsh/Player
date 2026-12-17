@@ -64,6 +64,7 @@
     <Compile Include="PlaylistUxAndWindowGeometryTests.cs" />
     <Compile Include="ServicesTests.cs" />
     <Compile Include="SessionRestoreTests.cs" />
+    <Compile Include="ThemeAndWindowShadeTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

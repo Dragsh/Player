@@ -3,78 +3,86 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:Task_3">
     <Application.Resources>
-        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Task_3;component/Themes/LightTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
 
-        <Style x:Key="IconButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="3"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#FFE6F0FA"/>
-                    <Setter Property="BorderBrush" Value="#FF99C2EA"/>
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.38"/>
-                    <Setter Property="Cursor" Value="Arrow"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
 
-        <Style x:Key="EqualizerButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#FFF4F4F4"/>
-            <Setter Property="BorderBrush" Value="#FFB8B8B8"/>
-            <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="7,2"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Foreground" Value="#FF333333"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="VerticalAlignment" Value="Center"/>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#FFE6F0FA"/>
-                    <Setter Property="BorderBrush" Value="#FF99C2EA"/>
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.45"/>
-                    <Setter Property="Cursor" Value="Arrow"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+            <Style x:Key="IconButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{DynamicResource IconButtonBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource IconButtonBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="3"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource IconButtonHoverBackgroundBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource IconButtonHoverBorderBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value="0.38"/>
+                        <Setter Property="Cursor" Value="Arrow"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
 
-        <DataTemplate x:Key="TrackTemplate">
-            <Grid Margin="2,1" ToolTip="{Binding ToolTipText}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Name="TxbTrackLabel"
-                           Grid.Column="0"
-                           FontSize="13"
-                           Text="{Binding DisplayHeader}"
-                           TextTrimming="CharacterEllipsis"
-                           VerticalAlignment="Center"
-                           Margin="0,0,8,0"/>
-                <TextBlock x:Name="TxbDuration"
-                           Grid.Column="1"
-                           MinWidth="46"
-                           FontSize="13"
-                           Text="{Binding Duration}"
-                           TextAlignment="Right"
-                           VerticalAlignment="Center"/>
-            </Grid>
+            <Style x:Key="EqualizerButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{DynamicResource ActionButtonBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource ActionButtonBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="7,2"/>
+                <Setter Property="FontSize" Value="11"/>
+                <Setter Property="Foreground" Value="{DynamicResource ActionButtonForegroundBrush}"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ActionButtonHoverBackgroundBrush}"/>
+                        <Setter Property="BorderBrush" Value="{DynamicResource ActionButtonHoverBorderBrush}"/>
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Opacity" Value="0.45"/>
+                        <Setter Property="Cursor" Value="Arrow"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
 
-            <DataTemplate.Triggers>
-                <DataTrigger Binding="{Binding Path=IsPlaying}" Value="True">
-                    <Setter TargetName="TxbTrackLabel" Property="Foreground" Value="DarkGreen"/>
-                    <Setter TargetName="TxbTrackLabel" Property="FontWeight" Value="Bold"/>
-                    <Setter TargetName="TxbDuration" Property="Foreground" Value="DarkGreen"/>
-                    <Setter TargetName="TxbDuration" Property="FontWeight" Value="Bold"/>
-                </DataTrigger>
-            </DataTemplate.Triggers>
-        </DataTemplate>
+            <DataTemplate x:Key="TrackTemplate">
+                <Grid Margin="2,1" ToolTip="{Binding ToolTipText}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TxbTrackLabel"
+                               Grid.Column="0"
+                               FontSize="13"
+                               Foreground="{DynamicResource PrimaryTextBrush}"
+                               Text="{Binding DisplayHeader}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0"/>
+                    <TextBlock x:Name="TxbDuration"
+                               Grid.Column="1"
+                               MinWidth="46"
+                               FontSize="13"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               Text="{Binding Duration}"
+                               TextAlignment="Right"
+                               VerticalAlignment="Center"/>
+                </Grid>
+
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Path=IsPlaying}" Value="True">
+                        <Setter TargetName="TxbTrackLabel" Property="Foreground" Value="{DynamicResource TrackPlayingForegroundBrush}"/>
+                        <Setter TargetName="TxbTrackLabel" Property="FontWeight" Value="Bold"/>
+                        <Setter TargetName="TxbDuration" Property="Foreground" Value="{DynamicResource TrackPlayingForegroundBrush}"/>
+                        <Setter TargetName="TxbDuration" Property="FontWeight" Value="Bold"/>
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

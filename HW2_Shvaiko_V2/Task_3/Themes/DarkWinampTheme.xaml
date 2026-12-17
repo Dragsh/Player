@@ -1,0 +1,55 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Классическая тёмная тема Winamp: графитовый корпус + контрастный зелёный LCD-дисплей -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FF1B1F27"/>
+    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FF232934"/>
+    <SolidColorBrush x:Key="SurfaceBackgroundBrush" Color="#FF171C24"/>
+    <SolidColorBrush x:Key="ListBackgroundBrush" Color="#FF11151C"/>
+    <SolidColorBrush x:Key="CoverPlaceholderBackgroundBrush" Color="#FF262E3B"/>
+    <SolidColorBrush x:Key="CoverBorderBrush" Color="#FF4A566B"/>
+
+    <SolidColorBrush x:Key="DisplayBackgroundBrush" Color="#FF080C0A"/>
+    <SolidColorBrush x:Key="DisplayBorderBrush" Color="#FF3B6EA5"/>
+    <SolidColorBrush x:Key="DisplayTimeForegroundBrush" Color="#FF00FF66"/>
+    <SolidColorBrush x:Key="DisplayMarqueeForegroundBrush" Color="#FF32E875"/>
+
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFE2E8F0"/>
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FFB2BDCE"/>
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#FF8E9BB0"/>
+    <SolidColorBrush x:Key="SubtleHintTextBrush" Color="#FF7C889B"/>
+    <SolidColorBrush x:Key="PlaceholderTextBrush" Color="#FF788498"/>
+
+    <SolidColorBrush x:Key="PanelBorderBrush" Color="#FF394354"/>
+    <SolidColorBrush x:Key="PlaylistBorderBrush" Color="#FF3B6EA5"/>
+
+    <!-- Светлая металлическая подложка в духе классического Winamp для контрастности PNG-иконок -->
+    <SolidColorBrush x:Key="IconButtonBackgroundBrush" Color="#FFA6B2C2"/>
+    <SolidColorBrush x:Key="IconButtonBorderBrush" Color="#FF5A6577"/>
+    <SolidColorBrush x:Key="IconButtonHoverBackgroundBrush" Color="#FFC3CEDC"/>
+    <SolidColorBrush x:Key="IconButtonHoverBorderBrush" Color="#FF56B4E9"/>
+
+    <SolidColorBrush x:Key="ActionButtonBackgroundBrush" Color="#FF2D3543"/>
+    <SolidColorBrush x:Key="ActionButtonBorderBrush" Color="#FF4B576B"/>
+    <SolidColorBrush x:Key="ActionButtonForegroundBrush" Color="#FFE2E8F0"/>
+    <SolidColorBrush x:Key="ActionButtonHoverBackgroundBrush" Color="#FF3B475C"/>
+    <SolidColorBrush x:Key="ActionButtonHoverBorderBrush" Color="#FF56B4E9"/>
+
+    <SolidColorBrush x:Key="ActiveToggleBackgroundBrush" Color="#FF2B4D75"/>
+    <SolidColorBrush x:Key="ActiveToggleBorderBrush" Color="#FF38BDF8"/>
+    <SolidColorBrush x:Key="MuteActiveBackgroundBrush" Color="#FF522028"/>
+    <SolidColorBrush x:Key="MuteActiveBorderBrush" Color="#FFEF4444"/>
+    <SolidColorBrush x:Key="MuteIconBrush" Color="#FFE2E8F0"/>
+
+    <SolidColorBrush x:Key="SliderAccentBrush" Color="#FF00E5FF"/>
+    <SolidColorBrush x:Key="TrackPlayingForegroundBrush" Color="#FF32E875"/>
+
+    <SolidColorBrush x:Key="CounterBackgroundBrush" Color="#FF080C0A"/>
+    <SolidColorBrush x:Key="CounterForegroundBrush" Color="#FF00FF66"/>
+
+    <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#FF222833"/>
+    <SolidColorBrush x:Key="PopupBorderBrush" Color="#FF38BDF8"/>
+
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FF11151C"/>
+    <SolidColorBrush x:Key="InputForegroundBrush" Color="#FFE2E8F0"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#FF475468"/>
+</ResourceDictionary>

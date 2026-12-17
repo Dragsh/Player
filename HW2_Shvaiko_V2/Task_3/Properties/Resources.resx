@@ -129,6 +129,12 @@
   <data name="AudioFilesFilterLabel" xml:space="preserve">
     <value>Аудиофайлы</value>
   </data>
+  <data name="CompactModeToolTipCollapse" xml:space="preserve">
+    <value>Компактный мини-режим (Window Shade, Ctrl+M)</value>
+  </data>
+  <data name="CompactModeToolTipExpand" xml:space="preserve">
+    <value>Развернуть полный режим (Ctrl+M)</value>
+  </data>
   <data name="CoverArtDefaultToolTip" xml:space="preserve">
     <value>Обложка и теги трека (клик — подробнее)</value>
   </data>
@@ -230,6 +236,12 @@
   </data>
   <data name="SuccessDialogTitle" xml:space="preserve">
     <value>Отлично!</value>
+  </data>
+  <data name="ThemeButtonToolTipDark" xml:space="preserve">
+    <value>Переключить на светлую тему (Ctrl+T)</value>
+  </data>
+  <data name="ThemeButtonToolTipLight" xml:space="preserve">
+    <value>Переключить на тёмную тему Winamp (Ctrl+T)</value>
   </data>
   <data name="TrackDetailsNotAvailable" xml:space="preserve">
     <value>—</value>

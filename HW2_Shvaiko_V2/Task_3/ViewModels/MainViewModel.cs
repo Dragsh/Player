@@ -69,9 +69,13 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedBalance;
         private bool _hasUserModifiedShuffle;
         private bool _hasUserModifiedRepeat;
+        private bool _hasUserModifiedTheme;
+        private bool _hasUserModifiedCompactMode;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
+        private AppTheme _theme = AppTheme.Light;
+        private bool _isCompactMode;
         private double _volume = SessionState.DefaultVolume;
         private double _lastNonZeroVolume = SessionState.DefaultVolume;
         private bool _isMuted;
@@ -363,6 +367,45 @@ namespace Task_3.ViewModels
             ? Resources.MuteButtonToolTipMuted
             : Resources.MuteButtonToolTipUnmuted;
 
+        public AppTheme Theme
+        {
+            get => _theme;
+            set
+            {
+                AppTheme normalized = Enum.IsDefined(typeof(AppTheme), value) ? value : AppTheme.Light;
+                _hasUserModifiedTheme = true;
+                if (_theme == normalized) return;
+                _theme = normalized;
+                NotifyThemeChanged();
+            }
+        }
+
+        public bool IsDarkTheme => _theme == AppTheme.Dark;
+
+        public string ThemeButtonGlyph => IsDarkTheme ? "☀" : "☾";
+
+        public string ThemeButtonToolTip => IsDarkTheme
+            ? Resources.ThemeButtonToolTipDark
+            : Resources.ThemeButtonToolTipLight;
+
+        public bool IsCompactMode
+        {
+            get => _isCompactMode;
+            set
+            {
+                _hasUserModifiedCompactMode = true;
+                if (_isCompactMode == value) return;
+                _isCompactMode = value;
+                NotifyCompactModeChanged();
+            }
+        }
+
+        public string CompactModeButtonGlyph => _isCompactMode ? "⊞" : "⊟";
+
+        public string CompactModeButtonToolTip => _isCompactMode
+            ? Resources.CompactModeToolTipExpand
+            : Resources.CompactModeToolTipCollapse;
+
         public double Balance
         {
             get => _audioPlayer.Balance;
@@ -440,6 +483,8 @@ namespace Task_3.ViewModels
         public ICommand CycleRepeatModeCommand { get; }
         public ICommand ToggleShuffleCommand { get; }
         public ICommand ToggleMuteCommand { get; }
+        public ICommand ToggleThemeCommand { get; }
+        public ICommand ToggleCompactModeCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -538,6 +583,8 @@ namespace Task_3.ViewModels
             CycleRepeatModeCommand = new RelayCommand(CycleRepeatMode);
             ToggleShuffleCommand = new RelayCommand(() => IsShuffle = !IsShuffle);
             ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
+            ToggleThemeCommand = new RelayCommand(() => Theme = IsDarkTheme ? AppTheme.Light : AppTheme.Dark);
+            ToggleCompactModeCommand = new RelayCommand(() => IsCompactMode = !IsCompactMode);
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -682,12 +729,39 @@ namespace Task_3.ViewModels
                 NotifyRepeatModeChanged();
             }
 
+            if (!_hasUserModifiedTheme && _theme != state.Theme)
+            {
+                _theme = Enum.IsDefined(typeof(AppTheme), state.Theme) ? state.Theme : AppTheme.Light;
+                NotifyThemeChanged();
+            }
+
             WindowBounds restoredBounds = state.WindowBounds?.Normalize();
             if (restoredBounds != null)
             {
                 _windowBounds = restoredBounds;
                 WindowBoundsRestored?.Invoke(this, restoredBounds);
             }
+
+            if (!_hasUserModifiedCompactMode && _isCompactMode != state.IsCompactMode)
+            {
+                _isCompactMode = state.IsCompactMode;
+                NotifyCompactModeChanged();
+            }
+        }
+
+        private void NotifyThemeChanged()
+        {
+            OnPropertyChanged(nameof(Theme));
+            OnPropertyChanged(nameof(IsDarkTheme));
+            OnPropertyChanged(nameof(ThemeButtonGlyph));
+            OnPropertyChanged(nameof(ThemeButtonToolTip));
+        }
+
+        private void NotifyCompactModeChanged()
+        {
+            OnPropertyChanged(nameof(IsCompactMode));
+            OnPropertyChanged(nameof(CompactModeButtonGlyph));
+            OnPropertyChanged(nameof(CompactModeButtonToolTip));
         }
 
         private void RestoreSessionTrack(SessionState state)
@@ -769,7 +843,9 @@ namespace Task_3.ViewModels
                 Balance = Balance,
                 IsShuffle = IsShuffle,
                 RepeatMode = RepeatMode,
-                WindowBounds = _windowBounds?.Normalize()
+                WindowBounds = _windowBounds?.Normalize(),
+                Theme = Theme,
+                IsCompactMode = IsCompactMode
             }.Normalize();
         }
 

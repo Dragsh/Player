@@ -19,11 +19,15 @@ namespace Task_3.Views
     {
         private const double MarqueeSpeedPixelsPerSecond = 45.0;
         private const double MinMarqueeDurationSeconds = 6.0;
+        private const double NormalMinHeight = 400.0;
+        private const double CompactMinHeight = 120.0;
         private const string InternalTrackDragFormat = "Task_3.InternalTrackDrag";
 
         private readonly MainViewModel _viewModel;
         private bool _isSyncingSelection;
         private bool _restorePlaylistFocusOnNextSync;
+        private double _expandedWindowHeight = 450.0;
+        private bool _isCompactApplied;
         private Point _playlistDragStartPoint;
         private TrackItem _playlistDragCandidate;
 
@@ -33,15 +37,21 @@ namespace Task_3.Views
 
             InitializeComponent();
             DataContext = _viewModel;
+            _viewModel.PropertyChanged += ViewModel_PropertyChanged;
             _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested += ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
+
+            ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
 
             if (_viewModel.SelectedTrackCount > 0)
                 SyncListBoxSelectionFromViewModel();
 
             if (_viewModel.WindowBounds != null)
                 ApplyRestoredWindowBounds(_viewModel.WindowBounds);
+
+            if (_viewModel.IsCompactMode)
+                ApplyCompactMode(true);
 
             // Регистрируем с handledEventsToo=true, т.к. WPF Slider при IsMoveToPointEnabled=True
             // перехватывает PreviewMouseLeftButtonDown и выставляет e.Handled = true ещё до instance-обработчиков.
@@ -59,6 +69,7 @@ namespace Task_3.Views
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
@@ -399,6 +410,9 @@ namespace Task_3.Views
 
         private void FocusPlaylistSearch()
         {
+            if (_viewModel.IsCompactMode)
+                _viewModel.IsCompactMode = false;
+
             TxbPlaylistSearch.Focus();
             TxbPlaylistSearch.SelectAll();
         }
@@ -549,6 +563,52 @@ namespace Task_3.Views
                 LbxTreks.ScrollIntoView(track);
         }
 
+        private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.Theme))
+                ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
+            else if (e.PropertyName == nameof(MainViewModel.IsCompactMode))
+                ApplyCompactMode(_viewModel.IsCompactMode);
+        }
+
+        private void ApplyCompactMode(bool isCompact)
+        {
+            if (_isCompactApplied == isCompact)
+                return;
+
+            if (isCompact)
+            {
+                if (WindowState == WindowState.Maximized)
+                    WindowState = WindowState.Normal;
+
+                double currentHeight = ActualHeight > 0 ? ActualHeight : Height;
+                if (!double.IsNaN(currentHeight) && currentHeight >= NormalMinHeight)
+                    _expandedWindowHeight = currentHeight;
+
+                EqualizerPanel.Visibility = Visibility.Collapsed;
+                PlaylistGroupBox.Visibility = Visibility.Collapsed;
+                BottomStatusBar.Visibility = Visibility.Collapsed;
+                PlaylistRow.Height = GridLength.Auto;
+
+                MinHeight = CompactMinHeight;
+                SizeToContent = SizeToContent.Height;
+                _isCompactApplied = true;
+            }
+            else
+            {
+                SizeToContent = SizeToContent.Manual;
+                MinHeight = NormalMinHeight;
+                PlaylistRow.Height = new GridLength(1, GridUnitType.Star);
+
+                EqualizerPanel.Visibility = Visibility.Visible;
+                PlaylistGroupBox.Visibility = Visibility.Visible;
+                BottomStatusBar.Visibility = Visibility.Visible;
+
+                Height = Math.Max(NormalMinHeight, _expandedWindowHeight);
+                _isCompactApplied = false;
+            }
+        }
+
         private void ViewModel_WindowBoundsRestored(object sender, WindowBounds bounds)
         {
             ApplyRestoredWindowBounds(bounds);
@@ -570,13 +630,15 @@ namespace Task_3.Views
                 virtualScreen,
                 SystemParameters.WorkArea,
                 MinWidth,
-                MinHeight);
+                NormalMinHeight);
 
             if (constrained == null)
                 return;
 
+            _expandedWindowHeight = Math.Max(NormalMinHeight, constrained.Height);
             Width = constrained.Width;
-            Height = constrained.Height;
+            if (!_isCompactApplied)
+                Height = constrained.Height;
             Left = constrained.Left;
             Top = constrained.Top;
         }
@@ -586,13 +648,20 @@ namespace Task_3.Views
             if (WindowState == WindowState.Normal)
             {
                 double width = ActualWidth > 0 ? ActualWidth : Width;
-                double height = ActualHeight > 0 ? ActualHeight : Height;
+                double height = _isCompactApplied
+                    ? Math.Max(NormalMinHeight, _expandedWindowHeight)
+                    : (ActualHeight > 0 ? ActualHeight : Height);
                 return new WindowBounds(Left, Top, width, height).Normalize();
             }
 
             Rect restore = RestoreBounds;
             if (!restore.IsEmpty && restore.Width > 0 && restore.Height > 0)
-                return new WindowBounds(restore.Left, restore.Top, restore.Width, restore.Height).Normalize();
+            {
+                double height = _isCompactApplied
+                    ? Math.Max(NormalMinHeight, _expandedWindowHeight)
+                    : restore.Height;
+                return new WindowBounds(restore.Left, restore.Top, restore.Width, height).Normalize();
+            }
 
             return null;
         }

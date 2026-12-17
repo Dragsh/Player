@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FFF4F4F4"/>
+    <SolidColorBrush x:Key="SurfaceBackgroundBrush" Color="#FFFAFAFA"/>
+    <SolidColorBrush x:Key="ListBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="CoverPlaceholderBackgroundBrush" Color="#FFF0F0F0"/>
+    <SolidColorBrush x:Key="CoverBorderBrush" Color="#FFB0B0B0"/>
+
+    <SolidColorBrush x:Key="DisplayBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="DisplayBorderBrush" Color="#FF0000FF"/>
+    <SolidColorBrush x:Key="DisplayTimeForegroundBrush" Color="#FF000000"/>
+    <SolidColorBrush x:Key="DisplayMarqueeForegroundBrush" Color="#FF555555"/>
+
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FF222222"/>
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FF444444"/>
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#FF666666"/>
+    <SolidColorBrush x:Key="SubtleHintTextBrush" Color="#FF777777"/>
+    <SolidColorBrush x:Key="PlaceholderTextBrush" Color="#FF888888"/>
+
+    <SolidColorBrush x:Key="PanelBorderBrush" Color="#FFD0D0D0"/>
+    <SolidColorBrush x:Key="PlaylistBorderBrush" Color="#FF0000FF"/>
+
+    <SolidColorBrush x:Key="IconButtonBackgroundBrush" Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="IconButtonBorderBrush" Color="#00FFFFFF"/>
+    <SolidColorBrush x:Key="IconButtonHoverBackgroundBrush" Color="#FFE6F0FA"/>
+    <SolidColorBrush x:Key="IconButtonHoverBorderBrush" Color="#FF99C2EA"/>
+
+    <SolidColorBrush x:Key="ActionButtonBackgroundBrush" Color="#FFF4F4F4"/>
+    <SolidColorBrush x:Key="ActionButtonBorderBrush" Color="#FFB8B8B8"/>
+    <SolidColorBrush x:Key="ActionButtonForegroundBrush" Color="#FF333333"/>
+    <SolidColorBrush x:Key="ActionButtonHoverBackgroundBrush" Color="#FFE6F0FA"/>
+    <SolidColorBrush x:Key="ActionButtonHoverBorderBrush" Color="#FF99C2EA"/>
+
+    <SolidColorBrush x:Key="ActiveToggleBackgroundBrush" Color="#FFDCEEFF"/>
+    <SolidColorBrush x:Key="ActiveToggleBorderBrush" Color="#FF5B9BD5"/>
+    <SolidColorBrush x:Key="MuteActiveBackgroundBrush" Color="#FFFCE8E8"/>
+    <SolidColorBrush x:Key="MuteActiveBorderBrush" Color="#FFE08A8A"/>
+    <SolidColorBrush x:Key="MuteIconBrush" Color="#FF333333"/>
+
+    <SolidColorBrush x:Key="SliderAccentBrush" Color="#FF00FFFF"/>
+    <SolidColorBrush x:Key="TrackPlayingForegroundBrush" Color="#FF006400"/>
+
+    <SolidColorBrush x:Key="CounterBackgroundBrush" Color="#FF000000"/>
+    <SolidColorBrush x:Key="CounterForegroundBrush" Color="#FF90EE90"/>
+
+    <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="PopupBorderBrush" Color="#FF5B9BD5"/>
+
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFFFF"/>
+    <SolidColorBrush x:Key="InputForegroundBrush" Color="#FF222222"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#FFABADB3"/>
+</ResourceDictionary>

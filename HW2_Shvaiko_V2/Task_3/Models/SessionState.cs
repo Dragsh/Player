@@ -62,6 +62,10 @@ namespace Task_3.Models
 
         public WindowBounds WindowBounds { get; set; }
 
+        public AppTheme Theme { get; set; } = AppTheme.Light;
+
+        public bool IsCompactMode { get; set; }
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -75,7 +79,9 @@ namespace Task_3.Models
                 Balance = DefaultBalance,
                 IsShuffle = false,
                 RepeatMode = RepeatMode.Off,
-                WindowBounds = null
+                WindowBounds = null,
+                Theme = AppTheme.Light,
+                IsCompactMode = false
             };
         }
 
@@ -94,6 +100,9 @@ namespace Task_3.Models
             RepeatMode normalizedRepeatMode = Enum.IsDefined(typeof(RepeatMode), RepeatMode)
                 ? RepeatMode
                 : RepeatMode.Off;
+            AppTheme normalizedTheme = Enum.IsDefined(typeof(AppTheme), Theme)
+                ? Theme
+                : AppTheme.Light;
 
             return new SessionState
             {
@@ -106,7 +115,9 @@ namespace Task_3.Models
                 Balance = NormalizeClamped(Balance, -100.0, 100.0, DefaultBalance),
                 IsShuffle = IsShuffle,
                 RepeatMode = normalizedRepeatMode,
-                WindowBounds = WindowBounds?.Normalize()
+                WindowBounds = WindowBounds?.Normalize(),
+                Theme = normalizedTheme,
+                IsCompactMode = IsCompactMode
             };
         }
 

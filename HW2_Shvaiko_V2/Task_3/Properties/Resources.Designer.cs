@@ -61,6 +61,8 @@ namespace Task_3.Properties {
         public static string AudioFilesDialogFilter => ResourceManager.GetString(nameof(AudioFilesDialogFilter), resourceCulture);
         public static string AudioFilesDialogTitle => ResourceManager.GetString(nameof(AudioFilesDialogTitle), resourceCulture);
         public static string AudioFilesFilterLabel => ResourceManager.GetString(nameof(AudioFilesFilterLabel), resourceCulture);
+        public static string CompactModeToolTipCollapse => ResourceManager.GetString(nameof(CompactModeToolTipCollapse), resourceCulture);
+        public static string CompactModeToolTipExpand => ResourceManager.GetString(nameof(CompactModeToolTipExpand), resourceCulture);
         public static string CoverArtDefaultToolTip => ResourceManager.GetString(nameof(CoverArtDefaultToolTip), resourceCulture);
         public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
         public static string DuplicatesDialogTitle => ResourceManager.GetString(nameof(DuplicatesDialogTitle), resourceCulture);
@@ -95,6 +97,8 @@ namespace Task_3.Properties {
         public static string StatusNotPlaying => ResourceManager.GetString(nameof(StatusNotPlaying), resourceCulture);
         public static string StatusTrackErrorFormat => ResourceManager.GetString(nameof(StatusTrackErrorFormat), resourceCulture);
         public static string SuccessDialogTitle => ResourceManager.GetString(nameof(SuccessDialogTitle), resourceCulture);
+        public static string ThemeButtonToolTipDark => ResourceManager.GetString(nameof(ThemeButtonToolTipDark), resourceCulture);
+        public static string ThemeButtonToolTipLight => ResourceManager.GetString(nameof(ThemeButtonToolTipLight), resourceCulture);
         public static string TrackDetailsNotAvailable => ResourceManager.GetString(nameof(TrackDetailsNotAvailable), resourceCulture);
         public static string WarningDialogTitle => ResourceManager.GetString(nameof(WarningDialogTitle), resourceCulture);
     }
