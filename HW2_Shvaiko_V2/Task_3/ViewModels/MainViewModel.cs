@@ -71,11 +71,13 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedRepeat;
         private bool _hasUserModifiedTheme;
         private bool _hasUserModifiedCompactMode;
+        private bool _hasUserModifiedVisualizerMode;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
         private AppTheme _theme = AppTheme.Light;
         private bool _isCompactMode;
+        private VisualizerMode _visualizerMode = VisualizerMode.SpectrumAndLevel;
         private double _volume = SessionState.DefaultVolume;
         private double _lastNonZeroVolume = SessionState.DefaultVolume;
         private bool _isMuted;
@@ -406,6 +408,38 @@ namespace Task_3.ViewModels
             ? Resources.CompactModeToolTipExpand
             : Resources.CompactModeToolTipCollapse;
 
+        public VisualizerMode VisualizerMode
+        {
+            get => _visualizerMode;
+            set
+            {
+                VisualizerMode normalized = Enum.IsDefined(typeof(VisualizerMode), value)
+                    ? value
+                    : VisualizerMode.SpectrumAndLevel;
+                _hasUserModifiedVisualizerMode = true;
+                if (_visualizerMode == normalized) return;
+                _visualizerMode = normalized;
+                NotifyVisualizerModeChanged();
+            }
+        }
+
+        public string VisualizerModeToolTip
+        {
+            get
+            {
+                switch (_visualizerMode)
+                {
+                    case VisualizerMode.LevelOnly:
+                        return Resources.VisualizerModeLevelToolTip;
+                    case VisualizerMode.Off:
+                        return Resources.VisualizerModeOffToolTip;
+                    case VisualizerMode.SpectrumAndLevel:
+                    default:
+                        return Resources.VisualizerModeSpectrumToolTip;
+                }
+            }
+        }
+
         public double Balance
         {
             get => _audioPlayer.Balance;
@@ -485,6 +519,7 @@ namespace Task_3.ViewModels
         public ICommand ToggleMuteCommand { get; }
         public ICommand ToggleThemeCommand { get; }
         public ICommand ToggleCompactModeCommand { get; }
+        public ICommand CycleVisualizerModeCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -585,6 +620,7 @@ namespace Task_3.ViewModels
             ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
             ToggleThemeCommand = new RelayCommand(() => Theme = IsDarkTheme ? AppTheme.Light : AppTheme.Dark);
             ToggleCompactModeCommand = new RelayCommand(() => IsCompactMode = !IsCompactMode);
+            CycleVisualizerModeCommand = new RelayCommand(CycleVisualizerMode);
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -747,6 +783,42 @@ namespace Task_3.ViewModels
                 _isCompactMode = state.IsCompactMode;
                 NotifyCompactModeChanged();
             }
+
+            if (!_hasUserModifiedVisualizerMode && _visualizerMode != state.VisualizerMode)
+            {
+                _visualizerMode = Enum.IsDefined(typeof(VisualizerMode), state.VisualizerMode)
+                    ? state.VisualizerMode
+                    : VisualizerMode.SpectrumAndLevel;
+                NotifyVisualizerModeChanged();
+            }
+        }
+
+        private void CycleVisualizerMode()
+        {
+            switch (_visualizerMode)
+            {
+                case VisualizerMode.SpectrumAndLevel:
+                    VisualizerMode = VisualizerMode.LevelOnly;
+                    break;
+                case VisualizerMode.LevelOnly:
+                    VisualizerMode = VisualizerMode.Off;
+                    break;
+                case VisualizerMode.Off:
+                default:
+                    VisualizerMode = VisualizerMode.SpectrumAndLevel;
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Возвращает актуальный снимок спектра и уровня для визуализатора (или Empty при паузе/остановке/режиме Выкл).
+        /// </summary>
+        public AudioSpectrumSnapshot CaptureVisualizerSnapshot()
+        {
+            if (_disposed || !IsPlaying || _visualizerMode == VisualizerMode.Off)
+                return AudioSpectrumSnapshot.Empty;
+
+            return _audioPlayer.GetSpectrumSnapshot() ?? AudioSpectrumSnapshot.Empty;
         }
 
         private void NotifyThemeChanged()
@@ -762,6 +834,12 @@ namespace Task_3.ViewModels
             OnPropertyChanged(nameof(IsCompactMode));
             OnPropertyChanged(nameof(CompactModeButtonGlyph));
             OnPropertyChanged(nameof(CompactModeButtonToolTip));
+        }
+
+        private void NotifyVisualizerModeChanged()
+        {
+            OnPropertyChanged(nameof(VisualizerMode));
+            OnPropertyChanged(nameof(VisualizerModeToolTip));
         }
 
         private void RestoreSessionTrack(SessionState state)
@@ -845,7 +923,8 @@ namespace Task_3.ViewModels
                 RepeatMode = RepeatMode,
                 WindowBounds = _windowBounds?.Normalize(),
                 Theme = Theme,
-                IsCompactMode = IsCompactMode
+                IsCompactMode = IsCompactMode,
+                VisualizerMode = VisualizerMode
             }.Normalize();
         }
 

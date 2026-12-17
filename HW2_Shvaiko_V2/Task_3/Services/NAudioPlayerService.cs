@@ -20,6 +20,7 @@ namespace Task_3.Services
 
         private AudioFileReader _audioReader;
         private EqualizerSampleProvider _equalizer;
+        private AudioAnalyzerSampleProvider _analyzer;
         private WaveOutEvent _waveOut;
         private EventHandler<StoppedEventArgs> _playbackStoppedHandler;
 
@@ -103,6 +104,7 @@ namespace Task_3.Services
                     _audioReader.CurrentTime = clamped;
                     _equalizer?.ResetFilterState();
                     _equalizer?.ResetEndOfStream();
+                    _analyzer?.Reset();
                 }
 
                 RaisePositionChanged();
@@ -147,6 +149,15 @@ namespace Task_3.Services
                 _equalizer.SetBandGains(_equalizerBandGains);
         }
 
+        public AudioSpectrumSnapshot GetSpectrumSnapshot()
+        {
+            if (_disposed || !_hasMedia)
+                return AudioSpectrumSnapshot.Empty;
+
+            AudioAnalyzerSampleProvider analyzer = _analyzer;
+            return analyzer != null ? analyzer.CaptureSnapshot() : AudioSpectrumSnapshot.Empty;
+        }
+
         public void Load(string filePath)
         {
             if (_disposed) return;
@@ -173,8 +184,11 @@ namespace Task_3.Services
                 equalizer.SetBandGains(_equalizerBandGains);
                 equalizer.ResetFilterState();
 
+                var analyzer = new AudioAnalyzerSampleProvider(equalizer);
+
                 _audioReader = reader;
                 _equalizer = equalizer;
+                _analyzer = analyzer;
                 _hasMedia = true;
             }
             catch (Exception ex)
@@ -245,6 +259,7 @@ namespace Task_3.Services
 
                 _equalizer?.ResetFilterState();
                 _equalizer?.ResetEndOfStream();
+                _analyzer?.Reset();
             }
 
             RaisePositionChanged();
@@ -283,7 +298,7 @@ namespace Task_3.Services
 
             try
             {
-                waveOut.Init(_equalizer);
+                waveOut.Init((ISampleProvider)_analyzer ?? _equalizer);
             }
             catch
             {
@@ -364,13 +379,17 @@ namespace Task_3.Services
             }
 
             AudioFileReader reader;
+            AudioAnalyzerSampleProvider analyzer;
             lock (_streamLock)
             {
                 reader = _audioReader;
+                analyzer = _analyzer;
                 _audioReader = null;
                 _equalizer = null;
+                _analyzer = null;
             }
 
+            analyzer?.Reset();
             reader?.Dispose();
         }
 

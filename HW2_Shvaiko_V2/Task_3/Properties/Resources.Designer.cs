@@ -100,6 +100,10 @@ namespace Task_3.Properties {
         public static string ThemeButtonToolTipDark => ResourceManager.GetString(nameof(ThemeButtonToolTipDark), resourceCulture);
         public static string ThemeButtonToolTipLight => ResourceManager.GetString(nameof(ThemeButtonToolTipLight), resourceCulture);
         public static string TrackDetailsNotAvailable => ResourceManager.GetString(nameof(TrackDetailsNotAvailable), resourceCulture);
+        public static string VisualizerModeLevelToolTip => ResourceManager.GetString(nameof(VisualizerModeLevelToolTip), resourceCulture);
+        public static string VisualizerModeOffLabel => ResourceManager.GetString(nameof(VisualizerModeOffLabel), resourceCulture);
+        public static string VisualizerModeOffToolTip => ResourceManager.GetString(nameof(VisualizerModeOffToolTip), resourceCulture);
+        public static string VisualizerModeSpectrumToolTip => ResourceManager.GetString(nameof(VisualizerModeSpectrumToolTip), resourceCulture);
         public static string WarningDialogTitle => ResourceManager.GetString(nameof(WarningDialogTitle), resourceCulture);
     }
 }

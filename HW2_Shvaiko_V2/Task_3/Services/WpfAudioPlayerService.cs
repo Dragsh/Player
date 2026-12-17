@@ -73,6 +73,8 @@ namespace Task_3.Services
             Array.Copy(normalized, _equalizerBandGains, _equalizerBandGains.Length);
         }
 
+        public AudioSpectrumSnapshot GetSpectrumSnapshot() => AudioSpectrumSnapshot.Empty;
+
         public TimeSpan Position
         {
             get => !_disposed && _hasMedia ? _player.Position : TimeSpan.Zero;

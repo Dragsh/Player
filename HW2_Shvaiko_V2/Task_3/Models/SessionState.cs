@@ -66,6 +66,8 @@ namespace Task_3.Models
 
         public bool IsCompactMode { get; set; }
 
+        public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumAndLevel;
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -81,7 +83,8 @@ namespace Task_3.Models
                 RepeatMode = RepeatMode.Off,
                 WindowBounds = null,
                 Theme = AppTheme.Light,
-                IsCompactMode = false
+                IsCompactMode = false,
+                VisualizerMode = VisualizerMode.SpectrumAndLevel
             };
         }
 
@@ -103,6 +106,9 @@ namespace Task_3.Models
             AppTheme normalizedTheme = Enum.IsDefined(typeof(AppTheme), Theme)
                 ? Theme
                 : AppTheme.Light;
+            VisualizerMode normalizedVisualizerMode = Enum.IsDefined(typeof(VisualizerMode), VisualizerMode)
+                ? VisualizerMode
+                : VisualizerMode.SpectrumAndLevel;
 
             return new SessionState
             {
@@ -117,7 +123,8 @@ namespace Task_3.Models
                 RepeatMode = normalizedRepeatMode,
                 WindowBounds = WindowBounds?.Normalize(),
                 Theme = normalizedTheme,
-                IsCompactMode = IsCompactMode
+                IsCompactMode = IsCompactMode,
+                VisualizerMode = normalizedVisualizerMode
             };
         }
 

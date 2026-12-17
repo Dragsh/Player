@@ -1,11 +1,11 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-17  
-**Актуальная версия приложения:** `0.6.0-beta.1` (SemVer 2.0.0, единый источник — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs`)  
-**Актуальный коммит кода:** `main` (предыдущий — `3d91e0c`, текущие изменения — тёмная тема Winamp и мини-режим Window Shade `0.6.0-beta.1`)  
+**Актуальная версия приложения:** `0.7.0-beta.1` (SemVer 2.0.0, единый источник — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs`)  
+**Актуальный коммит кода:** `main` (предыдущий — `0d28f4a`, текущие изменения — визуализатор спектра FFT и стереоуровня L/R `0.7.0-beta.1`)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
-**Статус сборки и тестов:** Debug и Release собираются без ошибок; **132 / 132 тестов пройдено** (`vstest.console.exe`).
+**Статус сборки и тестов:** Debug и Release собираются без ошибок; **137 / 137 тестов пройдено** (`vstest.console.exe`).
 
 ---
 
@@ -19,19 +19,22 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── LightTheme.xaml                     # Словарь ресурсов светлой темы (семантические кисти)
 │   └── DarkWinampTheme.xaml                # Словарь ресурсов классической тёмной темы Winamp (графитовый корпус, зелёный LCD-дисплей, металлическая подложка под PNG-иконки)
 ├── Properties/
-│   ├── AssemblyInfo.cs                     # Единый источник версии SemVer 2.0.0 (`0.6.0-beta.1`): синхронизация AssemblyVersion / AssemblyFileVersion / AssemblyInformationalVersion + Product/Title = "Simple Winamp"
+│   ├── AssemblyInfo.cs                     # Единый источник версии SemVer 2.0.0 (`0.7.0-beta.1`): синхронизация AssemblyVersion / AssemblyFileVersion / AssemblyInformationalVersion + Product/Title = "Simple Winamp"
 │   └── Resources.resx / .Designer.cs       # Единые русскоязычные строковые ресурсы статусов, заголовков (`AppTitle`, `MainWindowTitleFormat`), подсказок и диалогов
 ├── Views/
-│   ├── MainWindow.xaml / .xaml.cs          # View-слой (Task_3.Views): привязки MVVM (`Title="{Binding WindowTitle}"`), динамические темы, мини-режим Window Shade (`Ctrl+M`), UI-жесты (Drag&Drop файлов/плейлистов и треков, поиск/сортировка/дубликаты/переупорядочивание, автопрокрутка, геометрия окна, эквалайзер, 3-режимный Repeat, Mute, обложка альбома и TrackDetailsPopup, горячие и мультимедиа-клавиши)
+│   ├── MainWindow.xaml / .xaml.cs          # View-слой (Task_3.Views): привязки MVVM (`Title="{Binding WindowTitle}"`), динамические темы, мини-режим Window Shade (`Ctrl+M`), LCD-визуализатор спектра (клик — смена режима, таймер 33 мс с автоостановкой), UI-жесты (Drag&Drop файлов/плейлистов и треков, поиск/сортировка/дубликаты/переупорядочивание, автопрокрутка, геометрия окна, эквалайзер, 3-режимный Repeat, Mute, обложка альбома и TrackDetailsPopup, горячие и мультимедиа-клавиши)
+│   ├── SpectrumVisualizerControl.cs        # Лёгкий FrameworkElement-визуализатор спектра (20 лог-полос FFT + градиент Winamp + падающие пики + L/R уровни), рисует в DrawingContext замороженными кистями с плавным затуханием
 │   └── ThemeManager.cs                     # Переключение MergedDictionaries (LightTheme.xaml / DarkWinampTheme.xaml) в реальном времени
 ├── Models/
 │   ├── AppTheme.cs                         # Перечисление тем оформления (`Light`, `Dark`)
+│   ├── VisualizerMode.cs                   # Режимы визуализатора (`SpectrumAndLevel`, `LevelOnly`, `Off`)
+│   ├── AudioSpectrumSnapshot.cs            # Неизменяемый снимок 20 частотных полос и стереоуровней L/R (`Empty` при простое)
 │   ├── TrackItem.cs                        # Доменная модель трека + Year/Genre, DisplayTitle/DisplayHeader/ToolTipText/NormalizeMetadata
 │   ├── TrackDetails.cs                     # Неизменяемый DTO расширенных тегов и встроенной обложки альбома (загружается по требованию)
 │   ├── PlayList.cs                         # Инкапсулированная коллекция треков (ReadOnlyObservableCollection<TrackItem>) + пакетное удаление, переупорядочивание, сортировка (`PlaylistSortField`), инверсия (`Reverse`) и поиск/удаление дубликатов
 │   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, RepeatMode { Off, All, One }, RestoreTrack, TogglePlayPause, RemoveDuplicates)
 │   ├── WindowBounds.cs                     # Сериализуемая геометрия окна + валидация видимости на мониторах (ConstrainToScreen)
-│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode, WindowBounds, Theme, IsCompactMode)
+│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode, WindowBounds, Theme, IsCompactMode, VisualizerMode)
 │   ├── EqualizerBandDefinition.cs          # Спецификация 5 полос эквалайзера (60, 230, 910, 3.6k, 14k Гц) и нормализация dB
 │   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom
 │   ├── EqualizerSettings.cs                # Сериализуемая модель настроек эквалайзера (IsEnabled, PresetName, BandGains)
@@ -39,9 +42,10 @@ HW2_Shvaiko_V2/Task_3/
 ├── Services/
 │   ├── IAppVersionProvider.cs              # Контракт чтения отображаемой SemVer-версии приложения (`DisplayVersion`)
 │   ├── AssemblyAppVersionProvider.cs       # Чтение и нормализация версии сборки (`AssemblyInformationalVersion` -> `AssemblyFileVersion` -> `AssemblyName.Version`, снятие `+build` и ведущей `v`)
-│   ├── IAudioPlayerService.cs              # Контракт аудиодвижка (IDisposable, громкость, баланс, эквалайзер, события MediaOpened/Ended/Failed/PositionChanged)
+│   ├── IAudioPlayerService.cs              # Контракт аудиодвижка (IDisposable, громкость, баланс, эквалайзер, GetSpectrumSnapshot, события MediaOpened/Ended/Failed/PositionChanged)
 │   ├── EqualizerSampleProvider.cs          # DSP-конвейер реального времени (5-полосный BiQuad PeakingEQ, плавное сглаживание Gain, мягкий лимитер, Volume/Balance)
-│   ├── NAudioPlayerService.cs              # Активная реализация аудиодвижка (AudioFileReader -> EqualizerSampleProvider -> WaveOutEvent + DispatcherTimer 200 мс)
+│   ├── AudioAnalyzerSampleProvider.cs      # Post-EQ потоковый анализатор (кольцевой буфер 1024 без аллокаций на аудиопотоке, FFT с окном Ханна, 20 лог-полос 40 Гц – 16 кГц и L/R пики по запросу UI)
+│   ├── NAudioPlayerService.cs              # Активная реализация аудиодвижка (AudioFileReader -> EqualizerSampleProvider -> AudioAnalyzerSampleProvider -> WaveOutEvent + DispatcherTimer 200 мс)
 │   ├── WpfAudioPlayerService.cs            # Резервная реализация на WPF MediaPlayer (сохранена для совместимости и тестов)
 │   ├── IPlaylistStorageService.cs          # Контракт хранения плейлиста (IsSupportedPlaylistFile) + PlaylistLoadResult
 │   ├── M3uPlaylistCodec.cs                 # Кодек чтения/записи M3U/M3U8 (#EXTM3U, #EXTINF, относительные пути, file:// URI, UTF-8/ANSI)
@@ -78,12 +82,13 @@ HW2_Shvaiko_V2/Task_3/
     ├── MuteAndModeShortcutsTests.cs        # Тесты Mute (сохранение громкости, автоснятие, персистентность IsMuted, BtnMute), аппаратной клавиши VolumeMute и контекстных клавиш M/R/S (unit + STA UI)
     ├── M3uPlaylistTests.cs                 # Тесты DurationFormatter.TryParse, M3U/M3U8 save/load (относительные пути, #EXTINF, file://, ANSI), Drag&Drop плейлистов и фильтров диалогов
     ├── AppVersioningTests.cs               # Тесты синхронизации SemVer-атрибутов сборки `Task_3`, нормализации/фолбэков `AssemblyAppVersionProvider`, `MainViewModel.WindowTitle` и STA UI-привязки заголовка окна
+    ├── SpectrumVisualizerTests.cs          # Тесты FFT-разделения частот/баланса/громкости/Reset, персистентности VisualizerMode (включая legacy XML), ViewModel-цикла, плавного затухания контрола и STA UI-размещения/кликов
     └── ThemeAndWindowShadeTests.cs         # Тесты персистентности Theme/IsCompactMode (включая legacy XML), ранних правок, живого переключения Light/Dark Winamp, сжатия/разворачивания Window Shade и сохранения развёрнутой высоты (unit + STA UI)
 ```
 
 ### Ключевые архитектурные инварианты и швы
 - **Composition Root в `App.xaml.cs`:** `Task_3.Views.MainWindow` принимает готовый `MainViewModel` через конструктор и не зависит от `Task_3.Services` и `System.IO`. В продакшене подключены `NAudioPlayerService`, `XmlPlaylistStorageService`, `XmlEqualizerSettingsService`, `XmlSessionStateService`, `FileErrorLogService`, `TagLibTrackMetadataService`, `WpfDialogService`, `AssemblyAppVersionProvider`.
-- **Версионирование SemVer 2.0.0 и политика коммитов (`AGENTS.md` + `.scratch/app-versioning/spec.md`):** единый источник версии — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs` (`0.MINOR.PATCH-beta.N`, сейчас `0.6.0-beta.1`, отображается в заголовке окна как `Simple Winamp — v0.6.0-beta.1`). Перед каждым коммитом с изменениями продакшн-кода `Task_3` синхронно обновляются все три атрибута (`AssemblyVersion`, `AssemblyFileVersion`, `AssemblyInformationalVersion`): `feat` → `0.(MINOR+1).0-beta.1`, `fix` → `0.MINOR.(PATCH+1)-beta.1`, `refactor`/`perf` → `0.MINOR.PATCH-beta.(N+1)`; `docs`/`test`/`chore` без правок продакшн-кода версию не меняют. Инвариант синхронности контролируется тестом `Task3Assembly_MetadataAndSemVerAttributes_AreValidAndSynchronized`.
+- **Версионирование SemVer 2.0.0 и политика коммитов (`AGENTS.md` + `.scratch/app-versioning/spec.md`):** единый источник версии — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs` (`0.MINOR.PATCH-beta.N`, сейчас `0.7.0-beta.1`, отображается в заголовке окна как `Simple Winamp — v0.7.0-beta.1`). Перед каждым коммитом с изменениями продакшн-кода `Task_3` синхронно обновляются все три атрибута (`AssemblyVersion`, `AssemblyFileVersion`, `AssemblyInformationalVersion`): `feat` → `0.(MINOR+1).0-beta.1`, `fix` → `0.MINOR.(PATCH+1)-beta.1`, `refactor`/`perf` → `0.MINOR.PATCH-beta.(N+1)`; `docs`/`test`/`chore` без правок продакшн-кода версию не меняют. Инвариант синхронности контролируется тестом `Task3Assembly_MetadataAndSemVerAttributes_AreValidAndSynchronized`.
 - **Чистый автомат переходов (`PlaybackSession`):** вся логика выбора следующего/предыдущего трека, `Shuffle` (с ограниченной историей до 500 записей), `RepeatMode { Off, All, One }`, пакетного удаления треков, восстановления после `MediaFailed`, `RestoreTrack(track, paused)` и `TogglePlayPause` изолирована от WPF и тестируется детерминированно.
 - **Защита коллекции (`PlayList`) и проекция поиска (`FilteredTracks`):** наружу отдаётся `ReadOnlyObservableCollection<TrackItem>`, что исключает изменение коллекции в обход переиндексации `Id`/`DisplayNumber` и `PlaybackSession`. Поиск работает поверх отдельной thread-safe проекции `FilteredTracks` (по названию, исполнителю, альбому, жанру и имени файла), не затрагивая основной список треков и не прерывая воспроизведение.
 - **Единые точки истины форматов, атомарная персистентность и локализация:** поддерживаемые аудиоформаты (`.mp3`, `.wav`, `.flac`, `.m4a`) заданы в `TagLibTrackMetadataService.SupportedExtensions`, а форматы плейлистов (`.xml`, `.m3u`, `.m3u8`) — в `XmlPlaylistStorageService.SupportedExtensions` + `M3uPlaylistCodec`. Все три дефолтных XML-хранилища (`playListSave.xml`, `equalizerSettings.xml`, `sessionState.xml`) лежат в `%LocalAppData%\SimpleWinamp\`, пишут через `.tmp` + `File.Replace` и запрещают DTD/XXE. Пользовательские тексты статусов и диалогов централизованы в `Properties\Resources.resx` на русском языке.
@@ -131,11 +136,16 @@ HW2_Shvaiko_V2/Task_3/
   - Добавлены `PlaylistSortField { Title, Artist, Album, Duration, Path }`, стабильная сортировка `PlayList.Sort`, инверсия `PlayList.Reverse`, поиск/удаление дубликатов по каноническому пути (`FindDuplicateMappings` / `RemoveDuplicates`) и бесшовный перенос активного трека и истории перемешивания в `PlaybackSession.RemoveDuplicates`.
   - В `MainViewModel` добавлены команды `SortByTitle/Artist/Album/Duration/Path`, `ReversePlaylistCommand`, `RemoveDuplicatesCommand` с ремаппингом выделения и локализованным подтверждением количества удалённых дубликатов; в `PlaylistToolbar` добавлена кнопка `BtnPlaylistActions` (`↕`) с меню `PlaylistActionsMenu`.
   - Добавлено 6 тестов в `PlaylistSortAndDedupTests.cs` (итого **129 / 129 тестов**).
-- **`0.6.0-beta.1` — Тёмная тема Winamp и компактный мини-режим (Window Shade)** (спецификация `.scratch/theme-and-window-shade/spec.md`):
+- `0d28f4a` (**`0.6.0-beta.1`**) — **Тёмная тема Winamp и компактный мини-режим (Window Shade)** (спецификация `.scratch/theme-and-window-shade/spec.md`):
   - Добавлены `AppTheme { Light, Dark }`, словари ресурсов `Themes/LightTheme.xaml` и `Themes/DarkWinampTheme.xaml`, менеджер тем `ThemeManager` и перевод всех кистей `App.xaml`/`MainWindow.xaml` на `{DynamicResource ...}` (плюс `Opacity`-анимация паузы).
   - Добавлены кнопки `BtnToggleTheme` (`Ctrl+T`) и `BtnToggleCompactMode` (`Ctrl+M`) в `PlaybackControlsBar`; мини-режим скрывает эквалайзер, плейлист и нижнюю панель, сжимает высоту окна и запоминает развёрнутую высоту (включая при закрытии в мини-режиме и при `Ctrl+F`).
   - Расширен `SessionState` полями `Theme` и `IsCompactMode` (обратно совместимо со старыми `sessionState.xml`).
   - Добавлено 3 теста в `ThemeAndWindowShadeTests.cs` (итого **132 / 132 тестов**).
+- **`0.7.0-beta.1` — Визуализатор спектра (FFT) и стереоуровня в реальном времени** (спецификация `.scratch/spectrum-visualizer/spec.md`):
+  - Добавлены `VisualizerMode { SpectrumAndLevel, LevelOnly, Off }`, `AudioSpectrumSnapshot`, `AudioAnalyzerSampleProvider` (post-`EqualizerSampleProvider` захват в кольцевой буфер 1024 без аллокаций на аудиопотоке, окно Ханна, 1024-точечный FFT в 20 логарифмических полос `40 Гц – 16 кГц` и L/R пики по запросу UI) и метод `IAudioPlayerService.GetSpectrumSnapshot()`.
+  - Добавлен кастомный `SpectrumVisualizerControl` (`OnRender` через `DrawingContext` с замороженными кистями, классический градиент Winamp зелёный → жёлтый → красный, падающие пиковые индикаторы, плавное затухание при паузе/остановке с автоостановкой таймера ~30 FPS при простое, минимизации и в режиме `Off`).
+  - В `MainWindow.xaml` встроена компактная LCD-полоса `VisualizerBorder` (`Height="36"`) над `SbProgress` (видна и в полном режиме, и в Window Shade); одиночный клик циклически переключает режимы, выбранный режим сохраняется в `sessionState.xml` с обратной совместимостью.
+  - Добавлено 5 тестов в `SpectrumVisualizerTests.cs` (итого **137 / 137 тестов**).
 
 ---
 
@@ -152,10 +162,9 @@ $vsRoot = & $vswhere -latest -products * -property installationPath
 
 ## 4. Следующие шаги (Backlog)
 
-> **Напоминание о версионировании (`AGENTS.md`):** текущая версия — `0.6.0-beta.1`. Следующий `feat`-коммит в продакшн-код `Task_3` должен синхронно поднять версию до `0.7.0-beta.1` (`AssemblyVersion("0.7.0.0")`, `AssemblyFileVersion("0.7.0.1")`, `AssemblyInformationalVersion("0.7.0-beta.1")`). Выход из беты (`1.0.0`) выполняется только по явному запросу пользователя.
+> **Напоминание о версионировании (`AGENTS.md`):** текущая версия — `0.7.0-beta.1`. Следующий `feat`-коммит в продакшн-код `Task_3` должен синхронно поднять версию до `0.8.0-beta.1` (`AssemblyVersion("0.8.0.0")`, `AssemblyFileVersion("0.8.0.1")`, `AssemblyInformationalVersion("0.8.0-beta.1")`). Выход из беты (`1.0.0`) выполняется только по явному запросу пользователя.
 
-Возможные направления дальнейшего развития (все запланированные пункты предыдущего backlog выполнены):
-1. **Визуализатор спектра (FFT) в реальном времени:** компактная полоса-анализатор частот поверх потока `NAudio` (`EqualizerSampleProvider` / tap-буфер + FFT) в стиле классического Winamp с поддержкой светлой и тёмной темы.
-2. **Системный трей и сворачивание в трей:** иконка в области уведомлений Windows с контекстным меню (`Play/Pause`, `Next`, `Previous`, `Выход`), опциональное сворачивание в трей и всплывающие уведомления о смене трека.
-3. **Редактор тегов трека (ID3/FLAC/M4A):** редактирование названия, исполнителя, альбома, года и жанра выбранного трека с сохранением через `TagLib#` и немедленным обновлением плейлиста.
-4. **Подготовка стабильного релиза `1.0.0`:** финальный сквозной прогон ручного чеклиста и переход с `0.x.y-beta.N` на `1.0.0` (строго по явному запросу пользователя).
+Возможные направления дальнейшего развития:
+1. **Системный трей и сворачивание в трей:** иконка в области уведомлений Windows с контекстным меню (`Play/Pause`, `Next`, `Previous`, `Выход`), опциональное сворачивание в трей и всплывающие уведомления о смене трека.
+2. **Редактор тегов трека (ID3/FLAC/M4A):** редактирование названия, исполнителя, альбома, года и жанра выбранного трека с сохранением через `TagLib#` и немедленным обновлением плейлиста.
+3. **Подготовка стабильного релиза `1.0.0`:** финальный сквозной прогон ручного чеклиста и переход с `0.x.y-beta.N` на `1.0.0` (строго по явному запросу пользователя).

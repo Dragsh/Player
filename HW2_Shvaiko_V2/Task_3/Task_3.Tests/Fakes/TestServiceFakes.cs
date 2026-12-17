@@ -71,6 +71,15 @@ namespace Task_3.Tests.Fakes
             Array.Copy(normalized, _equalizerBandGains, _equalizerBandGains.Length);
         }
 
+        public AudioSpectrumSnapshot SpectrumSnapshotToReturn { get; set; } = AudioSpectrumSnapshot.Empty;
+        public int GetSpectrumSnapshotCalls { get; private set; }
+
+        public AudioSpectrumSnapshot GetSpectrumSnapshot()
+        {
+            GetSpectrumSnapshotCalls++;
+            return HasMedia ? (SpectrumSnapshotToReturn ?? AudioSpectrumSnapshot.Empty) : AudioSpectrumSnapshot.Empty;
+        }
+
         public Func<string, string> FailLoadWithMessage { get; set; }
         public TimeSpan? AutoOpenDuration { get; set; }
 

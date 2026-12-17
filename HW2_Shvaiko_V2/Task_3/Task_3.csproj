@@ -106,10 +106,12 @@
       <DependentUpon>MainWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Views\SpectrumVisualizerControl.cs" />
     <Compile Include="Views\ThemeManager.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Models\AppTheme.cs" />
+    <Compile Include="Models\AudioSpectrumSnapshot.cs" />
     <Compile Include="Models\DurationFormatter.cs" />
     <Compile Include="Models\EqualizerBandDefinition.cs" />
     <Compile Include="Models\EqualizerPresets.cs" />
@@ -119,8 +121,10 @@
     <Compile Include="Models\SessionState.cs" />
     <Compile Include="Models\TrackDetails.cs" />
     <Compile Include="Models\TrackItem.cs" />
+    <Compile Include="Models\VisualizerMode.cs" />
     <Compile Include="Models\WindowBounds.cs" />
     <Compile Include="Services\AssemblyAppVersionProvider.cs" />
+    <Compile Include="Services\AudioAnalyzerSampleProvider.cs" />
     <Compile Include="Services\EqualizerSampleProvider.cs" />
     <Compile Include="Services\FileErrorLogService.cs" />
     <Compile Include="Services\IAppVersionProvider.cs" />

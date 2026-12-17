@@ -7,6 +7,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Threading;
 using Task_3.Models;
 using Task_3.ViewModels;
 
@@ -21,9 +22,11 @@ namespace Task_3.Views
         private const double MinMarqueeDurationSeconds = 6.0;
         private const double NormalMinHeight = 400.0;
         private const double CompactMinHeight = 120.0;
+        private const int VisualizerFrameIntervalMs = 33;
         private const string InternalTrackDragFormat = "Task_3.InternalTrackDrag";
 
         private readonly MainViewModel _viewModel;
+        private readonly DispatcherTimer _visualizerTimer;
         private bool _isSyncingSelection;
         private bool _restorePlaylistFocusOnNextSync;
         private double _expandedWindowHeight = 450.0;
@@ -42,6 +45,12 @@ namespace Task_3.Views
             _viewModel.ScrollToTrackRequested += ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
 
+            _visualizerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(VisualizerFrameIntervalMs)
+            };
+            _visualizerTimer.Tick += VisualizerTimer_Tick;
+
             ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
 
             if (_viewModel.SelectedTrackCount > 0)
@@ -52,6 +61,8 @@ namespace Task_3.Views
 
             if (_viewModel.IsCompactMode)
                 ApplyCompactMode(true);
+
+            SyncVisualizerTimerState();
 
             // Регистрируем с handledEventsToo=true, т.к. WPF Slider при IsMoveToPointEnabled=True
             // перехватывает PreviewMouseLeftButtonDown и выставляет e.Handled = true ещё до instance-обработчиков.
@@ -65,10 +76,18 @@ namespace Task_3.Views
         {
             UpdateMarqueeAnimation();
             await _viewModel.InitializeAsync();
+            SyncVisualizerTimerState();
+        }
+
+        private void Window_StateChanged(object sender, EventArgs e)
+        {
+            SyncVisualizerTimerState();
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            _visualizerTimer.Stop();
+            _visualizerTimer.Tick -= VisualizerTimer_Tick;
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
@@ -569,6 +588,57 @@ namespace Task_3.Views
                 ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
             else if (e.PropertyName == nameof(MainViewModel.IsCompactMode))
                 ApplyCompactMode(_viewModel.IsCompactMode);
+            else if (e.PropertyName == nameof(MainViewModel.IsPlaying) ||
+                     e.PropertyName == nameof(MainViewModel.PlaybackState) ||
+                     e.PropertyName == nameof(MainViewModel.VisualizerMode))
+                SyncVisualizerTimerState();
+        }
+
+        private void VisualizerBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_viewModel.CycleVisualizerModeCommand.CanExecute(null))
+                _viewModel.CycleVisualizerModeCommand.Execute(null);
+            e.Handled = true;
+        }
+
+        private void VisualizerTimer_Tick(object sender, EventArgs e)
+        {
+            if (WindowState == WindowState.Minimized || _viewModel.VisualizerMode == VisualizerMode.Off)
+            {
+                _visualizerTimer.Stop();
+                return;
+            }
+
+            AudioSpectrumSnapshot snapshot = _viewModel.CaptureVisualizerSnapshot();
+            bool hasEnergy = SpectrumVisualizer.UpdateFrame(snapshot, _viewModel.IsPlaying);
+            if (!_viewModel.IsPlaying && !hasEnergy)
+                _visualizerTimer.Stop();
+        }
+
+        private void SyncVisualizerTimerState()
+        {
+            if (WindowState == WindowState.Minimized)
+            {
+                _visualizerTimer.Stop();
+                return;
+            }
+
+            if (_viewModel.VisualizerMode == VisualizerMode.Off)
+            {
+                _visualizerTimer.Stop();
+                SpectrumVisualizer.Reset();
+                return;
+            }
+
+            if (_viewModel.IsPlaying || SpectrumVisualizer.HasActiveEnergy)
+            {
+                if (!_visualizerTimer.IsEnabled)
+                    _visualizerTimer.Start();
+            }
+            else
+            {
+                _visualizerTimer.Stop();
+            }
         }
 
         private void ApplyCompactMode(bool isCompact)

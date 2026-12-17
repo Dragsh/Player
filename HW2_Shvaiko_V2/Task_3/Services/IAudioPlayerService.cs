@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Task_3.Models;
 
 namespace Task_3.Services
 {
@@ -61,6 +62,11 @@ namespace Task_3.Services
 
         void SetEqualizerBandGain(int bandIndex, double gainDb);
         void SetEqualizerBandGains(IReadOnlyList<double> gainsDb);
+
+        /// <summary>
+        /// Возвращает актуальный снимок спектра FFT и стереоуровней L/R по запросу UI.
+        /// </summary>
+        AudioSpectrumSnapshot GetSpectrumSnapshot();
 
         void Load(string filePath);
         void Play();

@@ -52,4 +52,9 @@
     <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FF11151C"/>
     <SolidColorBrush x:Key="InputForegroundBrush" Color="#FFE2E8F0"/>
     <SolidColorBrush x:Key="InputBorderBrush" Color="#FF475468"/>
+
+    <SolidColorBrush x:Key="VisualizerBackgroundBrush" Color="#FF080C0A"/>
+    <SolidColorBrush x:Key="VisualizerGridBrush" Color="#3832C875"/>
+    <SolidColorBrush x:Key="VisualizerPeakCapBrush" Color="#FFE8FFF0"/>
+    <SolidColorBrush x:Key="VisualizerLabelBrush" Color="#FF68D391"/>
 </ResourceDictionary>

@@ -246,6 +246,18 @@
   <data name="TrackDetailsNotAvailable" xml:space="preserve">
     <value>—</value>
   </data>
+  <data name="VisualizerModeLevelToolTip" xml:space="preserve">
+    <value>Визуализатор: шкала уровня L/R (клик — выключить)</value>
+  </data>
+  <data name="VisualizerModeOffLabel" xml:space="preserve">
+    <value>Визуализатор выкл (клик — включить)</value>
+  </data>
+  <data name="VisualizerModeOffToolTip" xml:space="preserve">
+    <value>Визуализатор: выкл (клик — спектр и уровень)</value>
+  </data>
+  <data name="VisualizerModeSpectrumToolTip" xml:space="preserve">
+    <value>Визуализатор: спектр FFT и уровень L/R (клик — только уровень)</value>
+  </data>
   <data name="WarningDialogTitle" xml:space="preserve">
     <value>Внимание</value>
   </data>
