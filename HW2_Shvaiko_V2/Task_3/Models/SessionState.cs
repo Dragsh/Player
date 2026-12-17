@@ -72,6 +72,8 @@ namespace Task_3.Models
 
         public bool ShowTrackNotifications { get; set; } = true;
 
+        public int FadeDurationMs { get; set; } = AudioFadePresets.DefaultDurationMs;
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -90,7 +92,8 @@ namespace Task_3.Models
                 IsCompactMode = false,
                 VisualizerMode = VisualizerMode.SpectrumAndLevel,
                 MinimizeToTray = false,
-                ShowTrackNotifications = true
+                ShowTrackNotifications = true,
+                FadeDurationMs = AudioFadePresets.DefaultDurationMs
             };
         }
 
@@ -132,7 +135,8 @@ namespace Task_3.Models
                 IsCompactMode = IsCompactMode,
                 VisualizerMode = normalizedVisualizerMode,
                 MinimizeToTray = MinimizeToTray,
-                ShowTrackNotifications = ShowTrackNotifications
+                ShowTrackNotifications = ShowTrackNotifications,
+                FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs)
             };
         }
 

@@ -16,6 +16,7 @@ namespace Task_3.Services
         private readonly Dispatcher _dispatcher;
         private readonly DispatcherTimer _timer;
         private readonly object _streamLock = new object();
+        private readonly object _tailLock = new object();
         private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
 
         private AudioFileReader _audioReader;
@@ -23,15 +24,21 @@ namespace Task_3.Services
         private AudioAnalyzerSampleProvider _analyzer;
         private WaveOutEvent _waveOut;
         private EventHandler<StoppedEventArgs> _playbackStoppedHandler;
+        private DetachedFadeOutTail _activeFadeTail;
+        private string _loadedFullPath;
 
         private bool _hasMedia;
         private bool _userStopped;
         private bool _disposed;
         private int _loadGeneration;
         private int _activeGeneration;
+        private int _fadeOperationId;
+        private bool _isFadingOutToPause;
+        private bool _isFadingOutToStop;
         private double _volume = 50;
         private double _balance;
         private bool _equalizerEnabled = true;
+        private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
 
         public event EventHandler MediaOpened;
         public event EventHandler MediaEnded;
@@ -69,6 +76,12 @@ namespace Task_3.Services
                 if (!_disposed && _equalizer != null)
                     _equalizer.IsEnabled = _equalizerEnabled;
             }
+        }
+
+        public int FadeDurationMs
+        {
+            get => _fadeDurationMs;
+            set => _fadeDurationMs = AudioFadePresets.NormalizeDurationMs(value);
         }
 
         public IReadOnlyList<double> EqualizerBandGains =>
@@ -158,6 +171,19 @@ namespace Task_3.Services
             return analyzer != null ? analyzer.CaptureSnapshot() : AudioSpectrumSnapshot.Empty;
         }
 
+        public void FadeOut(int durationMs)
+        {
+            if (_disposed || !_hasMedia || _equalizer == null)
+                return;
+
+            int effectiveMs = durationMs > 0 ? Math.Min(durationMs, AudioFadePresets.MaxDurationMs) : 0;
+            if (effectiveMs <= 0)
+                return;
+
+            if (_waveOut != null && _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing)
+                _equalizer.StartFadeOut(effectiveMs);
+        }
+
         public void Load(string filePath)
         {
             if (_disposed) return;
@@ -169,9 +195,20 @@ namespace Task_3.Services
                 return;
             }
 
-            ReleasePlaybackResources();
+            bool canDetachTail = _fadeDurationMs > 0 &&
+                                 _waveOut != null &&
+                                 _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
+                                 !string.Equals(_loadedFullPath, fullPath, StringComparison.OrdinalIgnoreCase);
+
+            if (canDetachTail)
+                DetachCurrentStreamForFadeOut(Math.Min(_fadeDurationMs, 350));
+            else
+                ReleasePlaybackResources();
 
             _activeGeneration = ++_loadGeneration;
+            _fadeOperationId++;
+            _isFadingOutToPause = false;
+            _isFadingOutToStop = false;
             _userStopped = false;
 
             try
@@ -189,6 +226,7 @@ namespace Task_3.Services
                 _audioReader = reader;
                 _equalizer = equalizer;
                 _analyzer = analyzer;
+                _loadedFullPath = fullPath;
                 _hasMedia = true;
             }
             catch (Exception ex)
@@ -221,6 +259,23 @@ namespace Task_3.Services
                     }
                 }
 
+                _fadeOperationId++;
+                bool wasAlreadyPlaying = _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing;
+                _isFadingOutToPause = false;
+                _isFadingOutToStop = false;
+
+                if (_fadeDurationMs > 0)
+                {
+                    if (!wasAlreadyPlaying)
+                        _equalizer.SetFadeGainImmediate(0f);
+
+                    _equalizer.StartFadeIn(_fadeDurationMs);
+                }
+                else
+                {
+                    _equalizer.SetFadeGainImmediate(1f);
+                }
+
                 _userStopped = false;
                 _waveOut.Play();
                 _timer.Start();
@@ -237,6 +292,25 @@ namespace Task_3.Services
             if (_disposed || !_hasMedia)
                 return;
 
+            _fadeOperationId++;
+            int opId = _fadeOperationId;
+            int generation = _activeGeneration;
+
+            if (_fadeDurationMs > 0 &&
+                !_isFadingOutToPause &&
+                _waveOut != null &&
+                _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
+                _equalizer != null)
+            {
+                _isFadingOutToPause = true;
+                _isFadingOutToStop = false;
+                _equalizer.StartFadeOut(_fadeDurationMs, () => CompleteDeferredPause(opId, generation));
+                return;
+            }
+
+            _isFadingOutToPause = false;
+            _isFadingOutToStop = false;
+            _equalizer?.CancelFade();
             _timer.Stop();
             _waveOut?.Pause();
             RaisePositionChanged();
@@ -246,23 +320,29 @@ namespace Task_3.Services
         {
             if (_disposed) return;
 
-            _timer.Stop();
-            if (!_hasMedia) return;
+            _fadeOperationId++;
+            int opId = _fadeOperationId;
+            int generation = _activeGeneration;
 
-            _userStopped = true;
-            _waveOut?.Stop();
-
-            lock (_streamLock)
+            if (!_hasMedia)
             {
-                if (_audioReader != null)
-                    _audioReader.CurrentTime = TimeSpan.Zero;
-
-                _equalizer?.ResetFilterState();
-                _equalizer?.ResetEndOfStream();
-                _analyzer?.Reset();
+                _timer.Stop();
+                return;
             }
 
-            RaisePositionChanged();
+            if (_fadeDurationMs > 0 &&
+                !_isFadingOutToStop &&
+                _waveOut != null &&
+                _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
+                _equalizer != null)
+            {
+                _isFadingOutToStop = true;
+                _isFadingOutToPause = false;
+                _equalizer.StartFadeOut(_fadeDurationMs, () => CompleteDeferredStop(opId, generation));
+                return;
+            }
+
+            CompleteStopImmediate();
         }
 
         public void Unload()
@@ -353,9 +433,15 @@ namespace Task_3.Services
 
         private void ReleasePlaybackResources()
         {
+            DisposeActiveFadeTail();
+
             _timer.Stop();
             _hasMedia = false;
             _userStopped = true;
+            _isFadingOutToPause = false;
+            _isFadingOutToStop = false;
+            _fadeOperationId++;
+            _loadedFullPath = null;
 
             WaveOutEvent waveOut = _waveOut;
             EventHandler<StoppedEventArgs> handler = _playbackStoppedHandler;
@@ -380,9 +466,102 @@ namespace Task_3.Services
 
             AudioFileReader reader;
             AudioAnalyzerSampleProvider analyzer;
+            EqualizerSampleProvider equalizer;
             lock (_streamLock)
             {
                 reader = _audioReader;
+                analyzer = _analyzer;
+                equalizer = _equalizer;
+                _audioReader = null;
+                _equalizer = null;
+                _analyzer = null;
+            }
+
+            equalizer?.CancelFade();
+            analyzer?.Reset();
+            reader?.Dispose();
+        }
+
+        private void CompleteDeferredPause(int operationId, int generation)
+        {
+            void Finish()
+            {
+                if (_disposed || !_hasMedia || _activeGeneration != generation || _fadeOperationId != operationId)
+                    return;
+
+                _isFadingOutToPause = false;
+                _timer.Stop();
+                _waveOut?.Pause();
+                RaisePositionChanged();
+            }
+
+            MarshalToDispatcher(Finish);
+        }
+
+        private void CompleteDeferredStop(int operationId, int generation)
+        {
+            void Finish()
+            {
+                if (_disposed || !_hasMedia || _activeGeneration != generation || _fadeOperationId != operationId)
+                    return;
+
+                CompleteStopImmediate();
+            }
+
+            MarshalToDispatcher(Finish);
+        }
+
+        private void CompleteStopImmediate()
+        {
+            _isFadingOutToPause = false;
+            _isFadingOutToStop = false;
+            _timer.Stop();
+            if (!_hasMedia)
+                return;
+
+            _userStopped = true;
+            _waveOut?.Stop();
+
+            lock (_streamLock)
+            {
+                if (_audioReader != null)
+                    _audioReader.CurrentTime = TimeSpan.Zero;
+
+                _equalizer?.CancelFade(1f);
+                _equalizer?.ResetFilterState();
+                _equalizer?.ResetEndOfStream();
+                _analyzer?.Reset();
+            }
+
+            RaisePositionChanged();
+        }
+
+        private void DetachCurrentStreamForFadeOut(int fadeOutMs)
+        {
+            DisposeActiveFadeTail();
+
+            _timer.Stop();
+            _hasMedia = false;
+            _userStopped = true;
+            _isFadingOutToPause = false;
+            _isFadingOutToStop = false;
+            _loadedFullPath = null;
+
+            WaveOutEvent waveOut = _waveOut;
+            EventHandler<StoppedEventArgs> handler = _playbackStoppedHandler;
+            _waveOut = null;
+            _playbackStoppedHandler = null;
+
+            if (waveOut != null && handler != null)
+                waveOut.PlaybackStopped -= handler;
+
+            AudioFileReader reader;
+            EqualizerSampleProvider equalizer;
+            AudioAnalyzerSampleProvider analyzer;
+            lock (_streamLock)
+            {
+                reader = _audioReader;
+                equalizer = _equalizer;
                 analyzer = _analyzer;
                 _audioReader = null;
                 _equalizer = null;
@@ -390,7 +569,95 @@ namespace Task_3.Services
             }
 
             analyzer?.Reset();
-            reader?.Dispose();
+
+            if (waveOut == null || reader == null || equalizer == null)
+            {
+                waveOut?.Dispose();
+                reader?.Dispose();
+                return;
+            }
+
+            var tail = new DetachedFadeOutTail(waveOut, reader, equalizer);
+            lock (_tailLock)
+            {
+                _activeFadeTail = tail;
+            }
+
+            equalizer.StartFadeOut(fadeOutMs, () => DisposeFadeTailIfCurrent(tail));
+        }
+
+        private void DisposeActiveFadeTail()
+        {
+            DetachedFadeOutTail tail;
+            lock (_tailLock)
+            {
+                tail = _activeFadeTail;
+                _activeFadeTail = null;
+            }
+
+            tail?.Dispose();
+        }
+
+        private void DisposeFadeTailIfCurrent(DetachedFadeOutTail tail)
+        {
+            void Cleanup()
+            {
+                lock (_tailLock)
+                {
+                    if (ReferenceEquals(_activeFadeTail, tail))
+                        _activeFadeTail = null;
+                }
+
+                tail?.Dispose();
+            }
+
+            MarshalToDispatcher(Cleanup);
+        }
+
+        private void MarshalToDispatcher(Action action)
+        {
+            if (_dispatcher != null && !_dispatcher.HasShutdownStarted && !_dispatcher.CheckAccess())
+            {
+                _dispatcher.BeginInvoke(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+
+        private sealed class DetachedFadeOutTail : IDisposable
+        {
+            private readonly WaveOutEvent _waveOut;
+            private readonly AudioFileReader _reader;
+            private readonly EqualizerSampleProvider _equalizer;
+            private bool _disposed;
+
+            public DetachedFadeOutTail(WaveOutEvent waveOut, AudioFileReader reader, EqualizerSampleProvider equalizer)
+            {
+                _waveOut = waveOut;
+                _reader = reader;
+                _equalizer = equalizer;
+            }
+
+            public void Dispose()
+            {
+                if (_disposed)
+                    return;
+
+                _disposed = true;
+                _equalizer.CancelFade();
+                try
+                {
+                    _waveOut.Stop();
+                }
+                catch
+                {
+                }
+
+                _waveOut.Dispose();
+                _reader.Dispose();
+            }
         }
 
         private void RaisePositionChanged()

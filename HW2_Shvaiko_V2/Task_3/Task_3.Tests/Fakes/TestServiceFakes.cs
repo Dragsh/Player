@@ -45,6 +45,7 @@ namespace Task_3.Tests.Fakes
         public double Volume { get; set; } = 50;
         public double Balance { get; set; }
         public bool EqualizerEnabled { get; set; } = true;
+        public int FadeDurationMs { get; set; } = AudioFadePresets.DefaultDurationMs;
         public TimeSpan Position { get; set; }
         public TimeSpan Duration { get; set; }
         public bool HasMedia { get; set; }
@@ -73,6 +74,10 @@ namespace Task_3.Tests.Fakes
 
         public AudioSpectrumSnapshot SpectrumSnapshotToReturn { get; set; } = AudioSpectrumSnapshot.Empty;
         public int GetSpectrumSnapshotCalls { get; private set; }
+
+        public List<int> FadeOutCalls { get; } = new List<int>();
+
+        public void FadeOut(int durationMs) => FadeOutCalls.Add(durationMs);
 
         public AudioSpectrumSnapshot GetSpectrumSnapshot()
         {

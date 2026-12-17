@@ -21,6 +21,7 @@ namespace Task_3.Services
         private readonly IReadOnlyList<EqualizerBandDefinition> _bands;
         private readonly object _streamLock;
         private readonly object _eqLock = new object();
+        private readonly object _fadeLock = new object();
         private readonly int _channels;
         private readonly float _sampleRate;
         private readonly double[] _targetGains;
@@ -34,6 +35,13 @@ namespace Task_3.Services
         private float _volumeScale = 1.0f;
         private float _leftBalanceScale = 1.0f;
         private float _rightBalanceScale = 1.0f;
+        private float _fadeGain = 1.0f;
+        private float _fadeTargetGain = 1.0f;
+        private float _fadeStepPerFrame;
+        private int _fadeFramesRemaining;
+        private int _fadeGeneration;
+        private bool _isFading;
+        private Action _fadeCompletedCallback;
 
         public WaveFormat WaveFormat => _source.WaveFormat;
 
@@ -44,6 +52,28 @@ namespace Task_3.Services
         }
 
         public bool EndOfStreamReached => _endOfStreamReached;
+
+        public float CurrentFadeGain
+        {
+            get
+            {
+                lock (_fadeLock)
+                {
+                    return _fadeGain;
+                }
+            }
+        }
+
+        public bool IsFading
+        {
+            get
+            {
+                lock (_fadeLock)
+                {
+                    return _isFading;
+                }
+            }
+        }
 
         /// <summary>
         /// Громкость в диапазоне от 0 до 100.
@@ -159,6 +189,79 @@ namespace Task_3.Services
             _endOfStreamReached = false;
         }
 
+        public void SetFadeGainImmediate(float gain)
+        {
+            float clamped = Clamp01(gain);
+            lock (_fadeLock)
+            {
+                _fadeGeneration++;
+                _fadeGain = clamped;
+                _fadeTargetGain = clamped;
+                _fadeStepPerFrame = 0f;
+                _fadeFramesRemaining = 0;
+                _isFading = false;
+                _fadeCompletedCallback = null;
+            }
+        }
+
+        public void CancelFade(float? resetGain = null)
+        {
+            lock (_fadeLock)
+            {
+                _fadeGeneration++;
+                if (resetGain.HasValue)
+                    _fadeGain = Clamp01(resetGain.Value);
+
+                _fadeTargetGain = _fadeGain;
+                _fadeStepPerFrame = 0f;
+                _fadeFramesRemaining = 0;
+                _isFading = false;
+                _fadeCompletedCallback = null;
+            }
+        }
+
+        public void StartFadeIn(int durationMs)
+        {
+            StartFade(1.0f, durationMs, null);
+        }
+
+        public void StartFadeOut(int durationMs, Action onCompleted = null)
+        {
+            StartFade(0.0f, durationMs, onCompleted);
+        }
+
+        public void StartFade(float targetGain, int durationMs, Action onCompleted = null)
+        {
+            float clampedTarget = Clamp01(targetGain);
+            Action immediateCallback = null;
+
+            lock (_fadeLock)
+            {
+                _fadeGeneration++;
+                if (durationMs <= 0 || Math.Abs(_fadeGain - clampedTarget) <= 0.0001f)
+                {
+                    _fadeGain = clampedTarget;
+                    _fadeTargetGain = clampedTarget;
+                    _fadeStepPerFrame = 0f;
+                    _fadeFramesRemaining = 0;
+                    _isFading = false;
+                    _fadeCompletedCallback = null;
+                    immediateCallback = onCompleted;
+                }
+                else
+                {
+                    int totalFrames = Math.Max(1, (int)Math.Round(_sampleRate * (durationMs / 1000.0)));
+                    _fadeTargetGain = clampedTarget;
+                    _fadeFramesRemaining = totalFrames;
+                    _fadeStepPerFrame = (clampedTarget - _fadeGain) / totalFrames;
+                    _isFading = true;
+                    _fadeCompletedCallback = onCompleted;
+                }
+            }
+
+            immediateCallback?.Invoke();
+        }
+
         public int Read(float[] buffer, int offset, int count)
         {
             int samplesRead;
@@ -170,7 +273,38 @@ namespace Task_3.Services
             if (samplesRead == 0)
             {
                 _endOfStreamReached = true;
+                Action pendingOnEos = null;
+                lock (_fadeLock)
+                {
+                    if (_isFading)
+                    {
+                        _fadeGain = _fadeTargetGain;
+                        _fadeStepPerFrame = 0f;
+                        _fadeFramesRemaining = 0;
+                        _isFading = false;
+                        pendingOnEos = _fadeCompletedCallback;
+                        _fadeCompletedCallback = null;
+                    }
+                }
+
+                pendingOnEos?.Invoke();
                 return 0;
+            }
+
+            float fadeStartGain;
+            float fadeTarget;
+            float fadeStep;
+            int fadeFramesRemaining;
+            int fadeGeneration;
+            bool fading;
+            lock (_fadeLock)
+            {
+                fadeStartGain = _fadeGain;
+                fadeTarget = _fadeTargetGain;
+                fadeStep = _fadeStepPerFrame;
+                fadeFramesRemaining = _fadeFramesRemaining;
+                fadeGeneration = _fadeGeneration;
+                fading = _isFading;
             }
 
             bool applyEq = _isEnabled && _hasActiveGain;
@@ -178,9 +312,14 @@ namespace Task_3.Services
             float leftScale = _leftBalanceScale;
             float rightScale = _rightBalanceScale;
             bool applyGainOrBalance =
+                fading ||
+                Math.Abs(fadeStartGain - 1.0f) > 0.0001f ||
                 Math.Abs(volume - 1.0f) > 0.0001f ||
                 Math.Abs(leftScale - 1.0f) > 0.0001f ||
                 Math.Abs(rightScale - 1.0f) > 0.0001f;
+
+            float currentFade = fadeStartGain;
+            bool fadeReachedTarget = false;
 
             if (applyEq)
             {
@@ -203,6 +342,9 @@ namespace Task_3.Services
                         for (int n = processed; n < end; n++)
                         {
                             int channel = n % _channels;
+                            if (channel == 0 && fading)
+                                StepFadeEnvelope(ref currentFade, fadeTarget, fadeStep, ref fadeFramesRemaining, ref fading, ref fadeReachedTarget);
+
                             float sample = buffer[offset + n];
 
                             for (int band = 0; band < bandCount; band++)
@@ -211,7 +353,7 @@ namespace Task_3.Services
                                     sample = _filters[channel, band].Transform(sample);
                             }
 
-                            sample = ApplyVolumeAndBalance(sample, channel, volume, leftScale, rightScale);
+                            sample = ApplyVolumeAndBalance(sample, channel, volume * currentFade, leftScale, rightScale);
                             buffer[offset + n] = ApplySoftLimiter(sample);
                         }
 
@@ -227,7 +369,10 @@ namespace Task_3.Services
                 for (int n = 0; n < samplesRead; n++)
                 {
                     int channel = n % _channels;
-                    float sample = ApplyVolumeAndBalance(buffer[offset + n], channel, volume, leftScale, rightScale);
+                    if (channel == 0 && fading)
+                        StepFadeEnvelope(ref currentFade, fadeTarget, fadeStep, ref fadeFramesRemaining, ref fading, ref fadeReachedTarget);
+
+                    float sample = ApplyVolumeAndBalance(buffer[offset + n], channel, volume * currentFade, leftScale, rightScale);
                     buffer[offset + n] = ApplySoftLimiter(sample);
                 }
             }
@@ -242,7 +387,73 @@ namespace Task_3.Services
                 }
             }
 
+            Action completedCallback = null;
+            if (fadeStartGain != currentFade || fadeReachedTarget)
+            {
+                lock (_fadeLock)
+                {
+                    // Обновляем огибающую только если внешний поток не запустил новый fade во время этого Read().
+                    if (_isFading && _fadeGeneration == fadeGeneration)
+                    {
+                        _fadeGain = currentFade;
+                        _fadeFramesRemaining = fadeFramesRemaining;
+                        if (fadeReachedTarget)
+                        {
+                            _fadeGain = _fadeTargetGain;
+                            _fadeStepPerFrame = 0f;
+                            _fadeFramesRemaining = 0;
+                            _isFading = false;
+                            completedCallback = _fadeCompletedCallback;
+                            _fadeCompletedCallback = null;
+                        }
+                    }
+                }
+            }
+
+            completedCallback?.Invoke();
             return samplesRead;
+        }
+
+        private static void StepFadeEnvelope(
+            ref float currentFade,
+            float targetFade,
+            float stepPerFrame,
+            ref int framesRemaining,
+            ref bool isFading,
+            ref bool reachedTarget)
+        {
+            framesRemaining--;
+            if (framesRemaining <= 0)
+            {
+                currentFade = targetFade;
+                framesRemaining = 0;
+                isFading = false;
+                reachedTarget = true;
+                return;
+            }
+
+            float next = currentFade + stepPerFrame;
+            if ((stepPerFrame >= 0f && next >= targetFade) ||
+                (stepPerFrame <= 0f && next <= targetFade))
+            {
+                currentFade = targetFade;
+                framesRemaining = 0;
+                isFading = false;
+                reachedTarget = true;
+            }
+            else
+            {
+                currentFade = Clamp01(next);
+            }
+        }
+
+        private static float Clamp01(float value)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)
+                return 0f;
+            if (value >= 1f)
+                return 1f;
+            return value;
         }
 
         private float ApplyVolumeAndBalance(

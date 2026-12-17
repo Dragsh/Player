@@ -121,6 +121,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Models\AppTheme.cs" />
+    <Compile Include="Models\AudioFadePresets.cs" />
     <Compile Include="Models\AudioSpectrumSnapshot.cs" />
     <Compile Include="Models\DurationFormatter.cs" />
     <Compile Include="Models\EqualizerBandDefinition.cs" />

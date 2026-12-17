@@ -22,6 +22,7 @@ namespace Task_3.Services
         private double _volume = 50;
         private double _balance;
         private bool _equalizerEnabled = true;
+        private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
         private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
 
         public event EventHandler MediaOpened;
@@ -57,7 +58,17 @@ namespace Task_3.Services
             set => _equalizerEnabled = value;
         }
 
+        public int FadeDurationMs
+        {
+            get => _fadeDurationMs;
+            set => _fadeDurationMs = AudioFadePresets.NormalizeDurationMs(value);
+        }
+
         public IReadOnlyList<double> EqualizerBandGains => Array.AsReadOnly((double[])_equalizerBandGains.Clone());
+
+        public void FadeOut(int durationMs)
+        {
+        }
 
         public void SetEqualizerBandGain(int bandIndex, double gainDb)
         {

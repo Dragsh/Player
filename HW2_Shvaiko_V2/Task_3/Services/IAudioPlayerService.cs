@@ -56,12 +56,22 @@ namespace Task_3.Services
         /// </summary>
         IReadOnlyList<double> EqualizerBandGains { get; }
 
+        /// <summary>
+        /// Длительность плавного нарастания/затухания звука (Soft Fade) в миллисекундах (0 — выключено).
+        /// </summary>
+        int FadeDurationMs { get; set; }
+
         TimeSpan Position { get; set; }
         TimeSpan Duration { get; }
         bool HasMedia { get; }
 
         void SetEqualizerBandGain(int bandIndex, double gainDb);
         void SetEqualizerBandGains(IReadOnlyList<double> gainsDb);
+
+        /// <summary>
+        /// Запускает плавное затухание текущего воспроизведения за указанную длительность (например, перед срабатыванием таймера сна).
+        /// </summary>
+        void FadeOut(int durationMs);
 
         /// <summary>
         /// Возвращает актуальный снимок спектра FFT и стереоуровней L/R по запросу UI.

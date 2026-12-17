@@ -536,6 +536,13 @@
                                               Header="Уведомления о смене трека"
                                               IsCheckable="True"
                                               IsChecked="{Binding ShowTrackNotifications, Mode=TwoWay}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuAudioFade" Header="Плавный звук (Fade)">
+                                        <MenuItem x:Name="MenuFadeOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsFadeOff, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="0"/>
+                                        <MenuItem x:Name="MenuFade250" Header="250 мс (по умолчанию)" IsCheckable="True" IsChecked="{Binding IsFade250, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="250"/>
+                                        <MenuItem x:Name="MenuFade500" Header="500 мс" IsCheckable="True" IsChecked="{Binding IsFade500, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="500"/>
+                                        <MenuItem x:Name="MenuFade1000" Header="1000 мс" IsCheckable="True" IsChecked="{Binding IsFade1000, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="1000"/>
+                                    </MenuItem>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>

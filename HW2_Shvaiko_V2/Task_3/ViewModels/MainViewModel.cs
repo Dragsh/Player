@@ -76,6 +76,7 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedVisualizerMode;
         private bool _hasUserModifiedMinimizeToTray;
         private bool _hasUserModifiedShowTrackNotifications;
+        private bool _hasUserModifiedFadeDuration;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
@@ -84,6 +85,7 @@ namespace Task_3.ViewModels
         private VisualizerMode _visualizerMode = VisualizerMode.SpectrumAndLevel;
         private bool _minimizeToTray;
         private bool _showTrackNotifications = true;
+        private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
         private bool _isWindowHiddenToTray;
         private TrackItem _lastNotifiedTrack;
         private double _volume = SessionState.DefaultVolume;
@@ -488,6 +490,27 @@ namespace Task_3.ViewModels
 
         public string TrayOptionsToolTip => Resources.TrayOptionsToolTip;
 
+        public int FadeDurationMs
+        {
+            get => _fadeDurationMs;
+            set
+            {
+                int normalized = AudioFadePresets.NormalizeDurationMs(value);
+                _hasUserModifiedFadeDuration = true;
+                if (_fadeDurationMs == normalized && _audioPlayer.FadeDurationMs == normalized)
+                    return;
+
+                _fadeDurationMs = normalized;
+                _audioPlayer.FadeDurationMs = normalized;
+                NotifyFadeDurationChanged();
+            }
+        }
+
+        public bool IsFadeOff => _fadeDurationMs == AudioFadePresets.OffMs;
+        public bool IsFade250 => _fadeDurationMs == AudioFadePresets.ShortMs;
+        public bool IsFade500 => _fadeDurationMs == AudioFadePresets.MediumMs;
+        public bool IsFade1000 => _fadeDurationMs == AudioFadePresets.LongMs;
+
         public double Balance
         {
             get => _audioPlayer.Balance;
@@ -571,6 +594,7 @@ namespace Task_3.ViewModels
         public ICommand HideToTrayCommand { get; }
         public ICommand RestoreWindowCommand { get; }
         public ICommand RequestExitCommand { get; }
+        public ICommand SetFadeDurationCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -627,6 +651,8 @@ namespace Task_3.ViewModels
 
             _volume = Clamp(_audioPlayer.Volume, 0, 100);
             _lastNonZeroVolume = _volume > 0.0 ? _volume : SessionState.DefaultVolume;
+            _fadeDurationMs = AudioFadePresets.NormalizeDurationMs(_audioPlayer.FadeDurationMs);
+            _audioPlayer.FadeDurationMs = _fadeDurationMs;
 
             FilteredTracks = new ReadOnlyObservableCollection<TrackItem>(_filteredTracks);
             RebuildFilteredTracks();
@@ -679,6 +705,7 @@ namespace Task_3.ViewModels
             HideToTrayCommand = new RelayCommand(() => HideToTrayRequested?.Invoke(this, EventArgs.Empty), () => IsTrayAvailable);
             RestoreWindowCommand = new RelayCommand(() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty));
             RequestExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
+            SetFadeDurationCommand = new RelayCommand(SetFadeDurationFromParameter);
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -879,6 +906,17 @@ namespace Task_3.ViewModels
                 OnPropertyChanged(nameof(ShowTrackNotifications));
             }
 
+            if (!_hasUserModifiedFadeDuration)
+            {
+                int loadedFade = AudioFadePresets.NormalizeDurationMs(state.FadeDurationMs);
+                if (_fadeDurationMs != loadedFade || _audioPlayer.FadeDurationMs != loadedFade)
+                {
+                    _fadeDurationMs = loadedFade;
+                    _audioPlayer.FadeDurationMs = loadedFade;
+                    NotifyFadeDurationChanged();
+                }
+            }
+
             UpdateTrayIconState();
         }
 
@@ -929,6 +967,27 @@ namespace Task_3.ViewModels
         {
             OnPropertyChanged(nameof(VisualizerMode));
             OnPropertyChanged(nameof(VisualizerModeToolTip));
+        }
+
+        private void SetFadeDurationFromParameter(object parameter)
+        {
+            if (parameter is int intVal)
+            {
+                FadeDurationMs = intVal;
+                return;
+            }
+
+            if (parameter is string strVal && int.TryParse(strVal, out int parsed))
+                FadeDurationMs = parsed;
+        }
+
+        private void NotifyFadeDurationChanged()
+        {
+            OnPropertyChanged(nameof(FadeDurationMs));
+            OnPropertyChanged(nameof(IsFadeOff));
+            OnPropertyChanged(nameof(IsFade250));
+            OnPropertyChanged(nameof(IsFade500));
+            OnPropertyChanged(nameof(IsFade1000));
         }
 
         private void RestoreSessionTrack(SessionState state)
@@ -1015,7 +1074,8 @@ namespace Task_3.ViewModels
                 IsCompactMode = IsCompactMode,
                 VisualizerMode = VisualizerMode,
                 MinimizeToTray = MinimizeToTray,
-                ShowTrackNotifications = ShowTrackNotifications
+                ShowTrackNotifications = ShowTrackNotifications,
+                FadeDurationMs = FadeDurationMs
             }.Normalize();
         }
 
