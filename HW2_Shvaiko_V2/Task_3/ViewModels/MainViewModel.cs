@@ -22,6 +22,9 @@ namespace Task_3.ViewModels
     {
         public const double DefaultSeekStepSeconds = 5.0;
         public const double DefaultVolumeStep = 5.0;
+        public const int MinSleepTimerMinutes = 1;
+        public const int MaxSleepTimerMinutes = 480;
+        public const int SleepTimerPreFadeSeconds = 3;
 
         private const string DefaultBitRate = "000";
         private const string DefaultKhz = "00,0";
@@ -77,6 +80,7 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedMinimizeToTray;
         private bool _hasUserModifiedShowTrackNotifications;
         private bool _hasUserModifiedFadeDuration;
+        private bool _hasUserModifiedSleepTimerAction;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
@@ -86,6 +90,11 @@ namespace Task_3.ViewModels
         private bool _minimizeToTray;
         private bool _showTrackNotifications = true;
         private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
+        private SleepTimerMode _sleepTimerMode = SleepTimerMode.Off;
+        private SleepTimerAction _sleepTimerAction = SleepTimerAction.Pause;
+        private DateTime? _sleepTimerTargetUtc;
+        private TimeSpan _sleepTimerRemaining = TimeSpan.Zero;
+        private bool _sleepTimerFadeTriggered;
         private bool _isWindowHiddenToTray;
         private TrackItem _lastNotifiedTrack;
         private double _volume = SessionState.DefaultVolume;
@@ -511,6 +520,62 @@ namespace Task_3.ViewModels
         public bool IsFade500 => _fadeDurationMs == AudioFadePresets.MediumMs;
         public bool IsFade1000 => _fadeDurationMs == AudioFadePresets.LongMs;
 
+        public SleepTimerMode SleepTimerMode => _sleepTimerMode;
+
+        public SleepTimerAction SleepTimerAction
+        {
+            get => _sleepTimerAction;
+            set
+            {
+                SleepTimerAction normalized = Enum.IsDefined(typeof(SleepTimerAction), value)
+                    ? value
+                    : SleepTimerAction.Pause;
+                _hasUserModifiedSleepTimerAction = true;
+                if (_sleepTimerAction == normalized)
+                    return;
+
+                _sleepTimerAction = normalized;
+                NotifySleepTimerStateChanged();
+            }
+        }
+
+        public bool IsSleepTimerActive => _sleepTimerMode != SleepTimerMode.Off;
+        public bool IsSleepTimerCountdown => _sleepTimerMode == SleepTimerMode.Countdown;
+        public bool IsSleepTimerAfterCurrentTrack => _sleepTimerMode == SleepTimerMode.AfterCurrentTrack;
+        public bool IsSleepActionPause => _sleepTimerAction == SleepTimerAction.Pause;
+        public bool IsSleepActionStop => _sleepTimerAction == SleepTimerAction.Stop;
+        public bool IsSleepActionExit => _sleepTimerAction == SleepTimerAction.Exit;
+        public TimeSpan SleepTimerRemaining => _sleepTimerRemaining;
+
+        public string SleepTimerBadgeText
+        {
+            get
+            {
+                if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+                    return Resources.SleepTimerAfterTrackBadge;
+
+                if (_sleepTimerMode == SleepTimerMode.Countdown && _sleepTimerRemaining > TimeSpan.Zero)
+                    return DurationFormatter.Format(_sleepTimerRemaining);
+
+                return string.Empty;
+            }
+        }
+
+        public string SleepTimerToolTip
+        {
+            get
+            {
+                string actionLabel = GetSleepTimerActionLabel(_sleepTimerAction);
+                if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+                    return string.Format(Resources.SleepTimerAfterTrackToolTipFormat, actionLabel);
+
+                if (_sleepTimerMode == SleepTimerMode.Countdown)
+                    return string.Format(Resources.SleepTimerCountdownToolTipFormat, DurationFormatter.Format(_sleepTimerRemaining), actionLabel);
+
+                return Resources.SleepTimerDefaultToolTip;
+            }
+        }
+
         public double Balance
         {
             get => _audioPlayer.Balance;
@@ -595,6 +660,11 @@ namespace Task_3.ViewModels
         public ICommand RestoreWindowCommand { get; }
         public ICommand RequestExitCommand { get; }
         public ICommand SetFadeDurationCommand { get; }
+        public ICommand StartSleepTimerMinutesCommand { get; }
+        public ICommand StartCustomSleepTimerCommand { get; }
+        public ICommand StartSleepTimerAfterTrackCommand { get; }
+        public ICommand CancelSleepTimerCommand { get; }
+        public ICommand SetSleepTimerActionCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -684,6 +754,8 @@ namespace Task_3.ViewModels
             StopCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+                    CancelSleepTimer();
                 ApplyTransition(_session.Stop());
             }, () => _session.CurrentTrack != null);
             NextCommand = new RelayCommand(() =>
@@ -706,6 +778,11 @@ namespace Task_3.ViewModels
             RestoreWindowCommand = new RelayCommand(() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty));
             RequestExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
             SetFadeDurationCommand = new RelayCommand(SetFadeDurationFromParameter);
+            StartSleepTimerMinutesCommand = new RelayCommand(StartSleepTimerFromParameter);
+            StartCustomSleepTimerCommand = new RelayCommand(StartCustomSleepTimer);
+            StartSleepTimerAfterTrackCommand = new RelayCommand(StartSleepTimerAfterCurrentTrack);
+            CancelSleepTimerCommand = new RelayCommand(CancelSleepTimer, () => IsSleepTimerActive);
+            SetSleepTimerActionCommand = new RelayCommand(SetSleepTimerActionFromParameter);
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -917,6 +994,18 @@ namespace Task_3.ViewModels
                 }
             }
 
+            if (!_hasUserModifiedSleepTimerAction)
+            {
+                SleepTimerAction loadedSleepAction = Enum.IsDefined(typeof(SleepTimerAction), state.SleepTimerDefaultAction)
+                    ? state.SleepTimerDefaultAction
+                    : SleepTimerAction.Pause;
+                if (_sleepTimerAction != loadedSleepAction)
+                {
+                    _sleepTimerAction = loadedSleepAction;
+                    NotifySleepTimerStateChanged();
+                }
+            }
+
             UpdateTrayIconState();
         }
 
@@ -988,6 +1077,187 @@ namespace Task_3.ViewModels
             OnPropertyChanged(nameof(IsFade250));
             OnPropertyChanged(nameof(IsFade500));
             OnPropertyChanged(nameof(IsFade1000));
+        }
+
+        public void StartSleepTimer(TimeSpan duration, DateTime? utcNow = null)
+        {
+            if (_disposed || duration <= TimeSpan.Zero)
+                return;
+
+            DateTime now = utcNow ?? DateTime.UtcNow;
+            _sleepTimerMode = SleepTimerMode.Countdown;
+            _sleepTimerTargetUtc = now.Add(duration);
+            _sleepTimerRemaining = duration;
+            _sleepTimerFadeTriggered = false;
+            NotifySleepTimerStateChanged();
+        }
+
+        public void StartSleepTimerAfterCurrentTrack()
+        {
+            if (_disposed)
+                return;
+
+            _sleepTimerMode = SleepTimerMode.AfterCurrentTrack;
+            _sleepTimerTargetUtc = null;
+            _sleepTimerRemaining = TimeSpan.Zero;
+            _sleepTimerFadeTriggered = false;
+            NotifySleepTimerStateChanged();
+        }
+
+        public void CancelSleepTimer()
+        {
+            if (_sleepTimerMode == SleepTimerMode.Off && _sleepTimerRemaining == TimeSpan.Zero)
+                return;
+
+            _sleepTimerMode = SleepTimerMode.Off;
+            _sleepTimerTargetUtc = null;
+            _sleepTimerRemaining = TimeSpan.Zero;
+            _sleepTimerFadeTriggered = false;
+            NotifySleepTimerStateChanged();
+        }
+
+        public void TickSleepTimer(DateTime? utcNow = null)
+        {
+            if (_disposed || _sleepTimerMode != SleepTimerMode.Countdown || !_sleepTimerTargetUtc.HasValue)
+                return;
+
+            DateTime now = utcNow ?? DateTime.UtcNow;
+            TimeSpan remaining = _sleepTimerTargetUtc.Value - now;
+
+            if (remaining <= TimeSpan.Zero)
+            {
+                ExecuteSleepTimerExpiration(fromTrackEnd: false);
+                return;
+            }
+
+            _sleepTimerRemaining = remaining;
+
+            if (!_sleepTimerFadeTriggered &&
+                remaining.TotalSeconds <= SleepTimerPreFadeSeconds &&
+                _fadeDurationMs > 0 &&
+                IsPlaying)
+            {
+                _sleepTimerFadeTriggered = true;
+                int fadeMs = Math.Max(500, (int)Math.Round(remaining.TotalMilliseconds));
+                _audioPlayer.FadeOut(fadeMs);
+            }
+
+            OnPropertyChanged(nameof(SleepTimerRemaining));
+            OnPropertyChanged(nameof(SleepTimerBadgeText));
+            OnPropertyChanged(nameof(SleepTimerToolTip));
+            UpdateTrayIconState();
+        }
+
+        public static string ValidateCustomSleepMinutes(string input)
+        {
+            string trimmed = (input ?? string.Empty).Trim();
+            if (!int.TryParse(trimmed, out int minutes) ||
+                minutes < MinSleepTimerMinutes ||
+                minutes > MaxSleepTimerMinutes)
+            {
+                return Resources.SleepTimerCustomMinutesError;
+            }
+
+            return string.Empty;
+        }
+
+        private void StartSleepTimerFromParameter(object parameter)
+        {
+            int minutes = 0;
+            if (parameter is int intVal)
+                minutes = intVal;
+            else if (parameter is string strVal)
+                int.TryParse(strVal, out minutes);
+
+            if (minutes >= MinSleepTimerMinutes && minutes <= MaxSleepTimerMinutes)
+                StartSleepTimer(TimeSpan.FromMinutes(minutes));
+        }
+
+        private void StartCustomSleepTimer()
+        {
+            string result = _dialogService.PromptText(
+                Resources.SleepTimerCustomPromptTitle,
+                Resources.SleepTimerCustomPromptLabel,
+                "30",
+                ValidateCustomSleepMinutes);
+
+            if (string.IsNullOrWhiteSpace(result))
+                return;
+
+            if (int.TryParse(result.Trim(), out int minutes) &&
+                minutes >= MinSleepTimerMinutes &&
+                minutes <= MaxSleepTimerMinutes)
+            {
+                StartSleepTimer(TimeSpan.FromMinutes(minutes));
+            }
+        }
+
+        private void SetSleepTimerActionFromParameter(object parameter)
+        {
+            if (parameter is SleepTimerAction action)
+            {
+                SleepTimerAction = action;
+                return;
+            }
+
+            if (parameter is string text && Enum.TryParse(text, ignoreCase: true, out SleepTimerAction parsed))
+                SleepTimerAction = parsed;
+        }
+
+        private void ExecuteSleepTimerExpiration(bool fromTrackEnd)
+        {
+            SleepTimerAction action = _sleepTimerAction;
+            CancelSleepTimer();
+
+            switch (action)
+            {
+                case SleepTimerAction.Exit:
+                    ExitRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+
+                case SleepTimerAction.Stop:
+                    ApplyTransition(_session.Stop());
+                    break;
+
+                case SleepTimerAction.Pause:
+                default:
+                    if (fromTrackEnd)
+                        ApplyTransition(_session.Stop());
+                    else if (IsPlaying)
+                        ApplyTransition(_session.Pause());
+                    break;
+            }
+        }
+
+        private void NotifySleepTimerStateChanged()
+        {
+            OnPropertyChanged(nameof(SleepTimerMode));
+            OnPropertyChanged(nameof(SleepTimerAction));
+            OnPropertyChanged(nameof(IsSleepTimerActive));
+            OnPropertyChanged(nameof(IsSleepTimerCountdown));
+            OnPropertyChanged(nameof(IsSleepTimerAfterCurrentTrack));
+            OnPropertyChanged(nameof(IsSleepActionPause));
+            OnPropertyChanged(nameof(IsSleepActionStop));
+            OnPropertyChanged(nameof(IsSleepActionExit));
+            OnPropertyChanged(nameof(SleepTimerRemaining));
+            OnPropertyChanged(nameof(SleepTimerBadgeText));
+            OnPropertyChanged(nameof(SleepTimerToolTip));
+            (CancelSleepTimerCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            UpdateTrayIconState();
+        }
+
+        private static string GetSleepTimerActionLabel(SleepTimerAction action)
+        {
+            switch (action)
+            {
+                case SleepTimerAction.Stop:
+                    return Resources.SleepTimerActionStopLabel;
+                case SleepTimerAction.Exit:
+                    return Resources.SleepTimerActionExitLabel;
+                case SleepTimerAction.Pause:
+                default:
+                    return Resources.SleepTimerActionPauseLabel;
+            }
         }
 
         private void RestoreSessionTrack(SessionState state)
@@ -1075,7 +1345,8 @@ namespace Task_3.ViewModels
                 VisualizerMode = VisualizerMode,
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
-                FadeDurationMs = FadeDurationMs
+                FadeDurationMs = FadeDurationMs,
+                SleepTimerDefaultAction = SleepTimerAction
             }.Normalize();
         }
 
@@ -1611,6 +1882,8 @@ namespace Task_3.ViewModels
         private void ClearPlaylist()
         {
             _hasUserModifiedPlaylist = true;
+            if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+                CancelSleepTimer();
             ApplyTransition(_session.Clear());
         }
 
@@ -2278,7 +2551,10 @@ namespace Task_3.ViewModels
             if (_disposed || _trayIcon == null)
                 return;
 
-            string toolTip = TrayIconState.FormatToolTip(Resources.AppTitle, _session.CurrentTrack, _session.State);
+            string baseToolTip = TrayIconState.FormatToolTip(Resources.AppTitle, _session.CurrentTrack, _session.State);
+            string toolTip = IsSleepTimerActive && !string.IsNullOrWhiteSpace(SleepTimerBadgeText)
+                ? TrayIconState.TruncateToolTip($"{baseToolTip} [⏱ {SleepTimerBadgeText}]")
+                : baseToolTip;
             var state = new TrayIconState(
                 isVisible: true,
                 toolTipText: toolTip,
@@ -2457,6 +2733,12 @@ namespace Task_3.ViewModels
             _isDraggingProgress = false;
             _seekTrack = null;
 
+            if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+            {
+                ExecuteSleepTimerExpiration(fromTrackEnd: true);
+                return;
+            }
+
             int maxAttempts = Math.Max(1, _playList.Tracks.Count);
             var attemptedTracks = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
 
@@ -2514,6 +2796,12 @@ namespace Task_3.ViewModels
             _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
             _seekTrack = null;
+
+            if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+            {
+                ExecuteSleepTimerExpiration(fromTrackEnd: true);
+                return;
+            }
             _lastNotifiedTrack = null;
             _session.HandleMediaFailed();
             ProgressMaximum = 0;

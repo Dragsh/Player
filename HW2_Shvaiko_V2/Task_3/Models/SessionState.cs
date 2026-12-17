@@ -74,6 +74,8 @@ namespace Task_3.Models
 
         public int FadeDurationMs { get; set; } = AudioFadePresets.DefaultDurationMs;
 
+        public SleepTimerAction SleepTimerDefaultAction { get; set; } = SleepTimerAction.Pause;
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -93,7 +95,8 @@ namespace Task_3.Models
                 VisualizerMode = VisualizerMode.SpectrumAndLevel,
                 MinimizeToTray = false,
                 ShowTrackNotifications = true,
-                FadeDurationMs = AudioFadePresets.DefaultDurationMs
+                FadeDurationMs = AudioFadePresets.DefaultDurationMs,
+                SleepTimerDefaultAction = SleepTimerAction.Pause
             };
         }
 
@@ -118,6 +121,9 @@ namespace Task_3.Models
             VisualizerMode normalizedVisualizerMode = Enum.IsDefined(typeof(VisualizerMode), VisualizerMode)
                 ? VisualizerMode
                 : VisualizerMode.SpectrumAndLevel;
+            SleepTimerAction normalizedSleepAction = Enum.IsDefined(typeof(SleepTimerAction), SleepTimerDefaultAction)
+                ? SleepTimerDefaultAction
+                : SleepTimerAction.Pause;
 
             return new SessionState
             {
@@ -136,7 +142,8 @@ namespace Task_3.Models
                 VisualizerMode = normalizedVisualizerMode,
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
-                FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs)
+                FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs),
+                SleepTimerDefaultAction = normalizedSleepAction
             };
         }
 

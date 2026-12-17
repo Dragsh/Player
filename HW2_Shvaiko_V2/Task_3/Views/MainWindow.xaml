@@ -498,6 +498,72 @@
                                 Command="{Binding ToggleCompactModeCommand}"
                                 ToolTip="{Binding CompactModeButtonToolTip}"/>
 
+                        <Button x:Name="BtnSleepTimer"
+                                Height="24"
+                                MinWidth="24"
+                                Padding="4,2"
+                                Margin="2,0,0,0"
+                                Click="BtnSleepTimer_Click"
+                                ToolTip="{Binding SleepTimerToolTip}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource EqualizerButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSleepTimerActive}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ActiveToggleBackgroundBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ActiveToggleBorderBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                    <Canvas Width="16" Height="16">
+                                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="12" Height="12"
+                                                 Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                                 StrokeThickness="1.5"/>
+                                        <Path Data="M 8,4.6 L 8,8.2 L 10.8,9.6"
+                                              Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                              StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="TxbSleepTimerBadge"
+                                           Text="{Binding SleepTimerBadgeText}"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource ActionButtonForegroundBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="3,0,0,0"
+                                           Visibility="{Binding IsSleepTimerActive, Converter={StaticResource BoolToVis}}"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="SleepTimerMenu">
+                                    <MenuItem x:Name="MenuSleep15" Header="15 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="15"/>
+                                    <MenuItem x:Name="MenuSleep30" Header="30 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="30"/>
+                                    <MenuItem x:Name="MenuSleep45" Header="45 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="45"/>
+                                    <MenuItem x:Name="MenuSleep60" Header="60 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="60"/>
+                                    <MenuItem x:Name="MenuSleep90" Header="90 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="90"/>
+                                    <MenuItem x:Name="MenuSleepCustom" Header="Своё время..." Command="{Binding StartCustomSleepTimerCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuSleepAfterTrack"
+                                              Header="После текущего трека"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsSleepTimerAfterCurrentTrack, Mode=OneWay}"
+                                              Command="{Binding StartSleepTimerAfterTrackCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuSleepAction" Header="Действие по окончании">
+                                        <MenuItem x:Name="MenuSleepActionPause" Header="Поставить на паузу" IsCheckable="True" IsChecked="{Binding IsSleepActionPause, Mode=OneWay}" Command="{Binding SetSleepTimerActionCommand}" CommandParameter="Pause"/>
+                                        <MenuItem x:Name="MenuSleepActionStop" Header="Остановить воспроизведение" IsCheckable="True" IsChecked="{Binding IsSleepActionStop, Mode=OneWay}" Command="{Binding SetSleepTimerActionCommand}" CommandParameter="Stop"/>
+                                        <MenuItem x:Name="MenuSleepActionExit" Header="Закрыть плеер" IsCheckable="True" IsChecked="{Binding IsSleepActionExit, Mode=OneWay}" Command="{Binding SetSleepTimerActionCommand}" CommandParameter="Exit"/>
+                                    </MenuItem>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuSleepCancel" Header="Отменить таймер" Command="{Binding CancelSleepTimerCommand}"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+
                         <Button x:Name="BtnTrayOptions"
                                 Width="24"
                                 Height="24"

@@ -93,6 +93,16 @@ namespace Task_3.Properties {
         public static string RepeatModeOneToolTip => ResourceManager.GetString(nameof(RepeatModeOneToolTip), resourceCulture);
         public static string SavePlaylistDialogTitle => ResourceManager.GetString(nameof(SavePlaylistDialogTitle), resourceCulture);
         public static string SavePlaylistFilesDialogFilter => ResourceManager.GetString(nameof(SavePlaylistFilesDialogFilter), resourceCulture);
+        public static string SleepTimerActionExitLabel => ResourceManager.GetString(nameof(SleepTimerActionExitLabel), resourceCulture);
+        public static string SleepTimerActionPauseLabel => ResourceManager.GetString(nameof(SleepTimerActionPauseLabel), resourceCulture);
+        public static string SleepTimerActionStopLabel => ResourceManager.GetString(nameof(SleepTimerActionStopLabel), resourceCulture);
+        public static string SleepTimerAfterTrackBadge => ResourceManager.GetString(nameof(SleepTimerAfterTrackBadge), resourceCulture);
+        public static string SleepTimerAfterTrackToolTipFormat => ResourceManager.GetString(nameof(SleepTimerAfterTrackToolTipFormat), resourceCulture);
+        public static string SleepTimerCountdownToolTipFormat => ResourceManager.GetString(nameof(SleepTimerCountdownToolTipFormat), resourceCulture);
+        public static string SleepTimerCustomMinutesError => ResourceManager.GetString(nameof(SleepTimerCustomMinutesError), resourceCulture);
+        public static string SleepTimerCustomPromptLabel => ResourceManager.GetString(nameof(SleepTimerCustomPromptLabel), resourceCulture);
+        public static string SleepTimerCustomPromptTitle => ResourceManager.GetString(nameof(SleepTimerCustomPromptTitle), resourceCulture);
+        public static string SleepTimerDefaultToolTip => ResourceManager.GetString(nameof(SleepTimerDefaultToolTip), resourceCulture);
         public static string StatusNoFileSelected => ResourceManager.GetString(nameof(StatusNoFileSelected), resourceCulture);
         public static string StatusNotPlaying => ResourceManager.GetString(nameof(StatusNotPlaying), resourceCulture);
         public static string StatusTrackErrorFormat => ResourceManager.GetString(nameof(StatusTrackErrorFormat), resourceCulture);

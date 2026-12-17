@@ -27,6 +27,7 @@ namespace Task_3.Views
 
         private readonly MainViewModel _viewModel;
         private readonly DispatcherTimer _visualizerTimer;
+        private readonly DispatcherTimer _sleepTimer;
         private bool _isSyncingSelection;
         private bool _restorePlaylistFocusOnNextSync;
         private double _expandedWindowHeight = 450.0;
@@ -54,6 +55,12 @@ namespace Task_3.Views
                 Interval = TimeSpan.FromMilliseconds(VisualizerFrameIntervalMs)
             };
             _visualizerTimer.Tick += VisualizerTimer_Tick;
+
+            _sleepTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
+            {
+                Interval = TimeSpan.FromSeconds(1)
+            };
+            _sleepTimer.Tick += SleepTimer_Tick;
 
             ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
 
@@ -102,6 +109,8 @@ namespace Task_3.Views
         {
             _visualizerTimer.Stop();
             _visualizerTimer.Tick -= VisualizerTimer_Tick;
+            _sleepTimer.Stop();
+            _sleepTimer.Tick -= SleepTimer_Tick;
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
@@ -487,6 +496,36 @@ namespace Task_3.Views
             BtnTrayOptions.ContextMenu.IsOpen = true;
         }
 
+        private void BtnSleepTimer_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnSleepTimer.ContextMenu == null)
+                return;
+
+            BtnSleepTimer.ContextMenu.PlacementTarget = BtnSleepTimer;
+            BtnSleepTimer.ContextMenu.Placement = PlacementMode.Bottom;
+            BtnSleepTimer.ContextMenu.DataContext = DataContext;
+            BtnSleepTimer.ContextMenu.IsOpen = true;
+        }
+
+        private void SleepTimer_Tick(object sender, EventArgs e)
+        {
+            _viewModel.TickSleepTimer();
+            SyncSleepTimerState();
+        }
+
+        private void SyncSleepTimerState()
+        {
+            if (_viewModel.IsSleepTimerCountdown)
+            {
+                if (!_sleepTimer.IsEnabled)
+                    _sleepTimer.Start();
+            }
+            else if (_sleepTimer.IsEnabled)
+            {
+                _sleepTimer.Stop();
+            }
+        }
+
         private void ViewModel_HideToTrayRequested(object sender, EventArgs e)
         {
             HideWindowToTray();
@@ -696,6 +735,9 @@ namespace Task_3.Views
                      e.PropertyName == nameof(MainViewModel.PlaybackState) ||
                      e.PropertyName == nameof(MainViewModel.VisualizerMode))
                 SyncVisualizerTimerState();
+            else if (e.PropertyName == nameof(MainViewModel.SleepTimerMode) ||
+                     e.PropertyName == nameof(MainViewModel.IsSleepTimerCountdown))
+                SyncSleepTimerState();
         }
 
         private void VisualizerBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)

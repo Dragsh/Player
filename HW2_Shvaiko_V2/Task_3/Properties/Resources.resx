@@ -225,6 +225,36 @@
   <data name="SavePlaylistDialogTitle" xml:space="preserve">
     <value>Сохранить плейлист</value>
   </data>
+  <data name="SleepTimerActionExitLabel" xml:space="preserve">
+    <value>закрыть плеер</value>
+  </data>
+  <data name="SleepTimerActionPauseLabel" xml:space="preserve">
+    <value>пауза</value>
+  </data>
+  <data name="SleepTimerActionStopLabel" xml:space="preserve">
+    <value>стоп</value>
+  </data>
+  <data name="SleepTimerAfterTrackBadge" xml:space="preserve">
+    <value>1 тр.</value>
+  </data>
+  <data name="SleepTimerAfterTrackToolTipFormat" xml:space="preserve">
+    <value>Таймер сна: после текущего трека ({0})</value>
+  </data>
+  <data name="SleepTimerCountdownToolTipFormat" xml:space="preserve">
+    <value>Таймер сна: осталось {0} ({1})</value>
+  </data>
+  <data name="SleepTimerCustomMinutesError" xml:space="preserve">
+    <value>Введите целое число минут от 1 до 480.</value>
+  </data>
+  <data name="SleepTimerCustomPromptLabel" xml:space="preserve">
+    <value>Укажите длительность таймера сна (в минутах, от 1 до 480):</value>
+  </data>
+  <data name="SleepTimerCustomPromptTitle" xml:space="preserve">
+    <value>Таймер сна — своё время</value>
+  </data>
+  <data name="SleepTimerDefaultToolTip" xml:space="preserve">
+    <value>Таймер сна (выключен)</value>
+  </data>
   <data name="StatusNoFileSelected" xml:space="preserve">
     <value>Файл не выбран</value>
   </data>

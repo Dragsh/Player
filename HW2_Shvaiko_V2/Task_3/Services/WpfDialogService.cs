@@ -89,6 +89,20 @@ namespace Task_3.Services
             return window.ShowDialog() == true ? editorVm.Result : null;
         }
 
+        public string PromptText(string title, string prompt, string initialValue = "", Func<string, string> validator = null)
+        {
+            var promptVm = new InputPromptViewModel(title, prompt, initialValue, validator);
+            var window = new InputPromptWindow(promptVm);
+
+            Window owner = Application.Current?.MainWindow;
+            if (owner != null && owner.IsLoaded && owner.IsVisible)
+                window.Owner = owner;
+            else
+                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            return window.ShowDialog() == true ? promptVm.Result : null;
+        }
+
         public void ShowInfo(string message, string title = null)
         {
             MessageBox.Show(message, title ?? Resources.InfoDialogTitle, MessageBoxButton.OK, MessageBoxImage.Information);

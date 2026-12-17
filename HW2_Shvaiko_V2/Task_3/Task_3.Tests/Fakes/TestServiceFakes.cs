@@ -309,8 +309,11 @@ namespace Task_3.Tests.Fakes
         public string SaveFileToReturn { get; set; }
         public string OpenFileToReturn { get; set; }
         public Func<TrackTagEditData, TrackTagEditData> OnEditTrackTags { get; set; }
+        public Func<string, string, string, Func<string, string>, string> OnPromptText { get; set; }
 
         public List<TrackTagEditData> EditTrackTagsCalls { get; } = new List<TrackTagEditData>();
+        public List<(string Title, string Prompt, string InitialValue)> PromptTextCalls { get; } =
+            new List<(string, string, string)>();
         public List<(string Message, string Title)> InfoMessages { get; } = new List<(string, string)>();
         public List<(string Message, string Title)> WarningMessages { get; } = new List<(string, string)>();
 
@@ -326,6 +329,12 @@ namespace Task_3.Tests.Fakes
         {
             EditTrackTagsCalls.Add(initialData);
             return OnEditTrackTags != null ? OnEditTrackTags(initialData) : null;
+        }
+
+        public string PromptText(string title, string prompt, string initialValue = "", Func<string, string> validator = null)
+        {
+            PromptTextCalls.Add((title, prompt, initialValue));
+            return OnPromptText != null ? OnPromptText(title, prompt, initialValue, validator) : null;
         }
 
         public void ShowInfo(string message, string title = "Информация") =>

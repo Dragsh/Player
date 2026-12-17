@@ -65,6 +65,7 @@
     <Compile Include="PlaylistUxAndWindowGeometryTests.cs" />
     <Compile Include="ServicesTests.cs" />
     <Compile Include="SessionRestoreTests.cs" />
+    <Compile Include="SleepTimerTests.cs" />
     <Compile Include="SpectrumVisualizerTests.cs" />
     <Compile Include="SystemTrayTests.cs" />
     <Compile Include="TagEditorTests.cs" />

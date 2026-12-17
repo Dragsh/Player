@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Task_3.Models;
 
@@ -13,6 +14,7 @@ namespace Task_3.Services
         string PickSavePlaylistFile(string defaultFileName = "playlist");
         string PickOpenPlaylistFile();
         TrackTagEditData EditTrackTags(TrackTagEditData initialData);
+        string PromptText(string title, string prompt, string initialValue = "", Func<string, string> validator = null);
         void ShowInfo(string message, string title = "Информация");
         void ShowWarning(string message, string title = "Внимание");
     }

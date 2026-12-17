@@ -96,6 +96,10 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Views\InputPromptWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Views\MainWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
@@ -106,6 +110,10 @@
     </Page>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Views\InputPromptWindow.xaml.cs">
+      <DependentUpon>InputPromptWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Views\MainWindow.xaml.cs">
@@ -130,6 +138,8 @@
     <Compile Include="Models\PlaybackSession.cs" />
     <Compile Include="Models\PlayList.cs" />
     <Compile Include="Models\SessionState.cs" />
+    <Compile Include="Models\SleepTimerAction.cs" />
+    <Compile Include="Models\SleepTimerMode.cs" />
     <Compile Include="Models\TrackDetails.cs" />
     <Compile Include="Models\TrackItem.cs" />
     <Compile Include="Models\TrackTagEditData.cs" />
@@ -160,6 +170,7 @@
     <Compile Include="Services\XmlSessionStateService.cs" />
     <Compile Include="ViewModels\EqualizerBandViewModel.cs" />
     <Compile Include="ViewModels\EqualizerViewModel.cs" />
+    <Compile Include="ViewModels\InputPromptViewModel.cs" />
     <Compile Include="ViewModels\MainViewModel.cs" />
     <Compile Include="ViewModels\RelayCommand.cs" />
     <Compile Include="ViewModels\TagEditorViewModel.cs" />

@@ -1,0 +1,68 @@
+<Window x:Class="Task_3.Views.InputPromptWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding DialogTitle}"
+        Width="360"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Icon="/Task_3;component/Images/songplaylist.ico"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="Verdana"
+        FontSize="12">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="TxbPromptLabel"
+                   Grid.Row="0"
+                   Text="{Binding PromptText}"
+                   Foreground="{DynamicResource PrimaryTextBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,8"/>
+
+        <TextBox x:Name="TxbPromptInput"
+                 Grid.Row="1"
+                 Height="26"
+                 Padding="5,2"
+                 VerticalContentAlignment="Center"
+                 Background="{DynamicResource InputBackgroundBrush}"
+                 Foreground="{DynamicResource InputForegroundBrush}"
+                 BorderBrush="{DynamicResource InputBorderBrush}"
+                 CaretBrush="{DynamicResource InputForegroundBrush}"
+                 Text="{Binding InputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+        <TextBlock x:Name="TxbPromptError"
+                   Grid.Row="2"
+                   Text="{Binding ValidationMessage}"
+                   Foreground="#FFEF4444"
+                   FontSize="10.5"
+                   TextWrapping="Wrap"
+                   Margin="0,6,0,0"
+                   Visibility="{Binding HasValidationError, Converter={StaticResource BoolToVis}}"/>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="BtnPromptOk"
+                    Content="ОК"
+                    IsDefault="True"
+                    MinWidth="84"
+                    Height="26"
+                    Margin="0,0,8,0"
+                    Style="{StaticResource EqualizerButtonStyle}"
+                    Command="{Binding ConfirmCommand}"/>
+            <Button x:Name="BtnPromptCancel"
+                    Content="Отмена"
+                    IsCancel="True"
+                    MinWidth="84"
+                    Height="26"
+                    Style="{StaticResource EqualizerButtonStyle}"
+                    Command="{Binding CancelCommand}"/>
+        </StackPanel>
+    </Grid>
+</Window>
