@@ -31,6 +31,7 @@ namespace Task_3.Views
         private bool _restorePlaylistFocusOnNextSync;
         private double _expandedWindowHeight = 450.0;
         private bool _isCompactApplied;
+        private WindowState _lastNonMinimizedWindowState = WindowState.Normal;
         private Point _playlistDragStartPoint;
         private TrackItem _playlistDragCandidate;
 
@@ -44,6 +45,9 @@ namespace Task_3.Views
             _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested += ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
+            _viewModel.HideToTrayRequested += ViewModel_HideToTrayRequested;
+            _viewModel.RestoreWindowRequested += ViewModel_RestoreWindowRequested;
+            _viewModel.ExitRequested += ViewModel_ExitRequested;
 
             _visualizerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
             {
@@ -81,6 +85,16 @@ namespace Task_3.Views
 
         private void Window_StateChanged(object sender, EventArgs e)
         {
+            if (WindowState != WindowState.Minimized)
+            {
+                _lastNonMinimizedWindowState = WindowState;
+            }
+            else if (_viewModel.MinimizeToTray && _viewModel.IsTrayAvailable && !_viewModel.IsWindowHiddenToTray)
+            {
+                HideWindowToTray();
+                return;
+            }
+
             SyncVisualizerTimerState();
         }
 
@@ -92,12 +106,18 @@ namespace Task_3.Views
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
+            _viewModel.HideToTrayRequested -= ViewModel_HideToTrayRequested;
+            _viewModel.RestoreWindowRequested -= ViewModel_RestoreWindowRequested;
+            _viewModel.ExitRequested -= ViewModel_ExitRequested;
             TrackDetailsPopup.IsOpen = false;
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
 
-            WindowBounds capturedBounds = CaptureCurrentWindowBounds();
-            if (capturedBounds != null)
-                _viewModel.UpdateWindowBounds(capturedBounds);
+            if (!_viewModel.IsWindowHiddenToTray || _viewModel.WindowBounds == null)
+            {
+                WindowBounds capturedBounds = CaptureCurrentWindowBounds();
+                if (capturedBounds != null)
+                    _viewModel.UpdateWindowBounds(capturedBounds);
+            }
 
             _viewModel.Shutdown();
         }
@@ -447,6 +467,71 @@ namespace Task_3.Views
             BtnPlaylistActions.ContextMenu.IsOpen = true;
         }
 
+        private void BtnTrayOptions_Click(object sender, RoutedEventArgs e)
+        {
+            if (BtnTrayOptions.ContextMenu == null)
+                return;
+
+            BtnTrayOptions.ContextMenu.PlacementTarget = BtnTrayOptions;
+            BtnTrayOptions.ContextMenu.Placement = PlacementMode.Bottom;
+            BtnTrayOptions.ContextMenu.DataContext = DataContext;
+            BtnTrayOptions.ContextMenu.IsOpen = true;
+        }
+
+        private void ViewModel_HideToTrayRequested(object sender, EventArgs e)
+        {
+            HideWindowToTray();
+        }
+
+        private void ViewModel_RestoreWindowRequested(object sender, EventArgs e)
+        {
+            RestoreWindowFromTray();
+        }
+
+        private void ViewModel_ExitRequested(object sender, EventArgs e)
+        {
+            Close();
+        }
+
+        private void HideWindowToTray()
+        {
+            if (!_viewModel.IsTrayAvailable)
+                return;
+
+            if (WindowState != WindowState.Minimized)
+                _lastNonMinimizedWindowState = WindowState;
+
+            WindowBounds capturedBounds = CaptureCurrentWindowBounds();
+            if (capturedBounds != null)
+                _viewModel.UpdateWindowBounds(capturedBounds);
+
+            TrackDetailsPopup.IsOpen = false;
+            ShowInTaskbar = false;
+            if (IsVisible)
+                Hide();
+
+            _viewModel.SetWindowHiddenToTray(true);
+            SyncVisualizerTimerState();
+        }
+
+        private void RestoreWindowFromTray()
+        {
+            ShowInTaskbar = true;
+            if (!IsVisible)
+                Show();
+
+            if (WindowState == WindowState.Minimized)
+            {
+                WindowState = _lastNonMinimizedWindowState == WindowState.Minimized
+                    ? WindowState.Normal
+                    : _lastNonMinimizedWindowState;
+            }
+
+            _viewModel.SetWindowHiddenToTray(false);
+            Activate();
+            SyncVisualizerTimerState();
+        }
+
         private void TxbPlaylistSearch_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Escape)
@@ -603,7 +688,9 @@ namespace Task_3.Views
 
         private void VisualizerTimer_Tick(object sender, EventArgs e)
         {
-            if (WindowState == WindowState.Minimized || _viewModel.VisualizerMode == VisualizerMode.Off)
+            if (WindowState == WindowState.Minimized ||
+                _viewModel.IsWindowHiddenToTray ||
+                _viewModel.VisualizerMode == VisualizerMode.Off)
             {
                 _visualizerTimer.Stop();
                 return;
@@ -617,7 +704,7 @@ namespace Task_3.Views
 
         private void SyncVisualizerTimerState()
         {
-            if (WindowState == WindowState.Minimized)
+            if (WindowState == WindowState.Minimized || _viewModel.IsWindowHiddenToTray)
             {
                 _visualizerTimer.Stop();
                 return;

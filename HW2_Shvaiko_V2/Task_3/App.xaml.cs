@@ -29,7 +29,8 @@ namespace Task_3
                 new XmlEqualizerSettingsService(),
                 new XmlSessionStateService(),
                 new FileErrorLogService(),
-                new AssemblyAppVersionProvider());
+                new AssemblyAppVersionProvider(),
+                new WinFormsTrayIconService());
 
             var window = new MainWindow(_mainViewModel);
             MainWindow = window;

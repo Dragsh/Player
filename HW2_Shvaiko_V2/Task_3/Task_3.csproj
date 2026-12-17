@@ -65,6 +65,8 @@
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Data" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
     <Reference Include="Microsoft.CSharp" />
     <Reference Include="System.Core" />
@@ -121,6 +123,7 @@
     <Compile Include="Models\SessionState.cs" />
     <Compile Include="Models\TrackDetails.cs" />
     <Compile Include="Models\TrackItem.cs" />
+    <Compile Include="Models\TrayIconState.cs" />
     <Compile Include="Models\VisualizerMode.cs" />
     <Compile Include="Models\WindowBounds.cs" />
     <Compile Include="Services\AssemblyAppVersionProvider.cs" />
@@ -135,9 +138,11 @@
     <Compile Include="Services\IPlaylistStorageService.cs" />
     <Compile Include="Services\ISessionStateService.cs" />
     <Compile Include="Services\ITrackMetadataService.cs" />
+    <Compile Include="Services\ITrayIconService.cs" />
     <Compile Include="Services\M3uPlaylistCodec.cs" />
     <Compile Include="Services\NAudioPlayerService.cs" />
     <Compile Include="Services\TagLibTrackMetadataService.cs" />
+    <Compile Include="Services\WinFormsTrayIconService.cs" />
     <Compile Include="Services\WpfAudioPlayerService.cs" />
     <Compile Include="Services\WpfDialogService.cs" />
     <Compile Include="Services\XmlEqualizerSettingsService.cs" />

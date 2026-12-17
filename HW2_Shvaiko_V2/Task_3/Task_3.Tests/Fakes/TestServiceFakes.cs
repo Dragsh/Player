@@ -412,4 +412,50 @@ namespace Task_3.Tests.Fakes
 
         public string DisplayVersion { get; set; }
     }
+
+    internal sealed class FakeTrayIconService : ITrayIconService
+    {
+        public event EventHandler RestoreWindowRequested;
+        public event EventHandler ToggleWindowVisibilityRequested;
+        public event EventHandler PlayPauseRequested;
+        public event EventHandler PreviousTrackRequested;
+        public event EventHandler NextTrackRequested;
+        public event EventHandler StopRequested;
+        public event EventHandler ToggleMuteRequested;
+        public event EventHandler ToggleMinimizeToTrayRequested;
+        public event EventHandler ToggleTrackNotificationsRequested;
+        public event EventHandler ExitRequested;
+
+        public List<TrayIconState> UpdatedStates { get; } = new List<TrayIconState>();
+        public TrayIconState LastState => UpdatedStates.Count > 0 ? UpdatedStates[UpdatedStates.Count - 1] : null;
+        public List<(string Title, string Message, int TimeoutMs)> Notifications { get; } =
+            new List<(string, string, int)>();
+
+        public int DisposeCalls { get; private set; }
+        public bool IsDisposed => DisposeCalls > 0;
+
+        public void UpdateState(TrayIconState state)
+        {
+            if (state != null)
+                UpdatedStates.Add(state);
+        }
+
+        public void ShowTrackNotification(string title, string message, int timeoutMs = 3000)
+        {
+            Notifications.Add((title, message, timeoutMs));
+        }
+
+        public void Dispose() => DisposeCalls++;
+
+        public void RaiseRestoreWindow() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleWindowVisibility() => ToggleWindowVisibilityRequested?.Invoke(this, EventArgs.Empty);
+        public void RaisePlayPause() => PlayPauseRequested?.Invoke(this, EventArgs.Empty);
+        public void RaisePreviousTrack() => PreviousTrackRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseNextTrack() => NextTrackRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseStop() => StopRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleMute() => ToggleMuteRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleMinimizeToTray() => ToggleMinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleTrackNotifications() => ToggleTrackNotificationsRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
+    }
 }

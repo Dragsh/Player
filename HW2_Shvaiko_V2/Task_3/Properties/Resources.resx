@@ -246,6 +246,45 @@
   <data name="TrackDetailsNotAvailable" xml:space="preserve">
     <value>—</value>
   </data>
+  <data name="TrayMenuExit" xml:space="preserve">
+    <value>Выход</value>
+  </data>
+  <data name="TrayMenuHideToTray" xml:space="preserve">
+    <value>Свернуть в трей</value>
+  </data>
+  <data name="TrayMenuMinimizeToTray" xml:space="preserve">
+    <value>Сворачивать в трей</value>
+  </data>
+  <data name="TrayMenuMute" xml:space="preserve">
+    <value>Без звука</value>
+  </data>
+  <data name="TrayMenuNext" xml:space="preserve">
+    <value>Следующий трек</value>
+  </data>
+  <data name="TrayMenuPause" xml:space="preserve">
+    <value>Пауза</value>
+  </data>
+  <data name="TrayMenuPlay" xml:space="preserve">
+    <value>Воспроизвести</value>
+  </data>
+  <data name="TrayMenuPrevious" xml:space="preserve">
+    <value>Предыдущий трек</value>
+  </data>
+  <data name="TrayMenuShowWindow" xml:space="preserve">
+    <value>Показать окно</value>
+  </data>
+  <data name="TrayMenuStop" xml:space="preserve">
+    <value>Остановить</value>
+  </data>
+  <data name="TrayMenuTrackNotifications" xml:space="preserve">
+    <value>Уведомления о треках</value>
+  </data>
+  <data name="TrayNotificationNowPlayingTitle" xml:space="preserve">
+    <value>Сейчас играет</value>
+  </data>
+  <data name="TrayOptionsToolTip" xml:space="preserve">
+    <value>Системный трей и уведомления</value>
+  </data>
   <data name="VisualizerModeLevelToolTip" xml:space="preserve">
     <value>Визуализатор: шкала уровня L/R (клик — выключить)</value>
   </data>

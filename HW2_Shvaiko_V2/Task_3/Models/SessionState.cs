@@ -68,6 +68,10 @@ namespace Task_3.Models
 
         public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumAndLevel;
 
+        public bool MinimizeToTray { get; set; }
+
+        public bool ShowTrackNotifications { get; set; } = true;
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -84,7 +88,9 @@ namespace Task_3.Models
                 WindowBounds = null,
                 Theme = AppTheme.Light,
                 IsCompactMode = false,
-                VisualizerMode = VisualizerMode.SpectrumAndLevel
+                VisualizerMode = VisualizerMode.SpectrumAndLevel,
+                MinimizeToTray = false,
+                ShowTrackNotifications = true
             };
         }
 
@@ -124,7 +130,9 @@ namespace Task_3.Models
                 WindowBounds = WindowBounds?.Normalize(),
                 Theme = normalizedTheme,
                 IsCompactMode = IsCompactMode,
-                VisualizerMode = normalizedVisualizerMode
+                VisualizerMode = normalizedVisualizerMode,
+                MinimizeToTray = MinimizeToTray,
+                ShowTrackNotifications = ShowTrackNotifications
             };
         }
 

@@ -489,6 +489,48 @@
                                 Style="{StaticResource EqualizerButtonStyle}"
                                 Command="{Binding ToggleCompactModeCommand}"
                                 ToolTip="{Binding CompactModeButtonToolTip}"/>
+
+                        <Button x:Name="BtnTrayOptions"
+                                Width="24"
+                                Height="24"
+                                Padding="3"
+                                Margin="2,0,0,0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Click="BtnTrayOptions_Click"
+                                ToolTip="{Binding TrayOptionsToolTip}">
+                            <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                <Canvas Width="16" Height="16">
+                                    <Path Data="M 2,10.5 L 2,13.5 L 14,13.5 L 14,10.5"
+                                          Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                    <Path Data="M 8,2.5 L 8,10.2 M 5,7.4 L 8,10.5 L 11,7.4"
+                                          Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="TrayOptionsMenu">
+                                    <MenuItem x:Name="MenuHideToTray"
+                                              Header="Свернуть в трей"
+                                              Command="{Binding HideToTrayCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuMinimizeToTray"
+                                              Header="Сворачивать в трей при минимизации"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
+                                    <MenuItem x:Name="MenuTrackNotifications"
+                                              Header="Уведомления о смене трека"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding ShowTrackNotifications, Mode=TwoWay}"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
                     </StackPanel>
                 </Grid>
             </Border>

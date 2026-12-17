@@ -39,6 +39,7 @@ namespace Task_3.ViewModels
         private readonly ISessionStateService _sessionState;
         private readonly IErrorLogService _errorLog;
         private readonly IAppVersionProvider _versionProvider;
+        private readonly ITrayIconService _trayIcon;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
@@ -72,12 +73,18 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedTheme;
         private bool _hasUserModifiedCompactMode;
         private bool _hasUserModifiedVisualizerMode;
+        private bool _hasUserModifiedMinimizeToTray;
+        private bool _hasUserModifiedShowTrackNotifications;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
         private AppTheme _theme = AppTheme.Light;
         private bool _isCompactMode;
         private VisualizerMode _visualizerMode = VisualizerMode.SpectrumAndLevel;
+        private bool _minimizeToTray;
+        private bool _showTrackNotifications = true;
+        private bool _isWindowHiddenToTray;
+        private TrackItem _lastNotifiedTrack;
         private double _volume = SessionState.DefaultVolume;
         private double _lastNonZeroVolume = SessionState.DefaultVolume;
         private bool _isMuted;
@@ -139,6 +146,12 @@ namespace Task_3.ViewModels
         public event EventHandler<TrackItem> ScrollToTrackRequested;
 
         public event EventHandler<WindowBounds> WindowBoundsRestored;
+
+        public event EventHandler HideToTrayRequested;
+
+        public event EventHandler RestoreWindowRequested;
+
+        public event EventHandler ExitRequested;
 
         public IReadOnlyList<TrackItem> SelectedTracks => _selectedTracks;
 
@@ -335,6 +348,7 @@ namespace Task_3.ViewModels
                     _isMuted = false;
                     OnPropertyChanged(nameof(IsMuted));
                     OnPropertyChanged(nameof(MuteButtonToolTip));
+                    UpdateTrayIconState();
                 }
 
                 _audioPlayer.Volume = _isMuted ? 0.0 : _volume;
@@ -362,6 +376,7 @@ namespace Task_3.ViewModels
                 _audioPlayer.Volume = _isMuted ? 0.0 : _volume;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(MuteButtonToolTip));
+                UpdateTrayIconState();
             }
         }
 
@@ -439,6 +454,38 @@ namespace Task_3.ViewModels
                 }
             }
         }
+
+        public bool IsTrayAvailable => _trayIcon != null;
+
+        public bool MinimizeToTray
+        {
+            get => _minimizeToTray;
+            set
+            {
+                _hasUserModifiedMinimizeToTray = true;
+                if (_minimizeToTray == value) return;
+                _minimizeToTray = value;
+                OnPropertyChanged();
+                UpdateTrayIconState();
+            }
+        }
+
+        public bool ShowTrackNotifications
+        {
+            get => _showTrackNotifications;
+            set
+            {
+                _hasUserModifiedShowTrackNotifications = true;
+                if (_showTrackNotifications == value) return;
+                _showTrackNotifications = value;
+                OnPropertyChanged();
+                UpdateTrayIconState();
+            }
+        }
+
+        public bool IsWindowHiddenToTray => _isWindowHiddenToTray;
+
+        public string TrayOptionsToolTip => Resources.TrayOptionsToolTip;
 
         public double Balance
         {
@@ -520,6 +567,9 @@ namespace Task_3.ViewModels
         public ICommand ToggleThemeCommand { get; }
         public ICommand ToggleCompactModeCommand { get; }
         public ICommand CycleVisualizerModeCommand { get; }
+        public ICommand HideToTrayCommand { get; }
+        public ICommand RestoreWindowCommand { get; }
+        public ICommand RequestExitCommand { get; }
         public ICommand SeekForwardCommand { get; }
         public ICommand SeekBackwardCommand { get; }
         public ICommand VolumeUpCommand { get; }
@@ -552,7 +602,8 @@ namespace Task_3.ViewModels
             IEqualizerSettingsService equalizerSettings = null,
             ISessionStateService sessionState = null,
             IErrorLogService errorLog = null,
-            IAppVersionProvider versionProvider = null)
+            IAppVersionProvider versionProvider = null,
+            ITrayIconService trayIcon = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -564,6 +615,7 @@ namespace Task_3.ViewModels
             _sessionState = sessionState;
             _errorLog = errorLog;
             _versionProvider = versionProvider ?? new AssemblyAppVersionProvider();
+            _trayIcon = trayIcon;
 
             AppVersion = AssemblyAppVersionProvider.NormalizeVersionString(_versionProvider.DisplayVersion);
             WindowTitle = string.IsNullOrEmpty(AppVersion)
@@ -621,6 +673,9 @@ namespace Task_3.ViewModels
             ToggleThemeCommand = new RelayCommand(() => Theme = IsDarkTheme ? AppTheme.Light : AppTheme.Dark);
             ToggleCompactModeCommand = new RelayCommand(() => IsCompactMode = !IsCompactMode);
             CycleVisualizerModeCommand = new RelayCommand(CycleVisualizerMode);
+            HideToTrayCommand = new RelayCommand(() => HideToTrayRequested?.Invoke(this, EventArgs.Empty), () => IsTrayAvailable);
+            RestoreWindowCommand = new RelayCommand(() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty));
+            RequestExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
             SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
             SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
@@ -644,6 +699,21 @@ namespace Task_3.ViewModels
             LoadFolderCommand = new AsyncRelayCommand(LoadFolderAsync, onException: ShowWarning);
             SavePlaylistCommand = new AsyncRelayCommand(SavePlaylistAsync, () => TotalTracks > 0, onException: ShowWarning);
             LoadPlaylistCommand = new AsyncRelayCommand(LoadPlaylistAsync, onException: ShowWarning);
+
+            if (_trayIcon != null)
+            {
+                _trayIcon.RestoreWindowRequested += TrayIcon_RestoreWindowRequested;
+                _trayIcon.ToggleWindowVisibilityRequested += TrayIcon_ToggleWindowVisibilityRequested;
+                _trayIcon.PlayPauseRequested += TrayIcon_PlayPauseRequested;
+                _trayIcon.PreviousTrackRequested += TrayIcon_PreviousTrackRequested;
+                _trayIcon.NextTrackRequested += TrayIcon_NextTrackRequested;
+                _trayIcon.StopRequested += TrayIcon_StopRequested;
+                _trayIcon.ToggleMuteRequested += TrayIcon_ToggleMuteRequested;
+                _trayIcon.ToggleMinimizeToTrayRequested += TrayIcon_ToggleMinimizeToTrayRequested;
+                _trayIcon.ToggleTrackNotificationsRequested += TrayIcon_ToggleTrackNotificationsRequested;
+                _trayIcon.ExitRequested += TrayIcon_ExitRequested;
+                UpdateTrayIconState();
+            }
         }
 
         public async Task InitializeAsync()
@@ -791,6 +861,20 @@ namespace Task_3.ViewModels
                     : VisualizerMode.SpectrumAndLevel;
                 NotifyVisualizerModeChanged();
             }
+
+            if (!_hasUserModifiedMinimizeToTray && _minimizeToTray != state.MinimizeToTray)
+            {
+                _minimizeToTray = state.MinimizeToTray;
+                OnPropertyChanged(nameof(MinimizeToTray));
+            }
+
+            if (!_hasUserModifiedShowTrackNotifications && _showTrackNotifications != state.ShowTrackNotifications)
+            {
+                _showTrackNotifications = state.ShowTrackNotifications;
+                OnPropertyChanged(nameof(ShowTrackNotifications));
+            }
+
+            UpdateTrayIconState();
         }
 
         private void CycleVisualizerMode()
@@ -924,7 +1008,9 @@ namespace Task_3.ViewModels
                 WindowBounds = _windowBounds?.Normalize(),
                 Theme = Theme,
                 IsCompactMode = IsCompactMode,
-                VisualizerMode = VisualizerMode
+                VisualizerMode = VisualizerMode,
+                MinimizeToTray = MinimizeToTray,
+                ShowTrackNotifications = ShowTrackNotifications
             }.Normalize();
         }
 
@@ -1039,6 +1125,22 @@ namespace Task_3.ViewModels
 
             _session.Stop();
             _audioPlayer.Dispose();
+
+            if (_trayIcon != null)
+            {
+                _trayIcon.RestoreWindowRequested -= TrayIcon_RestoreWindowRequested;
+                _trayIcon.ToggleWindowVisibilityRequested -= TrayIcon_ToggleWindowVisibilityRequested;
+                _trayIcon.PlayPauseRequested -= TrayIcon_PlayPauseRequested;
+                _trayIcon.PreviousTrackRequested -= TrayIcon_PreviousTrackRequested;
+                _trayIcon.NextTrackRequested -= TrayIcon_NextTrackRequested;
+                _trayIcon.StopRequested -= TrayIcon_StopRequested;
+                _trayIcon.ToggleMuteRequested -= TrayIcon_ToggleMuteRequested;
+                _trayIcon.ToggleMinimizeToTrayRequested -= TrayIcon_ToggleMinimizeToTrayRequested;
+                _trayIcon.ToggleTrackNotificationsRequested -= TrayIcon_ToggleTrackNotificationsRequested;
+                _trayIcon.ExitRequested -= TrayIcon_ExitRequested;
+                _trayIcon.Dispose();
+            }
+
             _lifetimeCts.Dispose();
         }
 
@@ -1217,6 +1319,19 @@ namespace Task_3.ViewModels
         public void UpdateWindowBounds(WindowBounds bounds)
         {
             _windowBounds = bounds?.Normalize();
+        }
+
+        /// <summary>
+        /// Синхронизирует признак скрытия окна в системный трей с ViewModel и контекстным меню трея.
+        /// </summary>
+        public void SetWindowHiddenToTray(bool isHidden)
+        {
+            if (_isWindowHiddenToTray == isHidden)
+                return;
+
+            _isWindowHiddenToTray = isHidden;
+            OnPropertyChanged(nameof(IsWindowHiddenToTray));
+            UpdateTrayIconState();
         }
 
         /// <summary>
@@ -1570,6 +1685,7 @@ namespace Task_3.ViewModels
                 _pendingRestorePositionSeconds = null;
                 _isDraggingProgress = false;
                 _seekTrack = null;
+                _lastNotifiedTrack = null;
                 SetSelectionInternal(Array.Empty<TrackItem>(), primaryOverride: null, raiseSyncRequest: true, forceSync: true);
                 _audioPlayer.Unload();
                 ResetTrackDisplay();
@@ -1589,6 +1705,7 @@ namespace Task_3.ViewModels
                 if (!_audioPlayer.HasMedia)
                 {
                     _pendingRestorePositionSeconds = null;
+                    _lastNotifiedTrack = null;
                     ResetTrackDisplay();
                     NotifyPlaybackStateChanged();
                     return;
@@ -1597,7 +1714,10 @@ namespace Task_3.ViewModels
                 UpdateTrackDisplay(transition.Track);
 
                 if (transition.ShouldPlay)
+                {
                     _audioPlayer.Play();
+                    NotifyTrackChangeIfNeeded(transition.Track);
+                }
 
                 NotifyPlaybackStateChanged();
                 ScrollToTrackRequested?.Invoke(this, transition.Track);
@@ -1614,6 +1734,7 @@ namespace Task_3.ViewModels
                     _audioPlayer.Load(transition.Track.Path);
                     if (!_audioPlayer.HasMedia)
                     {
+                        _lastNotifiedTrack = null;
                         ResetTrackDisplay();
                         NotifyPlaybackStateChanged();
                         return;
@@ -1623,6 +1744,7 @@ namespace Task_3.ViewModels
                 }
 
                 _audioPlayer.Play();
+                NotifyTrackChangeIfNeeded(transition.Track ?? _session.CurrentTrack);
             }
             else if (transition.ShouldPause)
             {
@@ -1633,6 +1755,7 @@ namespace Task_3.ViewModels
                 _pendingRestorePositionSeconds = null;
                 _isDraggingProgress = false;
                 _seekTrack = null;
+                _lastNotifiedTrack = null;
                 _audioPlayer.Stop();
                 ResetProgressDisplay();
             }
@@ -1872,6 +1995,113 @@ namespace Task_3.ViewModels
             OnPropertyChanged(nameof(IsPaused));
             OnPropertyChanged(nameof(HasLoadedMedia));
             RaiseCommandsCanExecuteChanged();
+            UpdateTrayIconState();
+        }
+
+        private void UpdateTrayIconState()
+        {
+            if (_disposed || _trayIcon == null)
+                return;
+
+            string toolTip = TrayIconState.FormatToolTip(Resources.AppTitle, _session.CurrentTrack, _session.State);
+            var state = new TrayIconState(
+                isVisible: true,
+                toolTipText: toolTip,
+                isWindowHiddenToTray: _isWindowHiddenToTray,
+                isPlaying: IsPlaying,
+                hasTracks: TotalTracks > 0,
+                hasCurrentTrack: _session.CurrentTrack != null,
+                isMuted: _isMuted,
+                minimizeToTrayEnabled: _minimizeToTray,
+                trackNotificationsEnabled: _showTrackNotifications);
+
+            _trayIcon.UpdateState(state);
+        }
+
+        private void NotifyTrackChangeIfNeeded(TrackItem track)
+        {
+            if (_disposed ||
+                _trayIcon == null ||
+                !_showTrackNotifications ||
+                track == null ||
+                !_audioPlayer.HasMedia ||
+                !_session.IsPlaying)
+            {
+                return;
+            }
+
+            if (ReferenceEquals(_lastNotifiedTrack, track))
+                return;
+
+            _lastNotifiedTrack = track;
+            string body = TrayIconState.FormatTrackNotificationBody(track);
+            if (!string.IsNullOrWhiteSpace(body))
+                _trayIcon.ShowTrackNotification(Resources.TrayNotificationNowPlayingTitle, body);
+        }
+
+        private void TrayIcon_RestoreWindowRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void TrayIcon_ToggleWindowVisibilityRequested(object sender, EventArgs e)
+        {
+            if (_disposed)
+                return;
+
+            if (_isWindowHiddenToTray)
+                RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
+            else
+                HideToTrayRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void TrayIcon_PlayPauseRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && TogglePlayPauseCommand.CanExecute(null))
+                TogglePlayPauseCommand.Execute(null);
+        }
+
+        private void TrayIcon_PreviousTrackRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && PreviousCommand.CanExecute(null))
+                PreviousCommand.Execute(null);
+        }
+
+        private void TrayIcon_NextTrackRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && NextCommand.CanExecute(null))
+                NextCommand.Execute(null);
+        }
+
+        private void TrayIcon_StopRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && StopCommand.CanExecute(null))
+                StopCommand.Execute(null);
+        }
+
+        private void TrayIcon_ToggleMuteRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                ToggleMuteCommand.Execute(null);
+        }
+
+        private void TrayIcon_ToggleMinimizeToTrayRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                MinimizeToTray = !MinimizeToTray;
+        }
+
+        private void TrayIcon_ToggleTrackNotificationsRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                ShowTrackNotifications = !ShowTrackNotifications;
+        }
+
+        private void TrayIcon_ExitRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                ExitRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void RaiseCommandsCanExecuteChanged()
@@ -2007,6 +2237,7 @@ namespace Task_3.ViewModels
             _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
             _seekTrack = null;
+            _lastNotifiedTrack = null;
             _session.HandleMediaFailed();
             ProgressMaximum = 0;
             ResetProgressDisplay();
@@ -2072,6 +2303,7 @@ namespace Task_3.ViewModels
             OnPropertyChanged(nameof(TotalTracks));
             OnPropertyChanged(nameof(PlaylistHeaderText));
             RaiseCommandsCanExecuteChanged();
+            UpdateTrayIconState();
         }
 
         private void RebuildFilteredTracks()
