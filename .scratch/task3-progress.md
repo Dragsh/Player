@@ -2,7 +2,7 @@
 
 **Дата фиксации:** 2026-12-17  
 **Актуальная версия приложения:** `0.9.0-beta.1` (SemVer 2.0.0, единый источник — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs`)  
-**Актуальное состояние:** `main` (последний коммит `3264811` — `v0.8.0-beta.1`; локально реализован `v0.9.0-beta.1` — редактор тегов ID3/FLAC/M4A/WAV, готово к коммиту)  
+**Актуальный коммит кода:** `2cb6304` (`main`, `v0.9.0-beta.1` — редактор тегов ID3/FLAC/M4A/WAV)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
 **Статус сборки и тестов:** Debug и Release собираются без ошибок; **148 / 148 тестов пройдено** (`vstest.console.exe`).
@@ -160,7 +160,7 @@ HW2_Shvaiko_V2/Task_3/
   - В `MainViewModel` добавлена синхронизация иконки и контекстного меню (`Показать окно` / `Свернуть в трей`, `Воспроизвести` / `Пауза`, `Предыдущий трек`, `Следующий трек`, `Остановить`, `Без звука`, `Сворачивать в трей`, `Уведомления о треках`, `Выход`), управление всплывающими уведомлениями о смене трека (без дубликатов при паузе/повторе одного трека и без ложных уведомлений при битых файлах), а также персистентность `MinimizeToTray` и `ShowTrackNotifications` в `SessionState` (обратно совместимо со старым `sessionState.xml`).
   - В `MainWindow` добавлена кнопка `BtnTrayOptions` с меню `TrayOptionsMenu` (доступна в полном режиме и Window Shade), перехват минимизации в трей при `MinimizeToTray = true`, автопауза таймера визуализатора при скрытии в трей, восстановление окна и сохранение корректной видимой `WindowBounds` при выходе из трея.
   - Добавлено 5 тестов в `SystemTrayTests.cs` (итого **142 / 142 тестов**).
-- `WIP` (**`0.9.0-beta.1`**) — **Редактор тегов трека (ID3 / FLAC / M4A / WAV)** (спецификация `.scratch/tag-editor/spec.md`):
+- `2cb6304` (**`0.9.0-beta.1`**) — **Редактор тегов трека (ID3 / FLAC / M4A / WAV)** (спецификация `.scratch/tag-editor/spec.md`):
   - Добавлены `TrackTagEditData` (валидация года `1..9999`, нормализация списков значений) и поддержка `INotifyPropertyChanged` + `ApplyEditedTags` в `TrackItem` для мгновенного обновления `DisplayTitle`/`DisplayHeader`/`ToolTipText` в плейлисте.
   - Расширен `ITrackMetadataService` методом `SaveTrackTagsAsync` с реализацией в `TagLibTrackMetadataService` (сохранение `Title`, `Performers`/`AlbumArtists`, `Album`, `Year`, `Genres` через `TagLib#` с сохранением встроенных обложек и проверкой ReadOnly/формата/валидации).
   - Добавлены `TagEditorViewModel`, модальное окно `Views/TagEditorWindow.xaml` (поддержка светлой и тёмной темы Winamp, `Enter`/`Esc`, живая валидация) и метод `IDialogService.EditTrackTags` в `WpfDialogService`.
