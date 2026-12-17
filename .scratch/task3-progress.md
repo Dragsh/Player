@@ -40,18 +40,18 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── PlayList.cs                         # Инкапсулированная коллекция треков (ReadOnlyObservableCollection<TrackItem>) + пакетное удаление, переупорядочивание, сортировка (`PlaylistSortField`), инверсия (`Reverse`) и поиск/удаление дубликатов
 │   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, RepeatMode { Off, All, One }, RestoreTrack, TogglePlayPause, RemoveDuplicates)
 │   ├── WindowBounds.cs                     # Сериализуемая геометрия окна + валидация видимости на мониторах (ConstrainToScreen)
-│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode, WindowBounds, Theme, IsCompactMode, VisualizerMode, MinimizeToTray, ShowTrackNotifications)
+│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode, WindowBounds, Theme, IsCompactMode, VisualizerMode, VisualizerStyle, MinimizeToTray, ShowTrackNotifications, FadeDurationMs, SleepTimerDefaultAction)
 │   ├── EqualizerBandDefinition.cs          # Спецификация 5 полос эквалайзера (60, 230, 910, 3.6k, 14k Гц) и нормализация dB
-│   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom
-│   ├── EqualizerSettings.cs                # Сериализуемая модель настроек эквалайзера (IsEnabled, PresetName, BandGains)
+│   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom + проверка зарезервированных имён (`IsReservedPresetName`)
+│   ├── EqualizerSettings.cs                # Сериализуемая модель настроек эквалайзера (`IsEnabled`, `PresetName`, `BandGains`, `UserPresets` — `EqualizerUserPreset`)
 │   └── DurationFormatter.cs                # Форматирование и парсинг длительности (mm:ss и hh:mm:ss для треков >= 1 часа)
 ├── Services/
 │   ├── IAppVersionProvider.cs              # Контракт чтения отображаемой SemVer-версии приложения (`DisplayVersion`)
 │   ├── AssemblyAppVersionProvider.cs       # Чтение и нормализация версии сборки (`AssemblyInformationalVersion` -> `AssemblyFileVersion` -> `AssemblyName.Version`, снятие `+build` и ведущей `v`)
-│   ├── IAudioPlayerService.cs              # Контракт аудиодвижка (IDisposable, громкость, баланс, эквалайзер, GetSpectrumSnapshot, события MediaOpened/Ended/Failed/PositionChanged)
-│   ├── EqualizerSampleProvider.cs          # DSP-конвейер реального времени (5-полосный BiQuad PeakingEQ, плавное сглаживание Gain, мягкий лимитер, Volume/Balance)
-│   ├── AudioAnalyzerSampleProvider.cs      # Post-EQ потоковый анализатор (кольцевой буфер 1024 без аллокаций на аудиопотоке, FFT с окном Ханна, 20 лог-полос 40 Гц – 16 кГц и L/R пики по запросу UI)
-│   ├── NAudioPlayerService.cs              # Активная реализация аудиодвижка (AudioFileReader -> EqualizerSampleProvider -> AudioAnalyzerSampleProvider -> WaveOutEvent + DispatcherTimer 200 мс)
+│   ├── IAudioPlayerService.cs              # Контракт аудиодвижка (IDisposable, громкость, баланс, эквалайзер, `FadeDurationMs`, `FadeOut`, `GetSpectrumSnapshot`, события MediaOpened/Ended/Failed/PositionChanged)
+│   ├── EqualizerSampleProvider.cs          # DSP-конвейер реального времени (5-полосный BiQuad PeakingEQ, плавное сглаживание Gain, пофреймовая огибающая Soft Fade, мягкий лимитер, Volume/Balance)
+│   ├── AudioAnalyzerSampleProvider.cs      # Post-EQ потоковый анализатор (кольцевой буфер 1024 без аллокаций на аудиопотоке, FFT с окном Ханна, 20 лог-полос 40 Гц – 16 кГц, 128-точечный zero-crossing осциллограф и L/R пики по запросу UI)
+│   ├── NAudioPlayerService.cs              # Активная реализация аудиодвижка (AudioFileReader -> EqualizerSampleProvider -> AudioAnalyzerSampleProvider -> WaveOutEvent + Soft Fade + отсоединяемый fade-out хвост при переключении треков + DispatcherTimer 200 мс)
 │   ├── WpfAudioPlayerService.cs            # Резервная реализация на WPF MediaPlayer (сохранена для совместимости и тестов)
 │   ├── IPlaylistStorageService.cs          # Контракт хранения плейлиста (IsSupportedPlaylistFile) + PlaylistLoadResult
 │   ├── M3uPlaylistCodec.cs                 # Кодек чтения/записи M3U/M3U8 (#EXTM3U, #EXTINF, относительные пути, file:// URI, UTF-8/ANSI)
@@ -66,15 +66,16 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── TagLibTrackMetadataService.cs       # Единая точка истины поддерживаемых форматов (.mp3, .wav, .flac, .m4a), фоновое чтение и запись тегов и чтение встроенных обложек через TagLib#
 │   ├── ITrayIconService.cs                 # Контракт системного трея (обновление состояния, всплывающие уведомления о треках, события управления окном/воспроизведением)
 │   ├── WinFormsTrayIconService.cs          # Адаптер системного трея на базе встроенного System.Windows.Forms.NotifyIcon + ContextMenuStrip (songplaylist.ico, без внешних NuGet)
-│   ├── IDialogService.cs                   # Контракт диалогов выбора файлов/папок, редактора тегов (`EditTrackTags`) и уведомлений
-│   └── WpfDialogService.cs                 # WPF OpenFileDialog/SaveFileDialog (фильтр из TagLibTrackMetadataService) + CommonOpenFileDialog + TagEditorWindow + MessageBox (строки из Resources)
+│   ├── IDialogService.cs                   # Контракт диалогов выбора файлов/папок, редактора тегов (`EditTrackTags`), текстового ввода (`PromptText`) и уведомлений
+│   └── WpfDialogService.cs                 # WPF OpenFileDialog/SaveFileDialog (фильтр из TagLibTrackMetadataService) + CommonOpenFileDialog + TagEditorWindow + InputPromptWindow + MessageBox (строки из Resources)
 ├── ViewModels/
 │   ├── ViewModelBase.cs                    # Базовый INotifyPropertyChanged (SetProperty)
 │   ├── RelayCommand.cs                     # RelayCommand (с проверкой CanExecute) и AsyncRelayCommand (защита от реентера + `ExecuteAsync`)
 │   ├── EqualizerBandViewModel.cs           # ViewModel одной полосы эквалайзера (GainDb, FormattedGain, ResetBandCommand)
-│   ├── EqualizerViewModel.cs               # ViewModel панели эквалайзера (IsExpanded, IsEnabled, PresetNames, Custom, ResetCommand)
+│   ├── EqualizerViewModel.cs               # ViewModel панели эквалайзера (IsExpanded, IsEnabled, PresetNames, UserPresets, Custom, SavePresetCommand, DeletePresetCommand, ResetCommand)
+│   ├── InputPromptViewModel.cs             # ViewModel универсального диалога текстового ввода с живой валидацией
 │   ├── TagEditorViewModel.cs               # ViewModel модального редактора тегов с онлайн-валидацией года и нормализацией результата
-│   └── MainViewModel.cs                    # Координация UI, команд, поиска/фильтрации, переупорядочивания, автопрокрутки, мультивыделения, редактирования тегов с разблокировкой активного файла, жизненного цикла, восстановления сессии и тихого автопропуска битых треков
+│   └── MainViewModel.cs                    # Координация UI, команд, поиска/фильтрации, переупорядочивания, автопрокрутки, мультивыделения, редактирования тегов с разблокировкой активного файла, Soft Fade, таймера сна, системного трея, визуализатора, восстановления сессии и тихого автопропуска битых треков
 └── Task_3.Tests/
     ├── Fakes/TestServiceFakes.cs           # Фейки IAudioPlayerService, ITrackMetadataService, IPlaylistStorageService, IDialogService, IEqualizerSettingsService, ISessionStateService, IErrorLogService, IAppVersionProvider, ITrayIconService
     ├── PlayListTests.cs                    # Индексация, пакетное удаление, DisplayNumber/DisplayHeader, NormalizeMetadata, снимки
@@ -109,8 +110,9 @@ HW2_Shvaiko_V2/Task_3/
 - **Единые точки истины форматов, атомарная персистентность и локализация:** поддерживаемые аудиоформаты (`.mp3`, `.wav`, `.flac`, `.m4a`) заданы в `TagLibTrackMetadataService.SupportedExtensions`, а форматы плейлистов (`.xml`, `.m3u`, `.m3u8`) — в `XmlPlaylistStorageService.SupportedExtensions` + `M3uPlaylistCodec`. Все три дефолтных XML-хранилища (`playListSave.xml`, `equalizerSettings.xml`, `sessionState.xml`) лежат в `%LocalAppData%\SimpleWinamp\`, пишут через `.tmp` + `File.Replace` и запрещают DTD/XXE. Пользовательские тексты статусов и диалогов централизованы в `Properties\Resources.resx` на русском языке.
 - **Ленивая загрузка обложек и управление Mute:** встроенные обложки альбомов (`TagLib.Tag.Pictures`) и расширенные теги (`TrackDetails`) читаются асинхронно по требованию только для активного трека с отменой устаревших задач и кэшированием при `Repeat One`; `MainViewModel` хранит логическую громкость отдельно от `IsMuted`, обнуляя `IAudioPlayerService.Volume` при Mute и автоматически снимая Mute при увеличении громкости.
 - **Наблюдаемость ошибок и устойчивость автоперехода:** все события `MediaFailed`, ошибки I/O и чтения метаданных пишутся через опциональный `IErrorLogService` в `%LocalAppData%\SimpleWinamp\logs\`; при автопереходе (`MediaEnded`) битые треки пропускаются без блокирующих `MessageBox` (с защитой от зацикливания при `Repeat`), тогда как ручной запуск неисправного файла по-прежнему предупреждает пользователя.
-- **Клавиатурная и мультимедийная маршрутизация (`Views/MainWindow`):** глобальные комбинации (`Ctrl+O`, `Ctrl+A`, `Delete`, `MediaPlayPause`/`MediaNextTrack`/`MediaPreviousTrack`/`MediaStop`/`VolumeMute`, `Ctrl+Стрелки`) объявлены в `Window.InputBindings`, а контекстные клавиши (`Ctrl+F`, `Esc` в поиске, `Alt+↑`/`Alt+↓`, `Space`, `M`/`R`/`S`, `Enter` в плейлисте, стрелки перемотки ±5 с и громкости ±5%) перехватываются в `Window_PreviewKeyDown` с защитой фокуса.
-- **Аудиоанализатор без аллокаций на аудиопотоке (`AudioAnalyzerSampleProvider` + `SpectrumVisualizerControl`):** захват в кольцевой буфер `1024` и расчёт L/R пиков выполняются после `EqualizerSampleProvider` (post-EQ, post-Volume/Mute, post-Balance), а 1024-точечный FFT с окном Ханна считается строго по запросу UI-таймера (~30 FPS), который полностью останавливается при паузе/остановке после плавного затухания, при минимизации окна и в режиме `VisualizerMode.Off`.
+- **Клавиатурная и мультимедийная маршрутизация (`Views/MainWindow`):** глобальные комбинации (`Ctrl+O`, `Ctrl+A`, `Ctrl+T`, `Ctrl+M`, `Delete`, `MediaPlayPause`/`MediaNextTrack`/`MediaPreviousTrack`/`MediaStop`/`VolumeMute`, `Ctrl+Стрелки`) объявлены в `Window.InputBindings`, а контекстные клавиши (`Ctrl+F`, `Esc` в поиске, `Alt+↑`/`Alt+↓`, `Space`, `M`/`R`/`S`, `F2`, `Enter` в плейлисте, стрелки перемотки ±5 с и громкости ±5%) перехватываются в `Window_PreviewKeyDown` с защитой фокуса.
+- **Аудиоанализатор без аллокаций на аудиопотоке (`AudioAnalyzerSampleProvider` + `SpectrumVisualizerControl`):** захват в кольцевой буфер `1024` и расчёт L/R пиков выполняются после `EqualizerSampleProvider` (post-EQ, post-Volume/Mute, post-Balance, post-Soft-Fade), а 1024-точечный FFT с окном Ханна и 128-точечный zero-crossing срез осциллографа считаются строго по запросу UI-таймера (~30 FPS), который полностью останавливается при паузе/остановке после плавного затухания, при минимизации/скрытии в трей и в режиме `VisualizerMode.Off`.
+- **Бесшовный Soft Fade и Таймер сна (`EqualizerSampleProvider` + `NAudioPlayerService` + `MainViewModel`):** пофреймовая огибающая `FadeGain` с целочисленным счётчиком фреймов исключает щелчки при `Play`/`Pause`/`Stop`/переключении треков и переиспользуется 3-секундным pre-fade таймера сна; отсчёт таймера сна (`Countdown` / `AfterCurrentTrack`) управляется детерминированным тиком `TickSleepTimer` без фоновых потоков и сбрасывается при перезапуске (при сохранении действия по умолчанию в `sessionState.xml`).
 
 ---
 
@@ -205,4 +207,5 @@ $vsRoot = & $vswhere -latest -products * -property installationPath
 > **Напоминание о версионировании (`AGENTS.md`):** текущая версия — `0.13.0-beta.1`. Следующий `feat`-коммит в продакшн-код `Task_3` должен синхронно поднять версию до `0.14.0-beta.1` (`AssemblyVersion("0.14.0.0")`, `AssemblyFileVersion("0.14.0.1")`, `AssemblyInformationalVersion("0.14.0-beta.1")`). Выход из беты (`1.0.0`) выполняется только по явному запросу пользователя.
 
 Возможные направления дальнейшего развития:
-1. **Подготовка стабильного релиза `1.0.0`:** финальный сквозной прогон ручного чеклиста, проверка всех сценариев UI/аудио и переход с `0.x.y-beta.N` на `1.0.0` (строго по явному запросу пользователя).
+1. **Глобальные системные горячие клавиши и/или полноценный Dual-Deck Crossfade (опционально):** наложение двух аудиопотоков за N секунд до конца трека (через `MixingSampleProvider` + ресемплинг) и/или глобальные хоткеи при свёрнутом окне.
+2. **Подготовка стабильного релиза `1.0.0`:** финальный сквозной прогон ручного чеклиста, проверка всех сценариев UI/аудио и переход с `0.x.y-beta.N` на `1.0.0` (строго по явному запросу пользователя).
