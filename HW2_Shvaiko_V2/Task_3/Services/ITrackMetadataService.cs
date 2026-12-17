@@ -45,5 +45,13 @@ namespace Task_3.Services
         Task<TrackDetails> LoadTrackDetailsAsync(
             string filePath,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Асинхронно сохраняет отредактированные теги (название, исполнитель, альбом, год, жанр) в аудиофайл.
+        /// </summary>
+        Task<TrackTagEditData> SaveTrackTagsAsync(
+            string filePath,
+            TrackTagEditData tags,
+            CancellationToken cancellationToken = default);
     }
 }

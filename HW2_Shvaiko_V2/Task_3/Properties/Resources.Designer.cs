@@ -97,6 +97,12 @@ namespace Task_3.Properties {
         public static string StatusNotPlaying => ResourceManager.GetString(nameof(StatusNotPlaying), resourceCulture);
         public static string StatusTrackErrorFormat => ResourceManager.GetString(nameof(StatusTrackErrorFormat), resourceCulture);
         public static string SuccessDialogTitle => ResourceManager.GetString(nameof(SuccessDialogTitle), resourceCulture);
+        public static string TagEditorDialogTitle => ResourceManager.GetString(nameof(TagEditorDialogTitle), resourceCulture);
+        public static string TagEditorFileNotFoundMessageFormat => ResourceManager.GetString(nameof(TagEditorFileNotFoundMessageFormat), resourceCulture);
+        public static string TagEditorFileReadOnlyMessageFormat => ResourceManager.GetString(nameof(TagEditorFileReadOnlyMessageFormat), resourceCulture);
+        public static string TagEditorInvalidYearMessage => ResourceManager.GetString(nameof(TagEditorInvalidYearMessage), resourceCulture);
+        public static string TagEditorSaveFailedMessageFormat => ResourceManager.GetString(nameof(TagEditorSaveFailedMessageFormat), resourceCulture);
+        public static string TagEditorUnsupportedFormatMessageFormat => ResourceManager.GetString(nameof(TagEditorUnsupportedFormatMessageFormat), resourceCulture);
         public static string ThemeButtonToolTipDark => ResourceManager.GetString(nameof(ThemeButtonToolTipDark), resourceCulture);
         public static string ThemeButtonToolTipLight => ResourceManager.GetString(nameof(ThemeButtonToolTipLight), resourceCulture);
         public static string TrackDetailsNotAvailable => ResourceManager.GetString(nameof(TrackDetailsNotAvailable), resourceCulture);

@@ -12,6 +12,11 @@ namespace Task_3.Models
     {
         private int _id;
         private bool _isPlaying;
+        private string _artist = string.Empty;
+        private string _album = string.Empty;
+        private string _title = string.Empty;
+        private string _year = string.Empty;
+        private string _genre = string.Empty;
 
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -101,11 +106,76 @@ namespace Task_3.Models
         }
 
         public string Path { get; set; }
-        public string Artist { get; set; }
-        public string Album { get; set; }
-        public string Title { get; set; }
-        public string Year { get; set; }
-        public string Genre { get; set; }
+
+        public string Artist
+        {
+            get => _artist;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (string.Equals(_artist, next, StringComparison.Ordinal)) return;
+                _artist = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayTitle));
+                OnPropertyChanged(nameof(DisplayHeader));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public string Album
+        {
+            get => _album;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (string.Equals(_album, next, StringComparison.Ordinal)) return;
+                _album = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public string Title
+        {
+            get => _title;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (string.Equals(_title, next, StringComparison.Ordinal)) return;
+                _title = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayTitle));
+                OnPropertyChanged(nameof(DisplayHeader));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public string Year
+        {
+            get => _year;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (string.Equals(_year, next, StringComparison.Ordinal)) return;
+                _year = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public string Genre
+        {
+            get => _genre;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (string.Equals(_genre, next, StringComparison.Ordinal)) return;
+                _genre = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
         public string Duration { get; set; }
         public string BitRate { get; set; }
         public string Khz { get; set; }
@@ -151,6 +221,41 @@ namespace Task_3.Models
             Duration = string.IsNullOrWhiteSpace(Duration) ? "00:00" : Duration;
             BitRate = string.IsNullOrWhiteSpace(BitRate) ? "000" : BitRate;
             Khz = string.IsNullOrWhiteSpace(Khz) ? "00,0" : Khz;
+        }
+
+        /// <summary>
+        /// Применяет сохранённые теги к треку в плейлисте с мгновенным обновлением привязок UI.
+        /// </summary>
+        public void ApplyEditedTags(TrackTagEditData editedTags)
+        {
+            if (editedTags == null)
+                return;
+
+            TrackTagEditData normalized = editedTags.Normalize();
+            string effectiveTitle = string.IsNullOrWhiteSpace(normalized.Title)
+                ? GetFileNameFallback(Path)
+                : normalized.Title;
+
+            Title = effectiveTitle;
+            Artist = normalized.Artist;
+            Album = normalized.Album;
+            Year = normalized.Year;
+            Genre = normalized.Genre;
+        }
+
+        private static string GetFileNameFallback(string filePath)
+        {
+            if (string.IsNullOrWhiteSpace(filePath))
+                return string.Empty;
+
+            try
+            {
+                return System.IO.Path.GetFileNameWithoutExtension(filePath) ?? string.Empty;
+            }
+            catch (ArgumentException)
+            {
+                return string.Empty;
+            }
         }
 
         /// <summary>

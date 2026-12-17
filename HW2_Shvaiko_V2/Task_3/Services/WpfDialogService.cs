@@ -3,7 +3,10 @@ using Microsoft.WindowsAPICodePack.Dialogs;
 using System;
 using System.Collections.Generic;
 using System.Windows;
+using Task_3.Models;
 using Task_3.Properties;
+using Task_3.ViewModels;
+using Task_3.Views;
 
 namespace Task_3.Services
 {
@@ -63,6 +66,27 @@ namespace Task_3.Services
             };
 
             return dialog.ShowDialog() == true ? dialog.FileName : null;
+        }
+
+        public TrackTagEditData EditTrackTags(TrackTagEditData initialData)
+        {
+            if (initialData == null)
+                return null;
+
+            var editorVm = new TagEditorViewModel(initialData);
+            var window = new TagEditorWindow(editorVm);
+
+            Window owner = Application.Current?.MainWindow;
+            if (owner != null && owner.IsLoaded && owner.IsVisible)
+            {
+                window.Owner = owner;
+            }
+            else
+            {
+                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            }
+
+            return window.ShowDialog() == true ? editorVm.Result : null;
         }
 
         public void ShowInfo(string message, string title = null)

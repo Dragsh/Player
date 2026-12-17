@@ -63,6 +63,7 @@ namespace Task_3.ViewModels
         private string _searchQuery = string.Empty;
         private bool _isDraggingProgress;
         private bool _isAutoAdvancing;
+        private bool _isReloadingActiveTrackForTagEdit;
         private string _lastAutoAdvanceError;
         private bool _hasUserModifiedPlaylist;
         private bool _hasUserModifiedVolume;
@@ -590,6 +591,8 @@ namespace Task_3.ViewModels
         public ICommand RemoveDuplicatesCommand { get; }
         public ICommand RemoveSelectedTrackCommand { get; }
         public ICommand ClearPlaylistCommand { get; }
+        public ICommand EditSelectedTrackTagsCommand { get; }
+        public ICommand EditCurrentTrackTagsCommand { get; }
         public ICommand SavePlaylistCommand { get; }
         public ICommand LoadPlaylistCommand { get; }
 
@@ -697,6 +700,8 @@ namespace Task_3.ViewModels
 
             OpenFilesCommand = new AsyncRelayCommand(OpenFilesAsync, onException: ShowWarning);
             LoadFolderCommand = new AsyncRelayCommand(LoadFolderAsync, onException: ShowWarning);
+            EditSelectedTrackTagsCommand = new AsyncRelayCommand(EditSelectedTrackTagsAsync, CanEditSelectedTrackTags, onException: ShowWarning);
+            EditCurrentTrackTagsCommand = new AsyncRelayCommand(EditCurrentTrackTagsAsync, CanEditCurrentTrackTags, onException: ShowWarning);
             SavePlaylistCommand = new AsyncRelayCommand(SavePlaylistAsync, () => TotalTracks > 0, onException: ShowWarning);
             LoadPlaylistCommand = new AsyncRelayCommand(LoadPlaylistAsync, onException: ShowWarning);
 
@@ -1549,6 +1554,216 @@ namespace Task_3.ViewModels
             ApplyTransition(_session.Clear());
         }
 
+        private bool CanEditSelectedTrackTags() =>
+            SelectedTrackCount == 1 &&
+            SelectedTrack != null &&
+            _metadataService.IsSupportedAudioFile(SelectedTrack.Path);
+
+        private bool CanEditCurrentTrackTags() =>
+            _session.CurrentTrack != null &&
+            _metadataService.IsSupportedAudioFile(_session.CurrentTrack.Path);
+
+        private Task EditSelectedTrackTagsAsync() => EditTrackTagsAsync(SelectedTrack);
+
+        private Task EditCurrentTrackTagsAsync() => EditTrackTagsAsync(_session.CurrentTrack);
+
+        private async Task EditTrackTagsAsync(TrackItem targetTrack)
+        {
+            if (_disposed || targetTrack == null || string.IsNullOrWhiteSpace(targetTrack.Path))
+                return;
+
+            string initialAlbum = targetTrack.Album;
+            string initialYear = targetTrack.Year;
+            string initialGenre = targetTrack.Genre;
+
+            if (string.IsNullOrWhiteSpace(initialAlbum) ||
+                string.IsNullOrWhiteSpace(initialYear) ||
+                string.IsNullOrWhiteSpace(initialGenre))
+            {
+                try
+                {
+                    TrackDetails details = await _metadataService.LoadTrackDetailsAsync(targetTrack.Path, _lifetimeCts.Token);
+                    if (_disposed)
+                        return;
+
+                    if (details != null)
+                    {
+                        if (string.IsNullOrWhiteSpace(initialAlbum))
+                            initialAlbum = details.Album;
+                        if (string.IsNullOrWhiteSpace(initialYear))
+                            initialYear = details.Year;
+                        if (string.IsNullOrWhiteSpace(initialGenre))
+                            initialGenre = details.Genre;
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _errorLog?.LogError("TagEditor", $"Не удалось прочитать расширенные теги перед редактированием \"{targetTrack.Path}\".", ex);
+                }
+            }
+
+            var initialData = new TrackTagEditData(
+                targetTrack.Path,
+                targetTrack.Title,
+                targetTrack.Artist,
+                initialAlbum,
+                initialYear,
+                initialGenre,
+                BuildFormatSummaryForTrack(targetTrack));
+
+            TrackTagEditData edited = _dialogService.EditTrackTags(initialData);
+            if (_disposed || edited == null)
+                return;
+
+            TrackItem activeTrack = _session.CurrentTrack;
+            bool isActiveFileLocked = _audioPlayer.HasMedia &&
+                                      activeTrack != null &&
+                                      AreSameCanonicalPath(activeTrack.Path, targetTrack.Path);
+            bool wasPlaying = isActiveFileLocked && _session.IsPlaying;
+            double savedPositionSeconds = 0.0;
+
+            if (isActiveFileLocked)
+            {
+                savedPositionSeconds = CaptureActivePlaybackPositionSeconds();
+                _isReloadingActiveTrackForTagEdit = true;
+                _audioPlayer.Unload();
+            }
+
+            TrackTagEditData savedTags = null;
+            Exception saveError = null;
+            try
+            {
+                savedTags = await _metadataService.SaveTrackTagsAsync(targetTrack.Path, edited, _lifetimeCts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                saveError = ex;
+                _errorLog?.LogError("TagEditor", $"Ошибка сохранения тегов файла \"{targetTrack.Path}\".", ex);
+            }
+            finally
+            {
+                if (isActiveFileLocked)
+                {
+                    try
+                    {
+                        if (!_disposed && ReferenceEquals(_session.CurrentTrack, activeTrack))
+                        {
+                            _pendingRestorePositionSeconds = savedPositionSeconds > 0.0
+                                ? (double?)savedPositionSeconds
+                                : null;
+                            _audioPlayer.Load(activeTrack.Path);
+                            if (_audioPlayer.HasMedia && wasPlaying)
+                                _audioPlayer.Play();
+                        }
+                    }
+                    finally
+                    {
+                        _isReloadingActiveTrackForTagEdit = false;
+                        if (!_disposed)
+                            NotifyPlaybackStateChanged();
+                    }
+                }
+            }
+
+            if (_disposed)
+                return;
+
+            if (saveError != null)
+            {
+                string fileName = Path.GetFileName(targetTrack.Path);
+                _dialogService.ShowWarning(
+                    string.Format(Resources.TagEditorSaveFailedMessageFormat, fileName, saveError.Message));
+                return;
+            }
+
+            TrackTagEditData applied = savedTags ?? edited.Normalize();
+            foreach (TrackItem item in _playList.Tracks)
+            {
+                if (AreSameCanonicalPath(item.Path, targetTrack.Path))
+                    item.ApplyEditedTags(applied);
+            }
+
+            _hasUserModifiedPlaylist = true;
+
+            if (IsFiltering)
+            {
+                RebuildFilteredTracks();
+                PruneHiddenFromSelection(raiseSyncRequest: true);
+                OnPropertyChanged(nameof(PlaylistHeaderText));
+            }
+
+            if (_session.CurrentTrack != null && AreSameCanonicalPath(_session.CurrentTrack.Path, targetTrack.Path))
+            {
+                UpdateTrackDisplay(_session.CurrentTrack);
+                UpdateTrayIconState();
+            }
+        }
+
+        private double CaptureActivePlaybackPositionSeconds()
+        {
+            if (_isDraggingProgress)
+                return ProgressValue;
+
+            double playerSeconds = _audioPlayer.Position.TotalSeconds;
+            if (playerSeconds > 0.0)
+                return playerSeconds;
+
+            if (_pendingRestorePositionSeconds.HasValue && _pendingRestorePositionSeconds.Value > 0.0)
+                return _pendingRestorePositionSeconds.Value;
+
+            return ProgressValue > 0.0 ? ProgressValue : 0.0;
+        }
+
+        private static string BuildFormatSummaryForTrack(TrackItem track)
+        {
+            if (track == null)
+                return string.Empty;
+
+            string formatExt = ExtractFormatLabel(track.Path);
+            var parts = new List<string>(4);
+            if (!string.IsNullOrWhiteSpace(formatExt))
+                parts.Add(formatExt);
+            if (!string.IsNullOrWhiteSpace(track.BitRate) && track.BitRate != DefaultBitRate)
+                parts.Add($"{track.BitRate} kbps");
+            if (!string.IsNullOrWhiteSpace(track.Khz) && track.Khz != DefaultKhz)
+                parts.Add($"{track.Khz} kHz");
+            if (!string.IsNullOrWhiteSpace(track.Duration))
+                parts.Add(track.Duration);
+
+            return string.Join(" • ", parts);
+        }
+
+        private static bool AreSameCanonicalPath(string left, string right)
+        {
+            if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right))
+                return false;
+
+            string normalizedLeft = NormalizePathForComparison(left);
+            string normalizedRight = NormalizePathForComparison(right);
+            return string.Equals(normalizedLeft, normalizedRight, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string NormalizePathForComparison(string path)
+        {
+            string trimmed = path.Trim();
+            try
+            {
+                return Path.GetFullPath(trimmed);
+            }
+            catch (Exception)
+            {
+                return trimmed;
+            }
+        }
+
         private async Task OpenFilesAsync()
         {
             IReadOnlyList<string> fileNames = _dialogService.PickAudioFiles();
@@ -2128,6 +2343,8 @@ namespace Task_3.ViewModels
             (RemoveDuplicatesCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
             (ClearPlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            (EditSelectedTrackTagsCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+            (EditCurrentTrackTagsCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
             (SavePlaylistCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         }
 
@@ -2263,7 +2480,7 @@ namespace Task_3.ViewModels
 
         private void AudioPlayer_PositionChanged(object sender, PlaybackPositionEventArgs e)
         {
-            if (_disposed) return;
+            if (_disposed || _isReloadingActiveTrackForTagEdit) return;
 
             if (_audioPlayer.HasMedia && e.Duration > TimeSpan.Zero)
             {

@@ -208,6 +208,9 @@ namespace Task_3.Views
                         return ExecuteCommandIfPossible(_viewModel.PlaySelectedCommand);
                     return false;
 
+                case Key.F2:
+                    return ExecuteCommandIfPossible(_viewModel.EditSelectedTrackTagsCommand);
+
                 case Key.Right:
                     if (ShouldReserveHorizontalArrows(source, comboBox))
                         return false;
@@ -411,6 +414,12 @@ namespace Task_3.Views
             TrackDetailsPopup.IsOpen = !TrackDetailsPopup.IsOpen;
         }
 
+        private void BtnEditCurrentTrackTags_Click(object sender, RoutedEventArgs e)
+        {
+            TrackDetailsPopup.IsOpen = false;
+            ExecuteCommandIfPossible(_viewModel.EditCurrentTrackTagsCommand);
+        }
+
         private void EqualizerBandSlider_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             if (sender is FrameworkElement element && element.DataContext is EqualizerBandViewModel band)
@@ -547,6 +556,16 @@ namespace Task_3.Views
             // Не даём клавише Delete всплывать из поля поиска в Window.InputBindings (удаление треков).
             if (e.Key == Key.Delete)
                 e.Handled = true;
+        }
+
+        private void LbxTreks_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            ListBoxItem item = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            if (item?.DataContext is TrackItem clickedTrack &&
+                !_viewModel.SelectedTracks.Any(t => ReferenceEquals(t, clickedTrack)))
+            {
+                _viewModel.SelectedTrack = clickedTrack;
+            }
         }
 
         private void LbxTreks_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

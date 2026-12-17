@@ -113,6 +113,82 @@ namespace Task_3.Services
             return Task.Run(() => ReadTrackDetails(filePath, cancellationToken), cancellationToken);
         }
 
+        public Task<TrackTagEditData> SaveTrackTagsAsync(
+            string filePath,
+            TrackTagEditData tags,
+            CancellationToken cancellationToken = default)
+        {
+            if (tags == null)
+                throw new ArgumentNullException(nameof(tags));
+
+            return Task.Run(() => WriteTrackTags(filePath, tags, cancellationToken), cancellationToken);
+        }
+
+        private static TrackTagEditData WriteTrackTags(
+            string filePath,
+            TrackTagEditData tags,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                throw new FileNotFoundException(
+                    string.Format(Resources.TagEditorFileNotFoundMessageFormat, filePath),
+                    filePath);
+            }
+
+            if (!IsSupportedAudioExtension(filePath))
+            {
+                throw new NotSupportedException(
+                    string.Format(Resources.TagEditorUnsupportedFormatMessageFormat, Path.GetFileName(filePath)));
+            }
+
+            if (!TrackTagEditData.TryValidateYear(tags.Year, out uint parsedYear))
+                throw new ArgumentException(Resources.TagEditorInvalidYearMessage, nameof(tags));
+
+            FileAttributes attributes = File.GetAttributes(filePath);
+            if ((attributes & FileAttributes.ReadOnly) != 0)
+            {
+                throw new UnauthorizedAccessException(
+                    string.Format(Resources.TagEditorFileReadOnlyMessageFormat, Path.GetFileName(filePath)));
+            }
+
+            TrackTagEditData normalized = tags.Normalize();
+            string[] artists = TrackTagEditData.SplitMultiValueTag(normalized.Artist);
+            string[] genres = TrackTagEditData.SplitMultiValueTag(normalized.Genre);
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            using (TagLib.File tagFile = TagLib.File.Create(filePath))
+            {
+                TagLib.Tag tag = tagFile.Tag;
+                if (tag == null)
+                {
+                    throw new InvalidOperationException(
+                        string.Format(Resources.TagEditorUnsupportedFormatMessageFormat, Path.GetFileName(filePath)));
+                }
+
+                tag.Title = string.IsNullOrWhiteSpace(normalized.Title) ? null : normalized.Title;
+                tag.Performers = artists;
+                tag.AlbumArtists = artists;
+                tag.Album = string.IsNullOrWhiteSpace(normalized.Album) ? null : normalized.Album;
+                tag.Year = parsedYear;
+                tag.Genres = genres;
+
+                tagFile.Save();
+            }
+
+            return new TrackTagEditData(
+                filePath,
+                normalized.Title,
+                normalized.Artist,
+                normalized.Album,
+                normalized.Year,
+                normalized.Genre,
+                normalized.FormatSummary);
+        }
+
         private TrackLoadResult ReadPaths(
             IEnumerable<string> inputPaths,
             CancellationToken cancellationToken)

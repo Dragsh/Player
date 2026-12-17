@@ -173,10 +173,13 @@ namespace Task_3.Tests.Fakes
         public Func<IEnumerable<string>, Task<TrackLoadResult>> OnLoadFromFilesAsync { get; set; }
         public Func<string, Task<TrackLoadResult>> OnLoadFromFolderAsync { get; set; }
         public Func<string, CancellationToken, Task<TrackDetails>> OnLoadTrackDetailsAsync { get; set; }
+        public Func<string, TrackTagEditData, CancellationToken, Task<TrackTagEditData>> OnSaveTrackTagsAsync { get; set; }
 
         public List<string[]> RequestedFileBatches { get; } = new List<string[]>();
         public List<string> RequestedFolders { get; } = new List<string>();
         public List<string> RequestedDetailsPaths { get; } = new List<string>();
+        public List<(string FilePath, TrackTagEditData Tags)> SavedTrackTags { get; } =
+            new List<(string, TrackTagEditData)>();
 
         public bool IsSupportedAudioFile(string filePath) =>
             TagLibTrackMetadataService.IsSupportedAudioExtension(filePath);
@@ -216,6 +219,20 @@ namespace Task_3.Tests.Fakes
                 return OnLoadTrackDetailsAsync(filePath, cancellationToken);
 
             return Task.FromResult(TrackDetails.Empty);
+        }
+
+        public Task<TrackTagEditData> SaveTrackTagsAsync(
+            string filePath,
+            TrackTagEditData tags,
+            CancellationToken cancellationToken = default)
+        {
+            TrackTagEditData normalized = (tags ?? new TrackTagEditData(filePath, "", "", "", "", "")).Normalize();
+            SavedTrackTags.Add((filePath, normalized));
+
+            if (OnSaveTrackTagsAsync != null)
+                return OnSaveTrackTagsAsync(filePath, normalized, cancellationToken);
+
+            return Task.FromResult(normalized);
         }
     }
 
@@ -286,7 +303,9 @@ namespace Task_3.Tests.Fakes
         public string FolderToReturn { get; set; }
         public string SaveFileToReturn { get; set; }
         public string OpenFileToReturn { get; set; }
+        public Func<TrackTagEditData, TrackTagEditData> OnEditTrackTags { get; set; }
 
+        public List<TrackTagEditData> EditTrackTagsCalls { get; } = new List<TrackTagEditData>();
         public List<(string Message, string Title)> InfoMessages { get; } = new List<(string, string)>();
         public List<(string Message, string Title)> WarningMessages { get; } = new List<(string, string)>();
 
@@ -297,6 +316,12 @@ namespace Task_3.Tests.Fakes
         public string PickSavePlaylistFile(string defaultFileName = "playlist") => SaveFileToReturn;
 
         public string PickOpenPlaylistFile() => OpenFileToReturn;
+
+        public TrackTagEditData EditTrackTags(TrackTagEditData initialData)
+        {
+            EditTrackTagsCalls.Add(initialData);
+            return OnEditTrackTags != null ? OnEditTrackTags(initialData) : null;
+        }
 
         public void ShowInfo(string message, string title = "Информация") =>
             InfoMessages.Add((message, title));

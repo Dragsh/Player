@@ -237,6 +237,24 @@
   <data name="SuccessDialogTitle" xml:space="preserve">
     <value>Отлично!</value>
   </data>
+  <data name="TagEditorDialogTitle" xml:space="preserve">
+    <value>Редактор тегов</value>
+  </data>
+  <data name="TagEditorFileNotFoundMessageFormat" xml:space="preserve">
+    <value>Аудиофайл не найден: "{0}".</value>
+  </data>
+  <data name="TagEditorFileReadOnlyMessageFormat" xml:space="preserve">
+    <value>Файл доступен только для чтения: "{0}".</value>
+  </data>
+  <data name="TagEditorInvalidYearMessage" xml:space="preserve">
+    <value>Год должен быть пустым или числом от 1 до 9999.</value>
+  </data>
+  <data name="TagEditorSaveFailedMessageFormat" xml:space="preserve">
+    <value>Не удалось сохранить теги файла "{0}": {1}</value>
+  </data>
+  <data name="TagEditorUnsupportedFormatMessageFormat" xml:space="preserve">
+    <value>Редактирование тегов для формата файла "{0}" не поддерживается.</value>
+  </data>
   <data name="ThemeButtonToolTipDark" xml:space="preserve">
     <value>Переключить на светлую тему (Ctrl+T)</value>
   </data>

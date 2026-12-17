@@ -154,6 +154,14 @@
                                                FontSize="10"
                                                Foreground="{DynamicResource SubtleHintTextBrush}"
                                                Margin="0,5,0,0"/>
+                                    <Button x:Name="BtnEditCurrentTrackTags"
+                                            Content="Редактировать теги..."
+                                            HorizontalAlignment="Left"
+                                            FontSize="10.5"
+                                            Padding="8,2"
+                                            Margin="0,7,0,0"
+                                            Style="{StaticResource EqualizerButtonStyle}"
+                                            Click="BtnEditCurrentTrackTags_Click"/>
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -806,6 +814,8 @@
                                     <MenuItem x:Name="MenuReversePlaylist" Header="Обратный порядок" Command="{Binding ReversePlaylistCommand}"/>
                                     <Separator/>
                                     <MenuItem x:Name="MenuRemoveDuplicates" Header="Удалить дубликаты" Command="{Binding RemoveDuplicatesCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuEditSelectedTrackTags" Header="Редактировать теги... (F2)" Command="{Binding EditSelectedTrackTagsCommand}"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
@@ -825,10 +835,19 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AllowDrop="True"
                          PreviewMouseLeftButtonDown="LbxTreks_PreviewMouseLeftButtonDown"
+                         PreviewMouseRightButtonDown="LbxTreks_PreviewMouseRightButtonDown"
                          PreviewMouseMove="LbxTreks_PreviewMouseMove"
                          PreviewDrop="LbxTreks_OnPreviewDrop"
                          PreviewDragEnter="LbxTreks_OnPreviewDragEnter"
                          PreviewDragOver="LbxTreks_OnPreviewDragEnter">
+                    <ListBox.ContextMenu>
+                        <ContextMenu x:Name="PlaylistItemContextMenu">
+                            <MenuItem x:Name="MenuPlaylistPlay" Header="Воспроизвести" Command="{Binding PlaySelectedCommand}"/>
+                            <MenuItem x:Name="MenuPlaylistEditTags" Header="Редактировать теги... (F2)" Command="{Binding EditSelectedTrackTagsCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="MenuPlaylistRemove" Header="Удалить из плейлиста" Command="{Binding RemoveSelectedTrackCommand}"/>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick"/>

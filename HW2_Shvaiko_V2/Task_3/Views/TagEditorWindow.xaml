@@ -1,0 +1,160 @@
+<Window x:Class="Task_3.Views.TagEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding DialogTitle}"
+        Width="420"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Icon="/Task_3;component/Images/songplaylist.ico"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="Verdana"
+        FontSize="12">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Сведения о файле -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource PanelBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="2"
+                Padding="8,6"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock x:Name="TxbEditorFileName"
+                           Text="{Binding FileName}"
+                           FontWeight="Bold"
+                           FontSize="12"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding FilePath}"/>
+                <TextBlock x:Name="TxbEditorFormat"
+                           Text="{Binding FormatSummary}"
+                           FontSize="10.5"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           Margin="0,2,0,0"
+                           Visibility="{Binding HasFormatSummary, Converter={StaticResource BoolToVis}}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Поля тегов -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="105"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="Название:" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,8,4"/>
+            <TextBox x:Name="TxbTagTitle"
+                     Grid.Row="0" Grid.Column="1"
+                     Height="24"
+                     Padding="4,2"
+                     Margin="0,4"
+                     VerticalContentAlignment="Center"
+                     Background="{DynamicResource InputBackgroundBrush}"
+                     Foreground="{DynamicResource InputForegroundBrush}"
+                     BorderBrush="{DynamicResource InputBorderBrush}"
+                     CaretBrush="{DynamicResource InputForegroundBrush}"
+                     Text="{Binding Title, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="Исполнитель:" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,8,4"/>
+            <TextBox x:Name="TxbTagArtist"
+                     Grid.Row="1" Grid.Column="1"
+                     Height="24"
+                     Padding="4,2"
+                     Margin="0,4"
+                     VerticalContentAlignment="Center"
+                     Background="{DynamicResource InputBackgroundBrush}"
+                     Foreground="{DynamicResource InputForegroundBrush}"
+                     BorderBrush="{DynamicResource InputBorderBrush}"
+                     CaretBrush="{DynamicResource InputForegroundBrush}"
+                     Text="{Binding Artist, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="Альбом:" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,8,4"/>
+            <TextBox x:Name="TxbTagAlbum"
+                     Grid.Row="2" Grid.Column="1"
+                     Height="24"
+                     Padding="4,2"
+                     Margin="0,4"
+                     VerticalContentAlignment="Center"
+                     Background="{DynamicResource InputBackgroundBrush}"
+                     Foreground="{DynamicResource InputForegroundBrush}"
+                     BorderBrush="{DynamicResource InputBorderBrush}"
+                     CaretBrush="{DynamicResource InputForegroundBrush}"
+                     Text="{Binding Album, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="Год:" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,8,4"/>
+            <TextBox x:Name="TxbTagYear"
+                     Grid.Row="3" Grid.Column="1"
+                     Width="96"
+                     HorizontalAlignment="Left"
+                     Height="24"
+                     Padding="4,2"
+                     Margin="0,4"
+                     MaxLength="4"
+                     VerticalContentAlignment="Center"
+                     Background="{DynamicResource InputBackgroundBrush}"
+                     Foreground="{DynamicResource InputForegroundBrush}"
+                     BorderBrush="{DynamicResource InputBorderBrush}"
+                     CaretBrush="{DynamicResource InputForegroundBrush}"
+                     Text="{Binding Year, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="Жанр:" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,4,8,4"/>
+            <TextBox x:Name="TxbTagGenre"
+                     Grid.Row="4" Grid.Column="1"
+                     Height="24"
+                     Padding="4,2"
+                     Margin="0,4"
+                     VerticalContentAlignment="Center"
+                     Background="{DynamicResource InputBackgroundBrush}"
+                     Foreground="{DynamicResource InputForegroundBrush}"
+                     BorderBrush="{DynamicResource InputBorderBrush}"
+                     CaretBrush="{DynamicResource InputForegroundBrush}"
+                     Text="{Binding Genre, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+        </Grid>
+
+        <!-- Ошибка валидации -->
+        <TextBlock x:Name="TxbValidationError"
+                   Grid.Row="2"
+                   Text="{Binding ValidationMessage}"
+                   Foreground="#FFEF4444"
+                   FontSize="10.5"
+                   TextWrapping="Wrap"
+                   Margin="0,6,0,0"
+                   Visibility="{Binding HasValidationError, Converter={StaticResource BoolToVis}}"/>
+
+        <!-- Кнопки действий -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="BtnSaveTags"
+                    Content="Сохранить"
+                    IsDefault="True"
+                    MinWidth="96"
+                    Height="26"
+                    Margin="0,0,8,0"
+                    Style="{StaticResource EqualizerButtonStyle}"
+                    Command="{Binding SaveCommand}"/>
+            <Button x:Name="BtnCancelTags"
+                    Content="Отмена"
+                    IsCancel="True"
+                    MinWidth="84"
+                    Height="26"
+                    Style="{StaticResource EqualizerButtonStyle}"
+                    Command="{Binding CancelCommand}"/>
+        </StackPanel>
+    </Grid>
+</Window>

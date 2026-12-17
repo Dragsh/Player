@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Task_3.Models;
 
 namespace Task_3.Services
 {
@@ -11,6 +12,7 @@ namespace Task_3.Services
         string PickFolder();
         string PickSavePlaylistFile(string defaultFileName = "playlist");
         string PickOpenPlaylistFile();
+        TrackTagEditData EditTrackTags(TrackTagEditData initialData);
         void ShowInfo(string message, string title = "Информация");
         void ShowWarning(string message, string title = "Внимание");
     }

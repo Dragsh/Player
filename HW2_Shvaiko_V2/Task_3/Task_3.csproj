@@ -100,12 +100,20 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Views\TagEditorWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Compile Include="App.xaml.cs">
       <DependentUpon>App.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Views\MainWindow.xaml.cs">
       <DependentUpon>MainWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Views\TagEditorWindow.xaml.cs">
+      <DependentUpon>TagEditorWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Views\SpectrumVisualizerControl.cs" />
@@ -123,6 +131,7 @@
     <Compile Include="Models\SessionState.cs" />
     <Compile Include="Models\TrackDetails.cs" />
     <Compile Include="Models\TrackItem.cs" />
+    <Compile Include="Models\TrackTagEditData.cs" />
     <Compile Include="Models\TrayIconState.cs" />
     <Compile Include="Models\VisualizerMode.cs" />
     <Compile Include="Models\WindowBounds.cs" />
@@ -152,6 +161,7 @@
     <Compile Include="ViewModels\EqualizerViewModel.cs" />
     <Compile Include="ViewModels\MainViewModel.cs" />
     <Compile Include="ViewModels\RelayCommand.cs" />
+    <Compile Include="ViewModels\TagEditorViewModel.cs" />
     <Compile Include="ViewModels\ViewModelBase.cs" />
     <Compile Include="Properties\AssemblyInfo.cs">
       <SubType>Code</SubType>
