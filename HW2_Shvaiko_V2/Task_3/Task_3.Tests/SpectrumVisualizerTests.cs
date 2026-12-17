@@ -184,7 +184,7 @@ namespace Task_3.Tests
             Assert.AreEqual(0.8f, liveSnapshot.LeftLevel, 0.001f);
             Assert.AreEqual(1, fakeAudio.GetSpectrumSnapshotCalls);
 
-            // Цикл: LevelOnly -> Off -> SpectrumAndLevel -> LevelOnly.
+            // Цикл: LevelOnly -> Off -> SpectrumAndLevel -> Oscilloscope -> LevelOnly.
             vm.CycleVisualizerModeCommand.Execute(null);
             Assert.AreEqual(VisualizerMode.Off, vm.VisualizerMode);
             Assert.AreEqual(Resources.VisualizerModeOffToolTip, vm.VisualizerModeToolTip);
@@ -197,6 +197,10 @@ namespace Task_3.Tests
             vm.CycleVisualizerModeCommand.Execute(null);
             Assert.AreEqual(VisualizerMode.SpectrumAndLevel, vm.VisualizerMode);
             Assert.AreEqual(Resources.VisualizerModeSpectrumToolTip, vm.VisualizerModeToolTip);
+
+            vm.CycleVisualizerModeCommand.Execute(null);
+            Assert.AreEqual(VisualizerMode.Oscilloscope, vm.VisualizerMode);
+            Assert.AreEqual(Resources.VisualizerModeOscilloscopeToolTip, vm.VisualizerModeToolTip);
 
             vm.CycleVisualizerModeCommand.Execute(null);
             Assert.AreEqual(VisualizerMode.LevelOnly, vm.VisualizerMode);
@@ -348,9 +352,14 @@ namespace Task_3.Tests
                     Assert.AreEqual(Visibility.Visible, visualizerBorder.Visibility);
                     Assert.IsTrue(visualizerControl.ActualHeight > 20.0);
 
-                    // Клик по области визуализатора переключает режимы по кругу: SpectrumAndLevel -> LevelOnly -> Off -> SpectrumAndLevel.
+                    // Клик по области визуализатора переключает режимы по кругу: SpectrumAndLevel -> Oscilloscope -> LevelOnly -> Off -> SpectrumAndLevel.
                     Assert.AreEqual(VisualizerMode.SpectrumAndLevel, vm.VisualizerMode);
                     Assert.AreEqual(VisualizerMode.SpectrumAndLevel, visualizerControl.Mode);
+
+                    RaiseLeftClick(visualizerBorder);
+                    FlushDispatcher();
+                    Assert.AreEqual(VisualizerMode.Oscilloscope, vm.VisualizerMode);
+                    Assert.AreEqual(VisualizerMode.Oscilloscope, visualizerControl.Mode);
 
                     RaiseLeftClick(visualizerBorder);
                     FlushDispatcher();

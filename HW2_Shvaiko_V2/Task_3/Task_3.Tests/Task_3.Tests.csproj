@@ -71,6 +71,7 @@
     <Compile Include="SystemTrayTests.cs" />
     <Compile Include="TagEditorTests.cs" />
     <Compile Include="ThemeAndWindowShadeTests.cs" />
+    <Compile Include="VisualizerStylesTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

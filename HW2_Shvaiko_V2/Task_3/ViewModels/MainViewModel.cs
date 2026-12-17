@@ -77,6 +77,7 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedTheme;
         private bool _hasUserModifiedCompactMode;
         private bool _hasUserModifiedVisualizerMode;
+        private bool _hasUserModifiedVisualizerStyle;
         private bool _hasUserModifiedMinimizeToTray;
         private bool _hasUserModifiedShowTrackNotifications;
         private bool _hasUserModifiedFadeDuration;
@@ -87,6 +88,7 @@ namespace Task_3.ViewModels
         private AppTheme _theme = AppTheme.Light;
         private bool _isCompactMode;
         private VisualizerMode _visualizerMode = VisualizerMode.SpectrumAndLevel;
+        private VisualizerStyle _visualizerStyle = VisualizerStyle.Classic;
         private bool _minimizeToTray;
         private bool _showTrackNotifications = true;
         private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
@@ -456,6 +458,8 @@ namespace Task_3.ViewModels
             {
                 switch (_visualizerMode)
                 {
+                    case VisualizerMode.Oscilloscope:
+                        return Resources.VisualizerModeOscilloscopeToolTip;
                     case VisualizerMode.LevelOnly:
                         return Resources.VisualizerModeLevelToolTip;
                     case VisualizerMode.Off:
@@ -466,6 +470,30 @@ namespace Task_3.ViewModels
                 }
             }
         }
+
+        public bool IsVisualizerSpectrum => _visualizerMode == VisualizerMode.SpectrumAndLevel;
+        public bool IsVisualizerOscilloscope => _visualizerMode == VisualizerMode.Oscilloscope;
+        public bool IsVisualizerLevelOnly => _visualizerMode == VisualizerMode.LevelOnly;
+        public bool IsVisualizerOff => _visualizerMode == VisualizerMode.Off;
+
+        public VisualizerStyle VisualizerStyle
+        {
+            get => _visualizerStyle;
+            set
+            {
+                VisualizerStyle normalized = Enum.IsDefined(typeof(VisualizerStyle), value)
+                    ? value
+                    : VisualizerStyle.Classic;
+                _hasUserModifiedVisualizerStyle = true;
+                if (_visualizerStyle == normalized) return;
+                _visualizerStyle = normalized;
+                NotifyVisualizerStyleChanged();
+            }
+        }
+
+        public bool IsVisualizerStyleClassic => _visualizerStyle == VisualizerStyle.Classic;
+        public bool IsVisualizerStyleGradientPeaks => _visualizerStyle == VisualizerStyle.GradientPeaks;
+        public bool IsVisualizerStyleFire => _visualizerStyle == VisualizerStyle.Fire;
 
         public bool IsTrayAvailable => _trayIcon != null;
 
@@ -656,6 +684,8 @@ namespace Task_3.ViewModels
         public ICommand ToggleThemeCommand { get; }
         public ICommand ToggleCompactModeCommand { get; }
         public ICommand CycleVisualizerModeCommand { get; }
+        public ICommand SetVisualizerModeCommand { get; }
+        public ICommand SetVisualizerStyleCommand { get; }
         public ICommand HideToTrayCommand { get; }
         public ICommand RestoreWindowCommand { get; }
         public ICommand RequestExitCommand { get; }
@@ -774,6 +804,8 @@ namespace Task_3.ViewModels
             ToggleThemeCommand = new RelayCommand(() => Theme = IsDarkTheme ? AppTheme.Light : AppTheme.Dark);
             ToggleCompactModeCommand = new RelayCommand(() => IsCompactMode = !IsCompactMode);
             CycleVisualizerModeCommand = new RelayCommand(CycleVisualizerMode);
+            SetVisualizerModeCommand = new RelayCommand(SetVisualizerModeFromParameter);
+            SetVisualizerStyleCommand = new RelayCommand(SetVisualizerStyleFromParameter);
             HideToTrayCommand = new RelayCommand(() => HideToTrayRequested?.Invoke(this, EventArgs.Empty), () => IsTrayAvailable);
             RestoreWindowCommand = new RelayCommand(() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty));
             RequestExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
@@ -971,6 +1003,14 @@ namespace Task_3.ViewModels
                 NotifyVisualizerModeChanged();
             }
 
+            if (!_hasUserModifiedVisualizerStyle && _visualizerStyle != state.VisualizerStyle)
+            {
+                _visualizerStyle = Enum.IsDefined(typeof(VisualizerStyle), state.VisualizerStyle)
+                    ? state.VisualizerStyle
+                    : VisualizerStyle.Classic;
+                NotifyVisualizerStyleChanged();
+            }
+
             if (!_hasUserModifiedMinimizeToTray && _minimizeToTray != state.MinimizeToTray)
             {
                 _minimizeToTray = state.MinimizeToTray;
@@ -1014,6 +1054,9 @@ namespace Task_3.ViewModels
             switch (_visualizerMode)
             {
                 case VisualizerMode.SpectrumAndLevel:
+                    VisualizerMode = VisualizerMode.Oscilloscope;
+                    break;
+                case VisualizerMode.Oscilloscope:
                     VisualizerMode = VisualizerMode.LevelOnly;
                     break;
                 case VisualizerMode.LevelOnly:
@@ -1024,6 +1067,30 @@ namespace Task_3.ViewModels
                     VisualizerMode = VisualizerMode.SpectrumAndLevel;
                     break;
             }
+        }
+
+        private void SetVisualizerModeFromParameter(object parameter)
+        {
+            if (parameter is VisualizerMode mode)
+            {
+                VisualizerMode = mode;
+                return;
+            }
+
+            if (parameter is string text && Enum.TryParse(text, ignoreCase: true, out VisualizerMode parsed))
+                VisualizerMode = parsed;
+        }
+
+        private void SetVisualizerStyleFromParameter(object parameter)
+        {
+            if (parameter is VisualizerStyle style)
+            {
+                VisualizerStyle = style;
+                return;
+            }
+
+            if (parameter is string text && Enum.TryParse(text, ignoreCase: true, out VisualizerStyle parsed))
+                VisualizerStyle = parsed;
         }
 
         /// <summary>
@@ -1056,6 +1123,18 @@ namespace Task_3.ViewModels
         {
             OnPropertyChanged(nameof(VisualizerMode));
             OnPropertyChanged(nameof(VisualizerModeToolTip));
+            OnPropertyChanged(nameof(IsVisualizerSpectrum));
+            OnPropertyChanged(nameof(IsVisualizerOscilloscope));
+            OnPropertyChanged(nameof(IsVisualizerLevelOnly));
+            OnPropertyChanged(nameof(IsVisualizerOff));
+        }
+
+        private void NotifyVisualizerStyleChanged()
+        {
+            OnPropertyChanged(nameof(VisualizerStyle));
+            OnPropertyChanged(nameof(IsVisualizerStyleClassic));
+            OnPropertyChanged(nameof(IsVisualizerStyleGradientPeaks));
+            OnPropertyChanged(nameof(IsVisualizerStyleFire));
         }
 
         private void SetFadeDurationFromParameter(object parameter)
@@ -1343,6 +1422,7 @@ namespace Task_3.ViewModels
                 Theme = Theme,
                 IsCompactMode = IsCompactMode,
                 VisualizerMode = VisualizerMode,
+                VisualizerStyle = VisualizerStyle,
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = FadeDurationMs,

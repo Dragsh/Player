@@ -68,6 +68,8 @@ namespace Task_3.Models
 
         public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumAndLevel;
 
+        public VisualizerStyle VisualizerStyle { get; set; } = VisualizerStyle.Classic;
+
         public bool MinimizeToTray { get; set; }
 
         public bool ShowTrackNotifications { get; set; } = true;
@@ -93,6 +95,7 @@ namespace Task_3.Models
                 Theme = AppTheme.Light,
                 IsCompactMode = false,
                 VisualizerMode = VisualizerMode.SpectrumAndLevel,
+                VisualizerStyle = VisualizerStyle.Classic,
                 MinimizeToTray = false,
                 ShowTrackNotifications = true,
                 FadeDurationMs = AudioFadePresets.DefaultDurationMs,
@@ -121,6 +124,9 @@ namespace Task_3.Models
             VisualizerMode normalizedVisualizerMode = Enum.IsDefined(typeof(VisualizerMode), VisualizerMode)
                 ? VisualizerMode
                 : VisualizerMode.SpectrumAndLevel;
+            VisualizerStyle normalizedVisualizerStyle = Enum.IsDefined(typeof(VisualizerStyle), VisualizerStyle)
+                ? VisualizerStyle
+                : VisualizerStyle.Classic;
             SleepTimerAction normalizedSleepAction = Enum.IsDefined(typeof(SleepTimerAction), SleepTimerDefaultAction)
                 ? SleepTimerDefaultAction
                 : SleepTimerAction.Pause;
@@ -140,6 +146,7 @@ namespace Task_3.Models
                 Theme = normalizedTheme,
                 IsCompactMode = IsCompactMode,
                 VisualizerMode = normalizedVisualizerMode,
+                VisualizerStyle = normalizedVisualizerStyle,
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs),

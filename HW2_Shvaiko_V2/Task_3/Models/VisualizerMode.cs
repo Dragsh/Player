@@ -7,6 +7,7 @@ namespace Task_3.Models
     {
         SpectrumAndLevel = 0,
         LevelOnly = 1,
-        Off = 2
+        Off = 2,
+        Oscilloscope = 3
     }
 }

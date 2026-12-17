@@ -346,16 +346,19 @@
     <value>Системный трей и уведомления</value>
   </data>
   <data name="VisualizerModeLevelToolTip" xml:space="preserve">
-    <value>Визуализатор: шкала уровня L/R (клик — выключить)</value>
+    <value>Визуализатор: шкала уровня L/R (ЛКМ — выключить, ПКМ — стиль)</value>
   </data>
   <data name="VisualizerModeOffLabel" xml:space="preserve">
     <value>Визуализатор выкл (клик — включить)</value>
   </data>
   <data name="VisualizerModeOffToolTip" xml:space="preserve">
-    <value>Визуализатор: выкл (клик — спектр и уровень)</value>
+    <value>Визуализатор: выкл (ЛКМ — спектр FFT, ПКМ — стиль)</value>
+  </data>
+  <data name="VisualizerModeOscilloscopeToolTip" xml:space="preserve">
+    <value>Визуализатор: осциллограф и уровень L/R (ЛКМ — только уровень, ПКМ — стиль)</value>
   </data>
   <data name="VisualizerModeSpectrumToolTip" xml:space="preserve">
-    <value>Визуализатор: спектр FFT и уровень L/R (клик — только уровень)</value>
+    <value>Визуализатор: спектр FFT и уровень L/R (ЛКМ — осциллограф, ПКМ — стиль)</value>
   </data>
   <data name="WarningDialogTitle" xml:space="preserve">
     <value>Внимание</value>

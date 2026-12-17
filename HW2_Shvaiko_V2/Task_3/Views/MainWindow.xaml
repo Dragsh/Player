@@ -347,7 +347,7 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Компактный визуализатор спектра FFT и стереоуровня L/R (клик — смена режима) -->
+            <!-- Компактный визуализатор спектра FFT / осциллографа и стереоуровня L/R (ЛКМ — смена режима, ПКМ — стиль) -->
             <Border x:Name="VisualizerBorder"
                     Margin="4,3,4,1"
                     Background="{DynamicResource VisualizerBackgroundBrush}"
@@ -358,8 +358,21 @@
                     Cursor="Hand"
                     ToolTip="{Binding VisualizerModeToolTip}"
                     MouseLeftButtonUp="VisualizerBorder_MouseLeftButtonUp">
+                <Border.ContextMenu>
+                    <ContextMenu x:Name="VisualizerContextMenu">
+                        <MenuItem x:Name="MenuVisSpectrum" Header="Спектр FFT + L/R" IsCheckable="True" IsChecked="{Binding IsVisualizerSpectrum, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="SpectrumAndLevel"/>
+                        <MenuItem x:Name="MenuVisOscilloscope" Header="Осциллограф + L/R" IsCheckable="True" IsChecked="{Binding IsVisualizerOscilloscope, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="Oscilloscope"/>
+                        <MenuItem x:Name="MenuVisLevelOnly" Header="Только уровень L/R" IsCheckable="True" IsChecked="{Binding IsVisualizerLevelOnly, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="LevelOnly"/>
+                        <MenuItem x:Name="MenuVisOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsVisualizerOff, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="Off"/>
+                        <Separator/>
+                        <MenuItem x:Name="MenuVisStyleClassic" Header="Стиль: Классический Winamp" IsCheckable="True" IsChecked="{Binding IsVisualizerStyleClassic, Mode=OneWay}" Command="{Binding SetVisualizerStyleCommand}" CommandParameter="Classic"/>
+                        <MenuItem x:Name="MenuVisStyleGradientPeaks" Header="Стиль: Градиентные пики" IsCheckable="True" IsChecked="{Binding IsVisualizerStyleGradientPeaks, Mode=OneWay}" Command="{Binding SetVisualizerStyleCommand}" CommandParameter="GradientPeaks"/>
+                        <MenuItem x:Name="MenuVisStyleFire" Header="Стиль: Огненный (Fire)" IsCheckable="True" IsChecked="{Binding IsVisualizerStyleFire, Mode=OneWay}" Command="{Binding SetVisualizerStyleCommand}" CommandParameter="Fire"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
                 <local:SpectrumVisualizerControl x:Name="SpectrumVisualizer"
                                                  Mode="{Binding VisualizerMode}"
+                                                 VisualStyle="{Binding VisualizerStyle}"
                                                  VisualizerBackground="{DynamicResource VisualizerBackgroundBrush}"
                                                  GridLineBrush="{DynamicResource VisualizerGridBrush}"
                                                  PeakCapBrush="{DynamicResource VisualizerPeakCapBrush}"

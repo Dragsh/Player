@@ -145,6 +145,7 @@
     <Compile Include="Models\TrackTagEditData.cs" />
     <Compile Include="Models\TrayIconState.cs" />
     <Compile Include="Models\VisualizerMode.cs" />
+    <Compile Include="Models\VisualizerStyle.cs" />
     <Compile Include="Models\WindowBounds.cs" />
     <Compile Include="Services\AssemblyAppVersionProvider.cs" />
     <Compile Include="Services\AudioAnalyzerSampleProvider.cs" />

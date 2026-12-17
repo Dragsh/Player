@@ -180,7 +180,36 @@ namespace Task_3.Services
                     hasSignal = true;
             }
 
-            return new AudioSpectrumSnapshot(bands, leftLevel, rightLevel, hasSignal);
+            float[] waveform = BuildTriggeredWaveform(_workSamples);
+            return new AudioSpectrumSnapshot(bands, leftLevel, rightLevel, hasSignal, waveform);
+        }
+
+        private static float[] BuildTriggeredWaveform(float[] samples)
+        {
+            const int pointCount = AudioSpectrumSnapshot.DefaultWaveformCount;
+            const int stride = 2;
+            int requiredSpan = pointCount * stride;
+            int maxTriggerStart = Math.Max(0, samples.Length - requiredSpan);
+            int triggerIndex = 0;
+
+            // Синхронизация по восходящему переходу через ноль (rising zero-crossing) стабилизирует волну осциллографа.
+            for (int i = 1; i < maxTriggerStart; i++)
+            {
+                if (samples[i - 1] <= 0f && samples[i] > 0.005f)
+                {
+                    triggerIndex = i;
+                    break;
+                }
+            }
+
+            float[] waveform = new float[pointCount];
+            for (int i = 0; i < pointCount; i++)
+            {
+                int sampleIdx = triggerIndex + (i * stride);
+                waveform[i] = sampleIdx < samples.Length ? samples[sampleIdx] : 0f;
+            }
+
+            return waveform;
         }
 
         private void BuildLogBandBinMap()

@@ -136,6 +136,7 @@ namespace Task_3.Properties {
         public static string VisualizerModeLevelToolTip => ResourceManager.GetString(nameof(VisualizerModeLevelToolTip), resourceCulture);
         public static string VisualizerModeOffLabel => ResourceManager.GetString(nameof(VisualizerModeOffLabel), resourceCulture);
         public static string VisualizerModeOffToolTip => ResourceManager.GetString(nameof(VisualizerModeOffToolTip), resourceCulture);
+        public static string VisualizerModeOscilloscopeToolTip => ResourceManager.GetString(nameof(VisualizerModeOscilloscopeToolTip), resourceCulture);
         public static string VisualizerModeSpectrumToolTip => ResourceManager.GetString(nameof(VisualizerModeSpectrumToolTip), resourceCulture);
         public static string WarningDialogTitle => ResourceManager.GetString(nameof(WarningDialogTitle), resourceCulture);
     }

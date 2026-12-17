@@ -15,14 +15,25 @@ namespace Task_3.Views
     public sealed class SpectrumVisualizerControl : FrameworkElement
     {
         private const int BandCount = AudioSpectrumSnapshot.DefaultBandCount;
+        private const int WaveformCount = AudioSpectrumSnapshot.DefaultWaveformCount;
         private const float AttackFactor = 0.72f;
         private const float BarDecayPerFrame = 0.085f;
         private const float PeakDecayPerFrame = 0.055f;
+        private const float WaveformDecayFactor = 0.72f;
         private const int PeakHoldFrames = 6;
         private const float EnergyEpsilon = 0.002f;
 
         private static readonly Brush VerticalSpectrumBrush = CreateVerticalSpectrumBrush();
         private static readonly Brush HorizontalLevelBrush = CreateHorizontalLevelBrush();
+        private static readonly Brush FireVerticalSpectrumBrush = CreateFireVerticalSpectrumBrush();
+        private static readonly Brush FireHorizontalLevelBrush = CreateFireHorizontalLevelBrush();
+        private static readonly Brush[] GradientPeakPalette = CreateGradientPeakPalette(16);
+        private static readonly Brush[] FirePeakPalette = CreateFirePeakPalette(16);
+        private static readonly Pen ClassicWavePen = CreateFrozenPen(Color.FromRgb(50, 238, 120), 1.6);
+        private static readonly Pen ClassicWaveGlowPen = CreateFrozenPen(Color.FromArgb(80, 0, 230, 118), 3.4);
+        private static readonly Pen FireWavePen = CreateFrozenPen(Color.FromRgb(255, 200, 55), 1.6);
+        private static readonly Pen FireWaveGlowPen = CreateFrozenPen(Color.FromArgb(85, 255, 85, 0), 3.4);
+        private static readonly Pen[] GradientWavePens = CreateGradientWavePens(16);
         private static readonly Brush SegmentMaskBrush = CreateFrozenBrush(Color.FromArgb(140, 8, 12, 10));
         private static readonly Brush DefaultBackgroundBrush = CreateFrozenBrush(Color.FromRgb(12, 18, 22));
         private static readonly Brush DefaultGridBrush = CreateFrozenBrush(Color.FromArgb(45, 90, 140, 120));
@@ -41,6 +52,15 @@ namespace Task_3.Views
                 typeof(SpectrumVisualizerControl),
                 new FrameworkPropertyMetadata(
                     VisualizerMode.SpectrumAndLevel,
+                    FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty VisualStyleProperty =
+            DependencyProperty.Register(
+                nameof(VisualStyle),
+                typeof(VisualizerStyle),
+                typeof(SpectrumVisualizerControl),
+                new FrameworkPropertyMetadata(
+                    VisualizerStyle.Classic,
                     FrameworkPropertyMetadataOptions.AffectsRender));
 
         public static readonly DependencyProperty VisualizerBackgroundProperty =
@@ -82,6 +102,7 @@ namespace Task_3.Views
         private readonly float[] _bandLevels = new float[BandCount];
         private readonly float[] _bandPeaks = new float[BandCount];
         private readonly int[] _bandPeakHold = new int[BandCount];
+        private readonly float[] _waveformSamples = new float[WaveformCount];
 
         private float _leftLevel;
         private float _rightLevel;
@@ -95,6 +116,12 @@ namespace Task_3.Views
         {
             get => (VisualizerMode)GetValue(ModeProperty);
             set => SetValue(ModeProperty, value);
+        }
+
+        public VisualizerStyle VisualStyle
+        {
+            get => (VisualizerStyle)GetValue(VisualStyleProperty);
+            set => SetValue(VisualStyleProperty, value);
         }
 
         public Brush VisualizerBackground
@@ -124,6 +151,7 @@ namespace Task_3.Views
         public bool HasActiveEnergy => _hasActiveEnergy;
         public IReadOnlyList<float> CurrentBandLevels => Array.AsReadOnly((float[])_bandLevels.Clone());
         public IReadOnlyList<float> CurrentPeakLevels => Array.AsReadOnly((float[])_bandPeaks.Clone());
+        public IReadOnlyList<float> CurrentWaveformSamples => Array.AsReadOnly((float[])_waveformSamples.Clone());
         public float CurrentLeftLevel => _leftLevel;
         public float CurrentRightLevel => _rightLevel;
 
@@ -156,6 +184,26 @@ namespace Task_3.Views
 
             StepChannel(effective.LeftLevel, ref _leftLevel, ref _leftPeak, ref _leftPeakHold);
             StepChannel(effective.RightLevel, ref _rightLevel, ref _rightPeak, ref _rightPeakHold);
+
+            IReadOnlyList<float> incomingWave = effective.Waveform;
+            bool hasLiveWave = isPlaying && snapshot != null && snapshot.HasSignal && incomingWave != null && incomingWave.Count > 0;
+            for (int i = 0; i < WaveformCount; i++)
+            {
+                if (hasLiveWave)
+                {
+                    float target = i < incomingWave.Count ? incomingWave[i] : 0f;
+                    _waveformSamples[i] = _waveformSamples[i] * 0.25f + target * 0.75f;
+                }
+                else
+                {
+                    _waveformSamples[i] *= WaveformDecayFactor;
+                }
+
+                if (Math.Abs(_waveformSamples[i]) < EnergyEpsilon)
+                    _waveformSamples[i] = 0f;
+                else
+                    anyEnergy = true;
+            }
 
             if (_leftLevel > EnergyEpsilon || _rightLevel > EnergyEpsilon ||
                 _leftPeak > EnergyEpsilon || _rightPeak > EnergyEpsilon)
@@ -200,6 +248,10 @@ namespace Task_3.Views
                     DrawLevelOnlyMode(dc, width, height);
                     break;
 
+                case VisualizerMode.Oscilloscope:
+                    DrawOscilloscopeAndLevelMode(dc, width, height);
+                    break;
+
                 case VisualizerMode.SpectrumAndLevel:
                 default:
                     DrawSpectrumAndLevelMode(dc, width, height);
@@ -234,7 +286,7 @@ namespace Task_3.Views
             double slotWidth = spectrumWidth / BandCount;
             double barGap = slotWidth >= 5.0 ? 2.0 : 1.0;
             double barWidth = Math.Max(2.0, slotWidth - barGap);
-            Brush peakBrush = PeakCapBrush ?? DefaultPeakBrush;
+            Brush barBrush = VisualStyle == VisualizerStyle.Fire ? FireVerticalSpectrumBrush : VerticalSpectrumBrush;
 
             for (int i = 0; i < BandCount; i++)
             {
@@ -244,7 +296,7 @@ namespace Task_3.Views
                 if (levelHeight >= 1.0)
                 {
                     double y = padY + (usableHeight - levelHeight);
-                    dc.DrawRectangle(VerticalSpectrumBrush, null, new Rect(x, y, barWidth, levelHeight));
+                    dc.DrawRectangle(barBrush, null, new Rect(x, y, barWidth, levelHeight));
                     DrawVerticalSegments(dc, x, y, barWidth, levelHeight);
                 }
 
@@ -252,6 +304,7 @@ namespace Task_3.Views
                 {
                     double peakY = padY + (usableHeight - _bandPeaks[i] * usableHeight);
                     peakY = Math.Max(padY, Math.Min(padY + usableHeight - 2.0, peakY));
+                    Brush peakBrush = ResolvePeakBrush(_bandPeaks[i]);
                     dc.DrawRectangle(peakBrush, null, new Rect(x, peakY, barWidth, 2.0));
                 }
             }
@@ -260,6 +313,59 @@ namespace Task_3.Views
             var dividerPen = new Pen(GridLineBrush ?? DefaultGridBrush, 1.0);
             dividerPen.Freeze();
             dc.DrawLine(dividerPen, new Point(dividerX, padY), new Point(dividerX, height - padY));
+
+            double meterX = dividerX + 5.0;
+            double meterWidth = Math.Max(12.0, width - meterX - padX);
+            DrawCompactStereoMeters(dc, meterX, padY, meterWidth, usableHeight);
+        }
+
+        private void DrawOscilloscopeAndLevelMode(DrawingContext dc, double width, double height)
+        {
+            const double padX = 4.0;
+            const double padY = 3.0;
+            double usableHeight = Math.Max(4.0, height - padY * 2.0);
+            double meterAreaWidth = Math.Min(64.0, Math.Max(44.0, width * 0.20));
+            double dividerX = Math.Round(width - meterAreaWidth - 4.0) + 0.5;
+            double scopeWidth = Math.Max(20.0, dividerX - padX - 4.0);
+            double centerY = padY + usableHeight * 0.5;
+            double halfAmp = usableHeight * 0.46;
+
+            // Центральная нулевая ось осциллографа.
+            var axisPen = new Pen(GridLineBrush ?? DefaultGridBrush, 1.0);
+            axisPen.Freeze();
+            dc.DrawLine(axisPen, new Point(padX, Math.Round(centerY) + 0.5), new Point(padX + scopeWidth, Math.Round(centerY) + 0.5));
+
+            double stepX = scopeWidth / Math.Max(1, WaveformCount - 1);
+            if (VisualStyle == VisualizerStyle.GradientPeaks)
+            {
+                Point prev = new Point(padX, centerY - _waveformSamples[0] * halfAmp);
+                for (int i = 1; i < WaveformCount; i++)
+                {
+                    Point curr = new Point(padX + i * stepX, centerY - _waveformSamples[i] * halfAmp);
+                    float localAmp = Math.Min(1f, Math.Max(Math.Abs(_waveformSamples[i - 1]), Math.Abs(_waveformSamples[i])) * 1.15f);
+                    Pen segPen = ResolveGradientWavePen(localAmp);
+                    dc.DrawLine(segPen, prev, curr);
+                    prev = curr;
+                }
+            }
+            else
+            {
+                var geometry = new StreamGeometry();
+                using (StreamGeometryContext ctx = geometry.Open())
+                {
+                    ctx.BeginFigure(new Point(padX, centerY - _waveformSamples[0] * halfAmp), isFilled: false, isClosed: false);
+                    for (int i = 1; i < WaveformCount; i++)
+                        ctx.LineTo(new Point(padX + i * stepX, centerY - _waveformSamples[i] * halfAmp), isStroked: true, isSmoothJoin: true);
+                }
+                geometry.Freeze();
+
+                Pen glowPen = VisualStyle == VisualizerStyle.Fire ? FireWaveGlowPen : ClassicWaveGlowPen;
+                Pen tracePen = VisualStyle == VisualizerStyle.Fire ? FireWavePen : ClassicWavePen;
+                dc.DrawGeometry(null, glowPen, geometry);
+                dc.DrawGeometry(null, tracePen, geometry);
+            }
+
+            dc.DrawLine(axisPen, new Point(dividerX, padY), new Point(dividerX, height - padY));
 
             double meterX = dividerX + 5.0;
             double meterWidth = Math.Max(12.0, width - meterX - padX);
@@ -314,7 +420,8 @@ namespace Task_3.Views
             double fillWidth = level * barWidth;
             if (fillWidth >= 1.0)
             {
-                dc.DrawRectangle(HorizontalLevelBrush, null, new Rect(barX, y, fillWidth, barHeight));
+                Brush levelBrush = VisualStyle == VisualizerStyle.Fire ? FireHorizontalLevelBrush : HorizontalLevelBrush;
+                dc.DrawRectangle(levelBrush, null, new Rect(barX, y, fillWidth, barHeight));
 
                 // Сегментация шкалы.
                 for (double sx = barX + 5.0; sx < barX + fillWidth; sx += 5.0)
@@ -325,7 +432,7 @@ namespace Task_3.Views
             {
                 double peakX = barX + peak * barWidth - 2.0;
                 peakX = Math.Max(barX, Math.Min(barX + barWidth - 2.0, peakX));
-                dc.DrawRectangle(PeakCapBrush ?? DefaultPeakBrush, null, new Rect(peakX, y, 2.0, barHeight));
+                dc.DrawRectangle(ResolvePeakBrush(peak), null, new Rect(peakX, y, 2.0, barHeight));
             }
         }
 
@@ -392,12 +499,132 @@ namespace Task_3.Views
             Array.Clear(_bandLevels, 0, _bandLevels.Length);
             Array.Clear(_bandPeaks, 0, _bandPeaks.Length);
             Array.Clear(_bandPeakHold, 0, _bandPeakHold.Length);
+            Array.Clear(_waveformSamples, 0, _waveformSamples.Length);
             _leftLevel = 0f;
             _rightLevel = 0f;
             _leftPeak = 0f;
             _rightPeak = 0f;
             _leftPeakHold = 0;
             _rightPeakHold = 0;
+        }
+
+        private Brush ResolvePeakBrush(float level)
+        {
+            switch (VisualStyle)
+            {
+                case VisualizerStyle.GradientPeaks:
+                    return GradientPeakPalette[MapLevelToPaletteIndex(level, GradientPeakPalette.Length)];
+                case VisualizerStyle.Fire:
+                    return FirePeakPalette[MapLevelToPaletteIndex(level, FirePeakPalette.Length)];
+                case VisualizerStyle.Classic:
+                default:
+                    return PeakCapBrush ?? DefaultPeakBrush;
+            }
+        }
+
+        private static Pen ResolveGradientWavePen(float level)
+        {
+            return GradientWavePens[MapLevelToPaletteIndex(level, GradientWavePens.Length)];
+        }
+
+        private static int MapLevelToPaletteIndex(float level, int count)
+        {
+            float clamped = level < 0f ? 0f : (level > 1f ? 1f : level);
+            int idx = (int)Math.Round(clamped * (count - 1));
+            return Math.Max(0, Math.Min(count - 1, idx));
+        }
+
+        private static Brush CreateFireVerticalSpectrumBrush()
+        {
+            var brush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 1),
+                EndPoint = new Point(0, 0)
+            };
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(183, 28, 28), 0.0));
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 87, 34), 0.45));
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 179, 0), 0.78));
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 245, 157), 1.0));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Brush CreateFireHorizontalLevelBrush()
+        {
+            var brush = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(183, 28, 28), 0.0));
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 87, 34), 0.50));
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 179, 0), 0.80));
+            brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 245, 157), 1.0));
+            brush.Freeze();
+            return brush;
+        }
+
+        private static Brush[] CreateGradientPeakPalette(int steps)
+        {
+            var palette = new Brush[steps];
+            for (int i = 0; i < steps; i++)
+            {
+                double t = (double)i / (steps - 1);
+                palette[i] = CreateFrozenBrush(InterpolateWinampColor(t));
+            }
+            return palette;
+        }
+
+        private static Brush[] CreateFirePeakPalette(int steps)
+        {
+            var palette = new Brush[steps];
+            for (int i = 0; i < steps; i++)
+            {
+                double t = (double)i / (steps - 1);
+                Color color = LerpColor(Color.FromRgb(255, 145, 0), Color.FromRgb(255, 250, 200), t);
+                palette[i] = CreateFrozenBrush(color);
+            }
+            return palette;
+        }
+
+        private static Pen[] CreateGradientWavePens(int steps)
+        {
+            var pens = new Pen[steps];
+            for (int i = 0; i < steps; i++)
+            {
+                double t = (double)i / (steps - 1);
+                pens[i] = CreateFrozenPen(InterpolateWinampColor(t), 1.6);
+            }
+            return pens;
+        }
+
+        private static Color InterpolateWinampColor(double t)
+        {
+            if (t < 0.5)
+                return LerpColor(Color.FromRgb(0, 230, 118), Color.FromRgb(255, 234, 0), t * 2.0);
+
+            return LerpColor(Color.FromRgb(255, 234, 0), Color.FromRgb(255, 61, 0), (t - 0.5) * 2.0);
+        }
+
+        private static Color LerpColor(Color a, Color b, double t)
+        {
+            double clamped = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+            byte r = (byte)Math.Round(a.R + (b.R - a.R) * clamped);
+            byte g = (byte)Math.Round(a.G + (b.G - a.G) * clamped);
+            byte bl = (byte)Math.Round(a.B + (b.B - a.B) * clamped);
+            return Color.FromRgb(r, g, bl);
+        }
+
+        private static Pen CreateFrozenPen(Color color, double thickness)
+        {
+            var pen = new Pen(CreateFrozenBrush(color), thickness)
+            {
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round,
+                LineJoin = PenLineJoin.Round
+            };
+            pen.Freeze();
+            return pen;
         }
 
         private static Brush CreateVerticalSpectrumBrush()
