@@ -23,7 +23,8 @@ namespace Task_3.Models
             bool hasCurrentTrack,
             bool isMuted,
             bool minimizeToTrayEnabled,
-            bool trackNotificationsEnabled)
+            bool trackNotificationsEnabled,
+            bool globalHotkeysEnabled = false)
         {
             IsVisible = isVisible;
             ToolTipText = TruncateToolTip(toolTipText);
@@ -34,6 +35,7 @@ namespace Task_3.Models
             IsMuted = isMuted;
             MinimizeToTrayEnabled = minimizeToTrayEnabled;
             TrackNotificationsEnabled = trackNotificationsEnabled;
+            GlobalHotkeysEnabled = globalHotkeysEnabled;
         }
 
         public bool IsVisible { get; }
@@ -53,6 +55,8 @@ namespace Task_3.Models
         public bool MinimizeToTrayEnabled { get; }
 
         public bool TrackNotificationsEnabled { get; }
+
+        public bool GlobalHotkeysEnabled { get; }
 
         public static string TruncateToolTip(string text)
         {

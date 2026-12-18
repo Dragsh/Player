@@ -71,6 +71,11 @@ namespace Task_3.Properties {
         public static string EqualizerPresetReservedNameError => ResourceManager.GetString(nameof(EqualizerPresetReservedNameError), resourceCulture);
         public static string EqualizerSavePresetPromptLabel => ResourceManager.GetString(nameof(EqualizerSavePresetPromptLabel), resourceCulture);
         public static string EqualizerSavePresetPromptTitle => ResourceManager.GetString(nameof(EqualizerSavePresetPromptTitle), resourceCulture);
+        public static string GlobalHotkeysStatusActiveFormat => ResourceManager.GetString(nameof(GlobalHotkeysStatusActiveFormat), resourceCulture);
+        public static string GlobalHotkeysStatusConflictFormat => ResourceManager.GetString(nameof(GlobalHotkeysStatusConflictFormat), resourceCulture);
+        public static string GlobalHotkeysStatusDisabled => ResourceManager.GetString(nameof(GlobalHotkeysStatusDisabled), resourceCulture);
+        public static string GlobalHotkeysStatusUnavailable => ResourceManager.GetString(nameof(GlobalHotkeysStatusUnavailable), resourceCulture);
+        public static string GlobalHotkeysToolTipFormat => ResourceManager.GetString(nameof(GlobalHotkeysToolTipFormat), resourceCulture);
         public static string InfoDialogTitle => ResourceManager.GetString(nameof(InfoDialogTitle), resourceCulture);
         public static string MainWindowTitleFormat => ResourceManager.GetString(nameof(MainWindowTitleFormat), resourceCulture);
         public static string MissingTracksMessageFormat => ResourceManager.GetString(nameof(MissingTracksMessageFormat), resourceCulture);
@@ -121,6 +126,7 @@ namespace Task_3.Properties {
         public static string ThemeButtonToolTipLight => ResourceManager.GetString(nameof(ThemeButtonToolTipLight), resourceCulture);
         public static string TrackDetailsNotAvailable => ResourceManager.GetString(nameof(TrackDetailsNotAvailable), resourceCulture);
         public static string TrayMenuExit => ResourceManager.GetString(nameof(TrayMenuExit), resourceCulture);
+        public static string TrayMenuGlobalHotkeys => ResourceManager.GetString(nameof(TrayMenuGlobalHotkeys), resourceCulture);
         public static string TrayMenuHideToTray => ResourceManager.GetString(nameof(TrayMenuHideToTray), resourceCulture);
         public static string TrayMenuMinimizeToTray => ResourceManager.GetString(nameof(TrayMenuMinimizeToTray), resourceCulture);
         public static string TrayMenuMute => ResourceManager.GetString(nameof(TrayMenuMute), resourceCulture);

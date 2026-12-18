@@ -19,6 +19,7 @@ namespace Task_3
 
             var playList = new PlayList();
             var session = new PlaybackSession(playList);
+            var errorLog = new FileErrorLogService();
 
             _mainViewModel = new MainViewModel(
                 session,
@@ -28,9 +29,10 @@ namespace Task_3
                 new WpfDialogService(),
                 new XmlEqualizerSettingsService(),
                 new XmlSessionStateService(),
-                new FileErrorLogService(),
+                errorLog,
                 new AssemblyAppVersionProvider(),
-                new WinFormsTrayIconService());
+                new WinFormsTrayIconService(),
+                new Win32GlobalHotkeyService(errorLog));
 
             var window = new MainWindow(_mainViewModel);
             MainWindow = window;

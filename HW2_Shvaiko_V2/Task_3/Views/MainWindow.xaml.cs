@@ -48,6 +48,7 @@ namespace Task_3.Views
             _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
             _viewModel.HideToTrayRequested += ViewModel_HideToTrayRequested;
             _viewModel.RestoreWindowRequested += ViewModel_RestoreWindowRequested;
+            _viewModel.ToggleWindowActivationRequested += ViewModel_ToggleWindowActivationRequested;
             _viewModel.ExitRequested += ViewModel_ExitRequested;
 
             _visualizerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
@@ -117,6 +118,7 @@ namespace Task_3.Views
             _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
             _viewModel.HideToTrayRequested -= ViewModel_HideToTrayRequested;
             _viewModel.RestoreWindowRequested -= ViewModel_RestoreWindowRequested;
+            _viewModel.ToggleWindowActivationRequested -= ViewModel_ToggleWindowActivationRequested;
             _viewModel.ExitRequested -= ViewModel_ExitRequested;
             TrackDetailsPopup.IsOpen = false;
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
@@ -534,6 +536,20 @@ namespace Task_3.Views
         private void ViewModel_RestoreWindowRequested(object sender, EventArgs e)
         {
             RestoreWindowFromTray();
+        }
+
+        private void ViewModel_ToggleWindowActivationRequested(object sender, EventArgs e)
+        {
+            if (_viewModel.IsWindowHiddenToTray || !IsVisible || WindowState == WindowState.Minimized || !IsActive)
+            {
+                RestoreWindowFromTray();
+                return;
+            }
+
+            if (_viewModel.IsTrayAvailable)
+                HideWindowToTray();
+            else
+                WindowState = WindowState.Minimized;
         }
 
         private void ViewModel_ExitRequested(object sender, EventArgs e)

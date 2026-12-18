@@ -17,6 +17,7 @@ namespace Task_3.Services
         event EventHandler ToggleMuteRequested;
         event EventHandler ToggleMinimizeToTrayRequested;
         event EventHandler ToggleTrackNotificationsRequested;
+        event EventHandler ToggleGlobalHotkeysRequested;
         event EventHandler ExitRequested;
 
         void UpdateState(TrayIconState state);

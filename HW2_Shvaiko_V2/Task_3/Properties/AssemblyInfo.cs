@@ -20,6 +20,7 @@ using System.Windows;
 // для компонентов COM. Если необходимо обратиться к типу в этой сборке через
 // из модели COM, установите атрибут ComVisible для этого типа в значение true.
 [assembly: ComVisible(false)]
+[assembly: InternalsVisibleTo("Task_3.Tests")]
 
 //Чтобы начать создание локализуемых приложений, задайте
 //<UICulture>CultureYouAreCodingWith</UICulture> в файле .csproj
@@ -45,6 +46,6 @@ using System.Windows;
 // - AssemblyVersion:              0.MINOR.0.0   (стабильна в пределах MINOR)
 // - AssemblyFileVersion:          0.MINOR.PATCH.N (точный номер бета-сборки для свойств .exe)
 // - AssemblyInformationalVersion: 0.MINOR.PATCH-beta.N (отображаемая версия SemVer)
-[assembly: AssemblyVersion("0.13.0.0")]
-[assembly: AssemblyFileVersion("0.13.0.1")]
-[assembly: AssemblyInformationalVersion("0.13.0-beta.1")]
+[assembly: AssemblyVersion("0.14.0.0")]
+[assembly: AssemblyFileVersion("0.14.0.1")]
+[assembly: AssemblyInformationalVersion("0.14.0-beta.1")]

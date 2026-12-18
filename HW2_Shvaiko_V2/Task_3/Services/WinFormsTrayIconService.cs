@@ -26,6 +26,7 @@ namespace Task_3.Services
         private readonly ToolStripMenuItem _muteItem;
         private readonly ToolStripMenuItem _minimizeToTrayItem;
         private readonly ToolStripMenuItem _trackNotificationsItem;
+        private readonly ToolStripMenuItem _globalHotkeysItem;
         private readonly ToolStripMenuItem _exitItem;
         private readonly Font _boldItemFont;
         private readonly Icon _ownedIcon;
@@ -41,6 +42,7 @@ namespace Task_3.Services
         public event EventHandler ToggleMuteRequested;
         public event EventHandler ToggleMinimizeToTrayRequested;
         public event EventHandler ToggleTrackNotificationsRequested;
+        public event EventHandler ToggleGlobalHotkeysRequested;
         public event EventHandler ExitRequested;
 
         public WinFormsTrayIconService()
@@ -78,6 +80,9 @@ namespace Task_3.Services
             _trackNotificationsItem = new ToolStripMenuItem(Resources.TrayMenuTrackNotifications);
             _trackNotificationsItem.Click += (s, e) => ToggleTrackNotificationsRequested?.Invoke(this, EventArgs.Empty);
 
+            _globalHotkeysItem = new ToolStripMenuItem(Resources.TrayMenuGlobalHotkeys);
+            _globalHotkeysItem.Click += (s, e) => ToggleGlobalHotkeysRequested?.Invoke(this, EventArgs.Empty);
+
             _exitItem = new ToolStripMenuItem(Resources.TrayMenuExit);
             _exitItem.Click += (s, e) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
@@ -91,6 +96,7 @@ namespace Task_3.Services
             _contextMenu.Items.Add(new ToolStripSeparator());
             _contextMenu.Items.Add(_minimizeToTrayItem);
             _contextMenu.Items.Add(_trackNotificationsItem);
+            _contextMenu.Items.Add(_globalHotkeysItem);
             _contextMenu.Items.Add(new ToolStripSeparator());
             _contextMenu.Items.Add(_exitItem);
 
@@ -139,6 +145,7 @@ namespace Task_3.Services
             _muteItem.Checked = state.IsMuted;
             _minimizeToTrayItem.Checked = state.MinimizeToTrayEnabled;
             _trackNotificationsItem.Checked = state.TrackNotificationsEnabled;
+            _globalHotkeysItem.Checked = state.GlobalHotkeysEnabled;
 
             _notifyIcon.Visible = state.IsVisible;
         }

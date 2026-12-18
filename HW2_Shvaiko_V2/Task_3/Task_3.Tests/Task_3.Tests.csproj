@@ -54,6 +54,7 @@
     <Compile Include="EqualizerTests.cs" />
     <Compile Include="EqualizerUserPresetsTests.cs" />
     <Compile Include="Fakes\TestServiceFakes.cs" />
+    <Compile Include="GlobalHotkeysTests.cs" />
     <Compile Include="HygieneAndObservabilityTests.cs" />
     <Compile Include="KeyboardShortcutsTests.cs" />
     <Compile Include="M3uPlaylistTests.cs" />

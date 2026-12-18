@@ -135,6 +135,9 @@
     <Compile Include="Models\EqualizerBandDefinition.cs" />
     <Compile Include="Models\EqualizerPresets.cs" />
     <Compile Include="Models\EqualizerSettings.cs" />
+    <Compile Include="Models\GlobalHotkeyAction.cs" />
+    <Compile Include="Models\GlobalHotkeyBinding.cs" />
+    <Compile Include="Models\GlobalHotkeyRegistrationResult.cs" />
     <Compile Include="Models\PlaybackSession.cs" />
     <Compile Include="Models\PlayList.cs" />
     <Compile Include="Models\SessionState.cs" />
@@ -156,6 +159,7 @@
     <Compile Include="Services\IDialogService.cs" />
     <Compile Include="Services\IEqualizerSettingsService.cs" />
     <Compile Include="Services\IErrorLogService.cs" />
+    <Compile Include="Services\IGlobalHotkeyService.cs" />
     <Compile Include="Services\IPlaylistStorageService.cs" />
     <Compile Include="Services\ISessionStateService.cs" />
     <Compile Include="Services\ITrackMetadataService.cs" />
@@ -163,6 +167,7 @@
     <Compile Include="Services\M3uPlaylistCodec.cs" />
     <Compile Include="Services\NAudioPlayerService.cs" />
     <Compile Include="Services\TagLibTrackMetadataService.cs" />
+    <Compile Include="Services\Win32GlobalHotkeyService.cs" />
     <Compile Include="Services\WinFormsTrayIconService.cs" />
     <Compile Include="Services\WpfAudioPlayerService.cs" />
     <Compile Include="Services\WpfDialogService.cs" />

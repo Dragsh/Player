@@ -159,6 +159,21 @@
   <data name="EqualizerSavePresetPromptTitle" xml:space="preserve">
     <value>Сохранить пресет эквалайзера</value>
   </data>
+  <data name="GlobalHotkeysStatusActiveFormat" xml:space="preserve">
+    <value>Активно: {0} из {1}</value>
+  </data>
+  <data name="GlobalHotkeysStatusConflictFormat" xml:space="preserve">
+    <value>Активно: {0} из {1} (занято другими: {2})</value>
+  </data>
+  <data name="GlobalHotkeysStatusDisabled" xml:space="preserve">
+    <value>Выключены</value>
+  </data>
+  <data name="GlobalHotkeysStatusUnavailable" xml:space="preserve">
+    <value>Недоступны</value>
+  </data>
+  <data name="GlobalHotkeysToolTipFormat" xml:space="preserve">
+    <value>Глобальные горячие клавиши ({0}): Media / Ctrl+Alt+Space — пауза, ←/→ — трек, S — стоп, ↑/↓ — громкость, M — звук, W — окно</value>
+  </data>
   <data name="InfoDialogTitle" xml:space="preserve">
     <value>Информация</value>
   </data>
@@ -308,6 +323,9 @@
   </data>
   <data name="TrayMenuExit" xml:space="preserve">
     <value>Выход</value>
+  </data>
+  <data name="TrayMenuGlobalHotkeys" xml:space="preserve">
+    <value>Глобальные горячие клавиши</value>
   </data>
   <data name="TrayMenuHideToTray" xml:space="preserve">
     <value>Свернуть в трей</value>

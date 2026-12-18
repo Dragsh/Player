@@ -78,6 +78,8 @@ namespace Task_3.Models
 
         public SleepTimerAction SleepTimerDefaultAction { get; set; } = SleepTimerAction.Pause;
 
+        public bool GlobalHotkeysEnabled { get; set; }
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -99,7 +101,8 @@ namespace Task_3.Models
                 MinimizeToTray = false,
                 ShowTrackNotifications = true,
                 FadeDurationMs = AudioFadePresets.DefaultDurationMs,
-                SleepTimerDefaultAction = SleepTimerAction.Pause
+                SleepTimerDefaultAction = SleepTimerAction.Pause,
+                GlobalHotkeysEnabled = false
             };
         }
 
@@ -150,7 +153,8 @@ namespace Task_3.Models
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs),
-                SleepTimerDefaultAction = normalizedSleepAction
+                SleepTimerDefaultAction = normalizedSleepAction,
+                GlobalHotkeysEnabled = GlobalHotkeysEnabled
             };
         }
 

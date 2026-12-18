@@ -463,6 +463,7 @@ namespace Task_3.Tests.Fakes
         public event EventHandler ToggleMuteRequested;
         public event EventHandler ToggleMinimizeToTrayRequested;
         public event EventHandler ToggleTrackNotificationsRequested;
+        public event EventHandler ToggleGlobalHotkeysRequested;
         public event EventHandler ExitRequested;
 
         public List<TrayIconState> UpdatedStates { get; } = new List<TrayIconState>();
@@ -495,6 +496,64 @@ namespace Task_3.Tests.Fakes
         public void RaiseToggleMute() => ToggleMuteRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleMinimizeToTray() => ToggleMinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleTrackNotifications() => ToggleTrackNotificationsRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleGlobalHotkeys() => ToggleGlobalHotkeysRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal sealed class FakeGlobalHotkeyService : IGlobalHotkeyService
+    {
+        public event EventHandler<GlobalHotkeyPressedEventArgs> HotkeyPressed;
+
+        public bool IsEnabled { get; private set; }
+
+        public GlobalHotkeyRegistrationResult LastRegistrationResult { get; private set; } =
+            GlobalHotkeyRegistrationResult.Disabled;
+
+        public List<bool> SetEnabledCalls { get; } = new List<bool>();
+
+        public List<GlobalHotkeyBinding> SimulatedFailedBindings { get; } = new List<GlobalHotkeyBinding>();
+
+        public int DisposeCalls { get; private set; }
+
+        public bool IsDisposed => DisposeCalls > 0;
+
+        public GlobalHotkeyRegistrationResult SetEnabled(bool enabled)
+        {
+            SetEnabledCalls.Add(enabled);
+            IsEnabled = enabled;
+
+            if (!enabled)
+            {
+                LastRegistrationResult = GlobalHotkeyRegistrationResult.Disabled;
+                return LastRegistrationResult;
+            }
+
+            int total = GlobalHotkeyBinding.DefaultBindings.Count;
+            int failedCount = Math.Min(SimulatedFailedBindings.Count, total);
+            LastRegistrationResult = new GlobalHotkeyRegistrationResult(
+                isEnabled: true,
+                totalBindings: total,
+                registeredCount: total - failedCount,
+                failedBindings: SimulatedFailedBindings);
+            return LastRegistrationResult;
+        }
+
+        public void RaiseHotkey(GlobalHotkeyAction action)
+        {
+            GlobalHotkeyBinding binding = GlobalHotkeyBinding.DefaultBindings.First(b => b.Action == action);
+            HotkeyPressed?.Invoke(this, new GlobalHotkeyPressedEventArgs(binding));
+        }
+
+        public void RaiseHotkey(GlobalHotkeyBinding binding)
+        {
+            HotkeyPressed?.Invoke(this, new GlobalHotkeyPressedEventArgs(binding));
+        }
+
+        public void Dispose()
+        {
+            DisposeCalls++;
+            IsEnabled = false;
+            LastRegistrationResult = GlobalHotkeyRegistrationResult.Disabled;
+        }
     }
 }

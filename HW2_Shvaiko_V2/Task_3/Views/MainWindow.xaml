@@ -616,6 +616,27 @@
                                               IsCheckable="True"
                                               IsChecked="{Binding ShowTrackNotifications, Mode=TwoWay}"/>
                                     <Separator/>
+                                    <MenuItem x:Name="MenuGlobalHotkeys"
+                                              Header="Глобальные горячие клавиши"
+                                              ToolTip="{Binding GlobalHotkeysToolTip}"
+                                              IsCheckable="True"
+                                              IsEnabled="{Binding IsGlobalHotkeysAvailable}"
+                                              IsChecked="{Binding GlobalHotkeysEnabled, Mode=TwoWay}"/>
+                                    <MenuItem x:Name="MenuGlobalHotkeysReference"
+                                              Header="Сочетания глобальных клавиш">
+                                        <MenuItem x:Name="MenuGlobalHotkeysStatus"
+                                                  Header="{Binding GlobalHotkeysStatusText}"
+                                                  IsEnabled="False"/>
+                                        <Separator/>
+                                        <MenuItem Header="Пауза / Старт: Media Play/Pause или Ctrl+Alt+Space" IsEnabled="False"/>
+                                        <MenuItem Header="Следующий трек: Media Next или Ctrl+Alt+→" IsEnabled="False"/>
+                                        <MenuItem Header="Предыдущий трек: Media Prev или Ctrl+Alt+←" IsEnabled="False"/>
+                                        <MenuItem Header="Стоп: Media Stop или Ctrl+Alt+S" IsEnabled="False"/>
+                                        <MenuItem Header="Громкость ±5%: Ctrl+Alt+↑ / Ctrl+Alt+↓" IsEnabled="False"/>
+                                        <MenuItem Header="Без звука (Mute): Ctrl+Alt+M" IsEnabled="False"/>
+                                        <MenuItem Header="Показать / скрыть окно: Ctrl+Alt+W" IsEnabled="False"/>
+                                    </MenuItem>
+                                    <Separator/>
                                     <MenuItem x:Name="MenuAudioFade" Header="Плавный звук (Fade)">
                                         <MenuItem x:Name="MenuFadeOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsFadeOff, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="0"/>
                                         <MenuItem x:Name="MenuFade250" Header="250 мс (по умолчанию)" IsCheckable="True" IsChecked="{Binding IsFade250, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="250"/>

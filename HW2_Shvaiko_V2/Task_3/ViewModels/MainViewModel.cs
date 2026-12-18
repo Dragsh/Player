@@ -43,6 +43,7 @@ namespace Task_3.ViewModels
         private readonly IErrorLogService _errorLog;
         private readonly IAppVersionProvider _versionProvider;
         private readonly ITrayIconService _trayIcon;
+        private readonly IGlobalHotkeyService _globalHotkeys;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
@@ -82,6 +83,7 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedShowTrackNotifications;
         private bool _hasUserModifiedFadeDuration;
         private bool _hasUserModifiedSleepTimerAction;
+        private bool _hasUserModifiedGlobalHotkeys;
         private bool _hasUserInteractedWithPlayback;
         private bool _shutdownCompleted;
         private bool _disposed;
@@ -91,6 +93,8 @@ namespace Task_3.ViewModels
         private VisualizerStyle _visualizerStyle = VisualizerStyle.Classic;
         private bool _minimizeToTray;
         private bool _showTrackNotifications = true;
+        private bool _globalHotkeysEnabled;
+        private GlobalHotkeyRegistrationResult _globalHotkeysRegistrationResult = GlobalHotkeyRegistrationResult.Disabled;
         private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
         private SleepTimerMode _sleepTimerMode = SleepTimerMode.Off;
         private SleepTimerAction _sleepTimerAction = SleepTimerAction.Pause;
@@ -164,6 +168,8 @@ namespace Task_3.ViewModels
         public event EventHandler HideToTrayRequested;
 
         public event EventHandler RestoreWindowRequested;
+
+        public event EventHandler ToggleWindowActivationRequested;
 
         public event EventHandler ExitRequested;
 
@@ -525,6 +531,51 @@ namespace Task_3.ViewModels
 
         public bool IsWindowHiddenToTray => _isWindowHiddenToTray;
 
+        public bool IsGlobalHotkeysAvailable => _globalHotkeys != null;
+
+        public bool GlobalHotkeysEnabled
+        {
+            get => _globalHotkeysEnabled;
+            set
+            {
+                _hasUserModifiedGlobalHotkeys = true;
+                ApplyGlobalHotkeysEnabled(value);
+            }
+        }
+
+        public GlobalHotkeyRegistrationResult GlobalHotkeysRegistrationResult => _globalHotkeysRegistrationResult;
+
+        public bool HasGlobalHotkeyConflicts => _globalHotkeysRegistrationResult.HasConflicts;
+
+        public string GlobalHotkeysStatusText
+        {
+            get
+            {
+                if (!IsGlobalHotkeysAvailable)
+                    return Resources.GlobalHotkeysStatusUnavailable;
+
+                if (!_globalHotkeysEnabled)
+                    return Resources.GlobalHotkeysStatusDisabled;
+
+                if (_globalHotkeysRegistrationResult.HasConflicts)
+                {
+                    return string.Format(
+                        Resources.GlobalHotkeysStatusConflictFormat,
+                        _globalHotkeysRegistrationResult.RegisteredCount,
+                        _globalHotkeysRegistrationResult.TotalBindings,
+                        _globalHotkeysRegistrationResult.FailedBindings.Count);
+                }
+
+                return string.Format(
+                    Resources.GlobalHotkeysStatusActiveFormat,
+                    _globalHotkeysRegistrationResult.RegisteredCount,
+                    _globalHotkeysRegistrationResult.TotalBindings);
+            }
+        }
+
+        public string GlobalHotkeysToolTip =>
+            string.Format(Resources.GlobalHotkeysToolTipFormat, GlobalHotkeysStatusText);
+
         public string TrayOptionsToolTip => Resources.TrayOptionsToolTip;
 
         public int FadeDurationMs
@@ -730,7 +781,8 @@ namespace Task_3.ViewModels
             ISessionStateService sessionState = null,
             IErrorLogService errorLog = null,
             IAppVersionProvider versionProvider = null,
-            ITrayIconService trayIcon = null)
+            ITrayIconService trayIcon = null,
+            IGlobalHotkeyService globalHotkeys = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -743,6 +795,7 @@ namespace Task_3.ViewModels
             _errorLog = errorLog;
             _versionProvider = versionProvider ?? new AssemblyAppVersionProvider();
             _trayIcon = trayIcon;
+            _globalHotkeys = globalHotkeys;
 
             AppVersion = AssemblyAppVersionProvider.NormalizeVersionString(_versionProvider.DisplayVersion);
             WindowTitle = string.IsNullOrEmpty(AppVersion)
@@ -852,9 +905,13 @@ namespace Task_3.ViewModels
                 _trayIcon.ToggleMuteRequested += TrayIcon_ToggleMuteRequested;
                 _trayIcon.ToggleMinimizeToTrayRequested += TrayIcon_ToggleMinimizeToTrayRequested;
                 _trayIcon.ToggleTrackNotificationsRequested += TrayIcon_ToggleTrackNotificationsRequested;
+                _trayIcon.ToggleGlobalHotkeysRequested += TrayIcon_ToggleGlobalHotkeysRequested;
                 _trayIcon.ExitRequested += TrayIcon_ExitRequested;
                 UpdateTrayIconState();
             }
+
+            if (_globalHotkeys != null)
+                _globalHotkeys.HotkeyPressed += GlobalHotkeys_HotkeyPressed;
         }
 
         public async Task InitializeAsync()
@@ -1045,6 +1102,9 @@ namespace Task_3.ViewModels
                     NotifySleepTimerStateChanged();
                 }
             }
+
+            if (!_hasUserModifiedGlobalHotkeys && _globalHotkeysEnabled != state.GlobalHotkeysEnabled)
+                ApplyGlobalHotkeysEnabled(state.GlobalHotkeysEnabled);
 
             UpdateTrayIconState();
         }
@@ -1426,7 +1486,8 @@ namespace Task_3.ViewModels
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = FadeDurationMs,
-                SleepTimerDefaultAction = SleepTimerAction
+                SleepTimerDefaultAction = SleepTimerAction,
+                GlobalHotkeysEnabled = GlobalHotkeysEnabled
             }.Normalize();
         }
 
@@ -1553,8 +1614,15 @@ namespace Task_3.ViewModels
                 _trayIcon.ToggleMuteRequested -= TrayIcon_ToggleMuteRequested;
                 _trayIcon.ToggleMinimizeToTrayRequested -= TrayIcon_ToggleMinimizeToTrayRequested;
                 _trayIcon.ToggleTrackNotificationsRequested -= TrayIcon_ToggleTrackNotificationsRequested;
+                _trayIcon.ToggleGlobalHotkeysRequested -= TrayIcon_ToggleGlobalHotkeysRequested;
                 _trayIcon.ExitRequested -= TrayIcon_ExitRequested;
                 _trayIcon.Dispose();
+            }
+
+            if (_globalHotkeys != null)
+            {
+                _globalHotkeys.HotkeyPressed -= GlobalHotkeys_HotkeyPressed;
+                _globalHotkeys.Dispose();
             }
 
             _lifetimeCts.Dispose();
@@ -2644,7 +2712,8 @@ namespace Task_3.ViewModels
                 hasCurrentTrack: _session.CurrentTrack != null,
                 isMuted: _isMuted,
                 minimizeToTrayEnabled: _minimizeToTray,
-                trackNotificationsEnabled: _showTrackNotifications);
+                trackNotificationsEnabled: _showTrackNotifications,
+                globalHotkeysEnabled: _globalHotkeysEnabled);
 
             _trayIcon.UpdateState(state);
         }
@@ -2729,10 +2798,76 @@ namespace Task_3.ViewModels
                 ShowTrackNotifications = !ShowTrackNotifications;
         }
 
+        private void TrayIcon_ToggleGlobalHotkeysRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && IsGlobalHotkeysAvailable)
+                GlobalHotkeysEnabled = !GlobalHotkeysEnabled;
+        }
+
         private void TrayIcon_ExitRequested(object sender, EventArgs e)
         {
             if (!_disposed)
                 ExitRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void ApplyGlobalHotkeysEnabled(bool enabled)
+        {
+            if (_disposed)
+                return;
+
+            bool serviceMatches = _globalHotkeys == null || _globalHotkeys.IsEnabled == enabled;
+            if (_globalHotkeysEnabled == enabled && serviceMatches)
+                return;
+
+            _globalHotkeysEnabled = enabled;
+            _globalHotkeysRegistrationResult = _globalHotkeys != null
+                ? (_globalHotkeys.SetEnabled(enabled) ?? GlobalHotkeyRegistrationResult.Disabled)
+                : GlobalHotkeyRegistrationResult.Disabled;
+
+            OnPropertyChanged(nameof(GlobalHotkeysEnabled));
+            OnPropertyChanged(nameof(GlobalHotkeysRegistrationResult));
+            OnPropertyChanged(nameof(HasGlobalHotkeyConflicts));
+            OnPropertyChanged(nameof(GlobalHotkeysStatusText));
+            OnPropertyChanged(nameof(GlobalHotkeysToolTip));
+            UpdateTrayIconState();
+        }
+
+        private void GlobalHotkeys_HotkeyPressed(object sender, GlobalHotkeyPressedEventArgs e)
+        {
+            if (_disposed || e == null || !_globalHotkeysEnabled)
+                return;
+
+            switch (e.Action)
+            {
+                case GlobalHotkeyAction.PlayPause:
+                    if (TogglePlayPauseCommand.CanExecute(null))
+                        TogglePlayPauseCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.NextTrack:
+                    if (NextCommand.CanExecute(null))
+                        NextCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.PreviousTrack:
+                    if (PreviousCommand.CanExecute(null))
+                        PreviousCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.Stop:
+                    if (StopCommand.CanExecute(null))
+                        StopCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.VolumeUp:
+                    VolumeUpCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.VolumeDown:
+                    VolumeDownCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.ToggleMute:
+                    ToggleMuteCommand.Execute(null);
+                    break;
+                case GlobalHotkeyAction.ToggleWindowVisibility:
+                    ToggleWindowActivationRequested?.Invoke(this, EventArgs.Empty);
+                    break;
+            }
         }
 
         private void RaiseCommandsCanExecuteChanged()
