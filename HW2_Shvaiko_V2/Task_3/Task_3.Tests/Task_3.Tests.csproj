@@ -51,6 +51,7 @@
   <ItemGroup>
     <Compile Include="AppVersioningTests.cs" />
     <Compile Include="AudioFadeTests.cs" />
+    <Compile Include="CrossfadeTests.cs" />
     <Compile Include="EqualizerTests.cs" />
     <Compile Include="EqualizerUserPresetsTests.cs" />
     <Compile Include="Fakes\TestServiceFakes.cs" />

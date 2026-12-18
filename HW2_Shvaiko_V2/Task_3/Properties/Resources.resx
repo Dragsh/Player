@@ -138,6 +138,12 @@
   <data name="CoverArtDefaultToolTip" xml:space="preserve">
     <value>Обложка и теги трека (клик — подробнее)</value>
   </data>
+  <data name="CrossfadeMenuHeaderActiveFormat" xml:space="preserve">
+    <value>Кроссфейд треков ({0} с)</value>
+  </data>
+  <data name="CrossfadeMenuHeaderOff" xml:space="preserve">
+    <value>Кроссфейд треков (Выкл)</value>
+  </data>
   <data name="DefaultTrackInfo" xml:space="preserve">
     <value>Трек</value>
   </data>

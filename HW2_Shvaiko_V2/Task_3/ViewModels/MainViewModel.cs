@@ -82,9 +82,11 @@ namespace Task_3.ViewModels
         private bool _hasUserModifiedMinimizeToTray;
         private bool _hasUserModifiedShowTrackNotifications;
         private bool _hasUserModifiedFadeDuration;
+        private bool _hasUserModifiedCrossfadeDuration;
         private bool _hasUserModifiedSleepTimerAction;
         private bool _hasUserModifiedGlobalHotkeys;
         private bool _hasUserInteractedWithPlayback;
+        private bool _crossfadeTriggeredForCurrentPlay;
         private bool _shutdownCompleted;
         private bool _disposed;
         private AppTheme _theme = AppTheme.Light;
@@ -96,6 +98,7 @@ namespace Task_3.ViewModels
         private bool _globalHotkeysEnabled;
         private GlobalHotkeyRegistrationResult _globalHotkeysRegistrationResult = GlobalHotkeyRegistrationResult.Disabled;
         private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
+        private int _crossfadeDurationSeconds = CrossfadePresets.DefaultDurationSeconds;
         private SleepTimerMode _sleepTimerMode = SleepTimerMode.Off;
         private SleepTimerAction _sleepTimerAction = SleepTimerAction.Pause;
         private DateTime? _sleepTimerTargetUtc;
@@ -599,6 +602,35 @@ namespace Task_3.ViewModels
         public bool IsFade500 => _fadeDurationMs == AudioFadePresets.MediumMs;
         public bool IsFade1000 => _fadeDurationMs == AudioFadePresets.LongMs;
 
+        public bool IsCrossfadeSupported => _audioPlayer.SupportsCrossfade;
+
+        public int CrossfadeDurationSeconds
+        {
+            get => _crossfadeDurationSeconds;
+            set
+            {
+                int normalized = CrossfadePresets.NormalizeDurationSeconds(value);
+                _hasUserModifiedCrossfadeDuration = true;
+                if (_crossfadeDurationSeconds == normalized)
+                    return;
+
+                _crossfadeDurationSeconds = normalized;
+                NotifyCrossfadeDurationChanged();
+            }
+        }
+
+        public bool IsCrossfadeEnabled => _crossfadeDurationSeconds > 0;
+        public bool IsCrossfadeOff => _crossfadeDurationSeconds == CrossfadePresets.OffSeconds;
+        public bool IsCrossfade2 => _crossfadeDurationSeconds == CrossfadePresets.ShortSeconds;
+        public bool IsCrossfade4 => _crossfadeDurationSeconds == CrossfadePresets.MediumSeconds;
+        public bool IsCrossfade6 => _crossfadeDurationSeconds == CrossfadePresets.LongSeconds;
+        public bool IsCrossfade8 => _crossfadeDurationSeconds == CrossfadePresets.ExtraLongSeconds;
+        public bool IsCrossfade12 => _crossfadeDurationSeconds == CrossfadePresets.MaxPresetSeconds;
+
+        public string CrossfadeMenuHeader => _crossfadeDurationSeconds > 0
+            ? string.Format(Resources.CrossfadeMenuHeaderActiveFormat, _crossfadeDurationSeconds)
+            : Resources.CrossfadeMenuHeaderOff;
+
         public SleepTimerMode SleepTimerMode => _sleepTimerMode;
 
         public SleepTimerAction SleepTimerAction
@@ -741,6 +773,7 @@ namespace Task_3.ViewModels
         public ICommand RestoreWindowCommand { get; }
         public ICommand RequestExitCommand { get; }
         public ICommand SetFadeDurationCommand { get; }
+        public ICommand SetCrossfadeDurationCommand { get; }
         public ICommand StartSleepTimerMinutesCommand { get; }
         public ICommand StartCustomSleepTimerCommand { get; }
         public ICommand StartSleepTimerAfterTrackCommand { get; }
@@ -863,6 +896,7 @@ namespace Task_3.ViewModels
             RestoreWindowCommand = new RelayCommand(() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty));
             RequestExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
             SetFadeDurationCommand = new RelayCommand(SetFadeDurationFromParameter);
+            SetCrossfadeDurationCommand = new RelayCommand(SetCrossfadeDurationFromParameter);
             StartSleepTimerMinutesCommand = new RelayCommand(StartSleepTimerFromParameter);
             StartCustomSleepTimerCommand = new RelayCommand(StartCustomSleepTimer);
             StartSleepTimerAfterTrackCommand = new RelayCommand(StartSleepTimerAfterCurrentTrack);
@@ -1091,6 +1125,16 @@ namespace Task_3.ViewModels
                 }
             }
 
+            if (!_hasUserModifiedCrossfadeDuration)
+            {
+                int loadedCrossfade = CrossfadePresets.NormalizeDurationSeconds(state.CrossfadeDurationSeconds);
+                if (_crossfadeDurationSeconds != loadedCrossfade)
+                {
+                    _crossfadeDurationSeconds = loadedCrossfade;
+                    NotifyCrossfadeDurationChanged();
+                }
+            }
+
             if (!_hasUserModifiedSleepTimerAction)
             {
                 SleepTimerAction loadedSleepAction = Enum.IsDefined(typeof(SleepTimerAction), state.SleepTimerDefaultAction)
@@ -1207,6 +1251,31 @@ namespace Task_3.ViewModels
 
             if (parameter is string strVal && int.TryParse(strVal, out int parsed))
                 FadeDurationMs = parsed;
+        }
+
+        private void SetCrossfadeDurationFromParameter(object parameter)
+        {
+            if (parameter is int intVal)
+            {
+                CrossfadeDurationSeconds = intVal;
+                return;
+            }
+
+            if (parameter is string strVal && int.TryParse(strVal, out int parsed))
+                CrossfadeDurationSeconds = parsed;
+        }
+
+        private void NotifyCrossfadeDurationChanged()
+        {
+            OnPropertyChanged(nameof(CrossfadeDurationSeconds));
+            OnPropertyChanged(nameof(IsCrossfadeEnabled));
+            OnPropertyChanged(nameof(IsCrossfadeOff));
+            OnPropertyChanged(nameof(IsCrossfade2));
+            OnPropertyChanged(nameof(IsCrossfade4));
+            OnPropertyChanged(nameof(IsCrossfade6));
+            OnPropertyChanged(nameof(IsCrossfade8));
+            OnPropertyChanged(nameof(IsCrossfade12));
+            OnPropertyChanged(nameof(CrossfadeMenuHeader));
         }
 
         private void NotifyFadeDurationChanged()
@@ -1486,6 +1555,7 @@ namespace Task_3.ViewModels
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = FadeDurationMs,
+                CrossfadeDurationSeconds = CrossfadeDurationSeconds,
                 SleepTimerDefaultAction = SleepTimerAction,
                 GlobalHotkeysEnabled = GlobalHotkeysEnabled
             }.Normalize();
@@ -1756,6 +1826,7 @@ namespace Task_3.ViewModels
             if (!_audioPlayer.HasMedia) return;
 
             _pendingRestorePositionSeconds = null;
+            _crossfadeTriggeredForCurrentPlay = false;
             double max = _progressMaximum > 0 ? _progressMaximum : _audioPlayer.Duration.TotalSeconds;
             double clamped = Clamp(seconds, 0, max > 0 ? max : Math.Max(0, seconds));
 
@@ -2379,6 +2450,7 @@ namespace Task_3.ViewModels
             if (transition.ClearSource)
             {
                 _pendingRestorePositionSeconds = null;
+                _crossfadeTriggeredForCurrentPlay = false;
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 _lastNotifiedTrack = null;
@@ -2392,6 +2464,7 @@ namespace Task_3.ViewModels
             if (transition.TrackChanged && transition.Track != null)
             {
                 _pendingRestorePositionSeconds = restorePositionSeconds;
+                _crossfadeTriggeredForCurrentPlay = false;
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 ProgressMaximum = 0;
@@ -2449,6 +2522,7 @@ namespace Task_3.ViewModels
             else if (transition.ShouldStop)
             {
                 _pendingRestorePositionSeconds = null;
+                _crossfadeTriggeredForCurrentPlay = false;
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 _lastNotifiedTrack = null;
@@ -3055,10 +3129,87 @@ namespace Task_3.ViewModels
                         DurationFormatter.Format(e.Position),
                         DurationFormatter.Format(e.Duration));
                 }
+
+                TryTriggerAutomaticCrossfade(e.Position, e.Duration);
             }
             else if (!_audioPlayer.HasMedia)
             {
                 StatusText = Resources.StatusNoFileSelected;
+            }
+        }
+
+        private void TryTriggerAutomaticCrossfade(TimeSpan position, TimeSpan duration)
+        {
+            if (_disposed ||
+                _crossfadeDurationSeconds <= 0 ||
+                !_audioPlayer.SupportsCrossfade ||
+                !_session.IsPlaying ||
+                _isDraggingProgress ||
+                _isAutoAdvancing ||
+                _isReloadingActiveTrackForTagEdit ||
+                _crossfadeTriggeredForCurrentPlay ||
+                _sleepTimerMode == SleepTimerMode.AfterCurrentTrack ||
+                _sleepTimerFadeTriggered)
+            {
+                return;
+            }
+
+            double totalSeconds = duration.TotalSeconds;
+            if (totalSeconds < CrossfadePresets.MinTrackDurationSecondsForCrossfade)
+                return;
+
+            double maxAllowedOverlapSeconds = totalSeconds * CrossfadePresets.MaxTrackOverlapFraction;
+            double effectiveOverlapSeconds = Math.Min(_crossfadeDurationSeconds, maxAllowedOverlapSeconds);
+            if (effectiveOverlapSeconds <= 0.1)
+                return;
+
+            double remainingSeconds = (duration - position).TotalSeconds;
+            if (remainingSeconds <= 0.0 || remainingSeconds > effectiveOverlapSeconds)
+                return;
+
+            if (!_session.HasNextTrackForAutoAdvance())
+                return;
+
+            IReadOnlyList<TrackItem> candidates = _session.GetAutoAdvanceCandidates();
+            if (candidates.Count == 0)
+                return;
+
+            _crossfadeTriggeredForCurrentPlay = true;
+            int crossfadeMs = Math.Max(100, (int)Math.Round(Math.Min(remainingSeconds, effectiveOverlapSeconds) * 1000.0));
+
+            _isAutoAdvancing = true;
+            try
+            {
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    TrackItem candidate = candidates[i];
+                    if (candidate == null || string.IsNullOrWhiteSpace(candidate.Path))
+                        continue;
+
+                    if (_audioPlayer.TryCrossfadeTo(candidate.Path, crossfadeMs, out string errorMessage))
+                    {
+                        _pendingRestorePositionSeconds = null;
+                        _isDraggingProgress = false;
+                        _seekTrack = null;
+                        _crossfadeTriggeredForCurrentPlay = false;
+
+                        _session.CommitAutoAdvance(candidate);
+                        UpdateTrackDisplay(candidate);
+                        NotifyTrackChangeIfNeeded(candidate);
+                        NotifyPlaybackStateChanged();
+                        ScrollToTrackRequested?.Invoke(this, candidate);
+                        return;
+                    }
+
+                    string errText = string.IsNullOrWhiteSpace(errorMessage)
+                        ? "Не удалось открыть трек для кроссфейда."
+                        : errorMessage;
+                    _errorLog?.LogError("Crossfade", $"{candidate.DisplayTitle} ({candidate.Path}): {errText}");
+                }
+            }
+            finally
+            {
+                _isAutoAdvancing = false;
             }
         }
 

@@ -8,8 +8,9 @@ using Task_3.Models;
 namespace Task_3.Services
 {
     /// <summary>
-    /// Реализация аудиодвижка на базе NAudio (AudioFileReader + EqualizerSampleProvider + WaveOutEvent)
-    /// с реальной многополосной фильтрацией частот в реальном времени.
+    /// Реализация аудиодвижка на базе NAudio (DualDeckMixerSampleProvider + EqualizerSampleProvider +
+    /// AudioAnalyzerSampleProvider + WaveOutEvent) с реальной многополосной фильтрацией частот,
+    /// Soft Fade и бесшовным Dual-Deck Crossfade с ресемплингом.
     /// </summary>
     public sealed class NAudioPlayerService : IAudioPlayerService
     {
@@ -19,6 +20,8 @@ namespace Task_3.Services
         private readonly object _tailLock = new object();
         private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
 
+        private DualDeckMixerSampleProvider _mixer;
+        private CrossfadeDeck _activeDeck;
         private AudioFileReader _audioReader;
         private EqualizerSampleProvider _equalizer;
         private AudioAnalyzerSampleProvider _analyzer;
@@ -84,6 +87,10 @@ namespace Task_3.Services
             set => _fadeDurationMs = AudioFadePresets.NormalizeDurationMs(value);
         }
 
+        public bool SupportsCrossfade => true;
+
+        internal bool IsCrossfading => !_disposed && _mixer != null && _mixer.HasActiveCrossfade;
+
         public IReadOnlyList<double> EqualizerBandGains =>
             Array.AsReadOnly((double[])_equalizerBandGains.Clone());
 
@@ -91,17 +98,41 @@ namespace Task_3.Services
         {
             get
             {
-                if (_disposed || !_hasMedia || _audioReader == null)
+                if (_disposed || !_hasMedia)
                     return TimeSpan.Zero;
 
+                CrossfadeDeck deck;
+                AudioFileReader reader;
                 lock (_streamLock)
                 {
-                    return _audioReader != null ? _audioReader.CurrentTime : TimeSpan.Zero;
+                    deck = _activeDeck;
+                    reader = _audioReader;
+                }
+
+                if (deck == null || reader == null)
+                    return TimeSpan.Zero;
+
+                lock (deck.ReaderLock)
+                {
+                    return !deck.IsDisposed ? reader.CurrentTime : TimeSpan.Zero;
                 }
             }
             set
             {
-                if (_disposed || !_hasMedia || _audioReader == null)
+                if (_disposed || !_hasMedia)
+                    return;
+
+                CrossfadeDeck deck;
+                AudioFileReader reader;
+                DualDeckMixerSampleProvider mixer;
+                lock (_streamLock)
+                {
+                    deck = _activeDeck;
+                    reader = _audioReader;
+                    mixer = _mixer;
+                }
+
+                if (deck == null || reader == null)
                     return;
 
                 TimeSpan clamped = value < TimeSpan.Zero ? TimeSpan.Zero : value;
@@ -109,25 +140,50 @@ namespace Task_3.Services
                 if (duration > TimeSpan.Zero && clamped > duration)
                     clamped = duration;
 
-                lock (_streamLock)
+                mixer?.CancelOutgoingDeck();
+
+                lock (deck.ReaderLock)
                 {
-                    if (_audioReader == null)
+                    if (deck.IsDisposed)
                         return;
 
-                    _audioReader.CurrentTime = clamped;
-                    _equalizer?.ResetFilterState();
-                    _equalizer?.ResetEndOfStream();
-                    _analyzer?.Reset();
+                    reader.CurrentTime = clamped;
+                    deck.Envelope.ResetForReplay();
                 }
+
+                mixer?.ReattachActiveDeckIfNeeded();
+                _equalizer?.ResetFilterState();
+                _equalizer?.ResetEndOfStream();
+                _analyzer?.Reset();
 
                 RaisePositionChanged();
             }
         }
 
-        public TimeSpan Duration =>
-            !_disposed && _hasMedia && _audioReader != null
-                ? _audioReader.TotalTime
-                : TimeSpan.Zero;
+        public TimeSpan Duration
+        {
+            get
+            {
+                if (_disposed || !_hasMedia)
+                    return TimeSpan.Zero;
+
+                CrossfadeDeck deck;
+                AudioFileReader reader;
+                lock (_streamLock)
+                {
+                    deck = _activeDeck;
+                    reader = _audioReader;
+                }
+
+                if (deck == null || reader == null)
+                    return TimeSpan.Zero;
+
+                lock (deck.ReaderLock)
+                {
+                    return !deck.IsDisposed ? reader.TotalTime : TimeSpan.Zero;
+                }
+            }
+        }
 
         public bool HasMedia => !_disposed && _hasMedia;
 
@@ -184,6 +240,104 @@ namespace Task_3.Services
                 _equalizer.StartFadeOut(effectiveMs);
         }
 
+        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
+        {
+            errorMessage = null;
+            if (_disposed)
+            {
+                errorMessage = "Аудиодвижок уже освобождён.";
+                return false;
+            }
+
+            if (!TryResolveAudioPath(filePath, out string fullPath, out errorMessage))
+                return false;
+
+            if (!_hasMedia || _mixer == null || _equalizer == null)
+            {
+                Load(fullPath);
+                if (!_hasMedia)
+                {
+                    errorMessage = "Не удалось загрузить аудиофайл.";
+                    return false;
+                }
+
+                Play();
+                return true;
+            }
+
+            AudioFileReader nextReader = null;
+            CrossfadeDeck nextDeck = null;
+            try
+            {
+                nextReader = new AudioFileReader(fullPath);
+                var readerLock = new object();
+                ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
+                    nextReader,
+                    AudioFormatNormalizer.DefaultMixerSampleRate);
+                nextDeck = new CrossfadeDeck(normalized, ownedResource: nextReader, readerLock: readerLock, fullPath: fullPath);
+            }
+            catch (Exception ex)
+            {
+                nextDeck?.Dispose();
+                if (nextDeck == null)
+                    nextReader?.Dispose();
+
+                errorMessage = $"Не удалось открыть аудиофайл для кроссфейда: {ex.Message}";
+                return false;
+            }
+
+            int maxPresetMs = CrossfadePresets.MaxDurationSeconds * 1000;
+            int effectiveMs = Math.Max(0, Math.Min(durationMs, maxPresetMs));
+            if (nextReader.TotalTime > TimeSpan.Zero)
+            {
+                int maxIncomingMs = Math.Max(0, (int)(nextReader.TotalTime.TotalMilliseconds * CrossfadePresets.MaxTrackOverlapFraction));
+                effectiveMs = Math.Min(effectiveMs, maxIncomingMs);
+            }
+
+            TimeSpan remainingOutgoing = Duration - Position;
+            if (remainingOutgoing > TimeSpan.FromMilliseconds(100))
+                effectiveMs = Math.Min(effectiveMs, (int)remainingOutgoing.TotalMilliseconds);
+
+            try
+            {
+                EnsureWaveOutInitialized();
+
+                _fadeOperationId++;
+                _isFadingOutToPause = false;
+                _isFadingOutToStop = false;
+                _userStopped = false;
+
+                if (_equalizer.CurrentFadeGain < 0.999f)
+                    _equalizer.StartFadeIn(Math.Min(150, Math.Max(1, effectiveMs)));
+
+                _equalizer.ResetEndOfStream();
+                _mixer.CrossfadeToDeck(nextDeck, effectiveMs);
+
+                lock (_streamLock)
+                {
+                    _activeDeck = nextDeck;
+                    _audioReader = nextReader;
+                    _loadedFullPath = fullPath;
+                    _hasMedia = true;
+                }
+
+                if (_waveOut.PlaybackState != NAudio.Wave.PlaybackState.Playing)
+                    _waveOut.Play();
+
+                _timer.Start();
+            }
+            catch (Exception ex)
+            {
+                nextDeck.Dispose();
+                errorMessage = $"Ошибка запуска кроссфейда: {ex.Message}";
+                return false;
+            }
+
+            MediaOpened?.Invoke(this, EventArgs.Empty);
+            RaisePositionChanged();
+            return true;
+        }
+
         public void Load(string filePath)
         {
             if (_disposed) return;
@@ -211,10 +365,23 @@ namespace Task_3.Services
             _isFadingOutToStop = false;
             _userStopped = false;
 
+            AudioFileReader reader = null;
+            CrossfadeDeck deck = null;
             try
             {
-                var reader = new AudioFileReader(fullPath);
-                var equalizer = new EqualizerSampleProvider(reader, _streamLock);
+                reader = new AudioFileReader(fullPath);
+                var readerLock = new object();
+                ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
+                    reader,
+                    AudioFormatNormalizer.DefaultMixerSampleRate);
+                deck = new CrossfadeDeck(normalized, ownedResource: reader, readerLock: readerLock, fullPath: fullPath);
+
+                var mixer = new DualDeckMixerSampleProvider(
+                    AudioFormatNormalizer.DefaultMixerSampleRate,
+                    ScheduleDeckDispose);
+                mixer.SetActiveDeck(deck);
+
+                var equalizer = new EqualizerSampleProvider(mixer);
                 equalizer.Volume = _volume;
                 equalizer.Balance = _balance;
                 equalizer.IsEnabled = _equalizerEnabled;
@@ -223,14 +390,23 @@ namespace Task_3.Services
 
                 var analyzer = new AudioAnalyzerSampleProvider(equalizer);
 
-                _audioReader = reader;
-                _equalizer = equalizer;
-                _analyzer = analyzer;
-                _loadedFullPath = fullPath;
-                _hasMedia = true;
+                lock (_streamLock)
+                {
+                    _mixer = mixer;
+                    _activeDeck = deck;
+                    _audioReader = reader;
+                    _equalizer = equalizer;
+                    _analyzer = analyzer;
+                    _loadedFullPath = fullPath;
+                    _hasMedia = true;
+                }
             }
             catch (Exception ex)
             {
+                deck?.Dispose();
+                if (deck == null)
+                    reader?.Dispose();
+
                 ReleasePlaybackResources();
                 MediaFailed?.Invoke(this, new MediaErrorEventArgs($"Не удалось открыть аудиофайл: {ex.Message}"));
                 return;
@@ -251,12 +427,31 @@ namespace Task_3.Services
 
                 if (_equalizer.EndOfStreamReached)
                 {
+                    CrossfadeDeck deck;
+                    AudioFileReader reader;
+                    DualDeckMixerSampleProvider mixer;
                     lock (_streamLock)
                     {
-                        _audioReader.CurrentTime = TimeSpan.Zero;
-                        _equalizer.ResetFilterState();
-                        _equalizer.ResetEndOfStream();
+                        deck = _activeDeck;
+                        reader = _audioReader;
+                        mixer = _mixer;
                     }
+
+                    if (deck != null && reader != null)
+                    {
+                        lock (deck.ReaderLock)
+                        {
+                            if (!deck.IsDisposed)
+                            {
+                                reader.CurrentTime = TimeSpan.Zero;
+                                deck.Envelope.ResetForReplay();
+                            }
+                        }
+                    }
+
+                    mixer?.ReattachActiveDeckIfNeeded();
+                    _equalizer.ResetFilterState();
+                    _equalizer.ResetEndOfStream();
                 }
 
                 _fadeOperationId++;
@@ -464,14 +659,16 @@ namespace Task_3.Services
                 waveOut.Dispose();
             }
 
-            AudioFileReader reader;
+            DualDeckMixerSampleProvider mixer;
             AudioAnalyzerSampleProvider analyzer;
             EqualizerSampleProvider equalizer;
             lock (_streamLock)
             {
-                reader = _audioReader;
+                mixer = _mixer;
                 analyzer = _analyzer;
                 equalizer = _equalizer;
+                _mixer = null;
+                _activeDeck = null;
                 _audioReader = null;
                 _equalizer = null;
                 _analyzer = null;
@@ -479,7 +676,7 @@ namespace Task_3.Services
 
             equalizer?.CancelFade();
             analyzer?.Reset();
-            reader?.Dispose();
+            mixer?.ClearAllDecks();
         }
 
         private void CompleteDeferredPause(int operationId, int generation)
@@ -522,16 +719,35 @@ namespace Task_3.Services
             _userStopped = true;
             _waveOut?.Stop();
 
+            DualDeckMixerSampleProvider mixer;
+            CrossfadeDeck deck;
+            AudioFileReader reader;
             lock (_streamLock)
             {
-                if (_audioReader != null)
-                    _audioReader.CurrentTime = TimeSpan.Zero;
-
-                _equalizer?.CancelFade(1f);
-                _equalizer?.ResetFilterState();
-                _equalizer?.ResetEndOfStream();
-                _analyzer?.Reset();
+                mixer = _mixer;
+                deck = _activeDeck;
+                reader = _audioReader;
             }
+
+            mixer?.CancelOutgoingDeck();
+
+            if (deck != null && reader != null)
+            {
+                lock (deck.ReaderLock)
+                {
+                    if (!deck.IsDisposed)
+                    {
+                        reader.CurrentTime = TimeSpan.Zero;
+                        deck.Envelope.ResetForReplay();
+                    }
+                }
+            }
+
+            mixer?.ReattachActiveDeckIfNeeded();
+            _equalizer?.CancelFade(1f);
+            _equalizer?.ResetFilterState();
+            _equalizer?.ResetEndOfStream();
+            _analyzer?.Reset();
 
             RaisePositionChanged();
         }
@@ -555,14 +771,16 @@ namespace Task_3.Services
             if (waveOut != null && handler != null)
                 waveOut.PlaybackStopped -= handler;
 
-            AudioFileReader reader;
+            DualDeckMixerSampleProvider mixer;
             EqualizerSampleProvider equalizer;
             AudioAnalyzerSampleProvider analyzer;
             lock (_streamLock)
             {
-                reader = _audioReader;
+                mixer = _mixer;
                 equalizer = _equalizer;
                 analyzer = _analyzer;
+                _mixer = null;
+                _activeDeck = null;
                 _audioReader = null;
                 _equalizer = null;
                 _analyzer = null;
@@ -570,14 +788,14 @@ namespace Task_3.Services
 
             analyzer?.Reset();
 
-            if (waveOut == null || reader == null || equalizer == null)
+            if (waveOut == null || mixer == null || equalizer == null)
             {
                 waveOut?.Dispose();
-                reader?.Dispose();
+                mixer?.ClearAllDecks();
                 return;
             }
 
-            var tail = new DetachedFadeOutTail(waveOut, reader, equalizer);
+            var tail = new DetachedFadeOutTail(waveOut, mixer, equalizer);
             lock (_tailLock)
             {
                 _activeFadeTail = tail;
@@ -614,6 +832,14 @@ namespace Task_3.Services
             MarshalToDispatcher(Cleanup);
         }
 
+        private void ScheduleDeckDispose(CrossfadeDeck deck)
+        {
+            if (deck == null)
+                return;
+
+            MarshalToDispatcher(deck.Dispose);
+        }
+
         private void MarshalToDispatcher(Action action)
         {
             if (_dispatcher != null && !_dispatcher.HasShutdownStarted && !_dispatcher.CheckAccess())
@@ -629,14 +855,17 @@ namespace Task_3.Services
         private sealed class DetachedFadeOutTail : IDisposable
         {
             private readonly WaveOutEvent _waveOut;
-            private readonly AudioFileReader _reader;
+            private readonly DualDeckMixerSampleProvider _mixer;
             private readonly EqualizerSampleProvider _equalizer;
             private bool _disposed;
 
-            public DetachedFadeOutTail(WaveOutEvent waveOut, AudioFileReader reader, EqualizerSampleProvider equalizer)
+            public DetachedFadeOutTail(
+                WaveOutEvent waveOut,
+                DualDeckMixerSampleProvider mixer,
+                EqualizerSampleProvider equalizer)
             {
                 _waveOut = waveOut;
-                _reader = reader;
+                _mixer = mixer;
                 _equalizer = equalizer;
             }
 
@@ -656,7 +885,7 @@ namespace Task_3.Services
                 }
 
                 _waveOut.Dispose();
-                _reader.Dispose();
+                _mixer.ClearAllDecks();
             }
         }
 

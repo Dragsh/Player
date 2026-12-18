@@ -76,6 +76,8 @@ namespace Task_3.Models
 
         public int FadeDurationMs { get; set; } = AudioFadePresets.DefaultDurationMs;
 
+        public int CrossfadeDurationSeconds { get; set; } = CrossfadePresets.DefaultDurationSeconds;
+
         public SleepTimerAction SleepTimerDefaultAction { get; set; } = SleepTimerAction.Pause;
 
         public bool GlobalHotkeysEnabled { get; set; }
@@ -101,6 +103,7 @@ namespace Task_3.Models
                 MinimizeToTray = false,
                 ShowTrackNotifications = true,
                 FadeDurationMs = AudioFadePresets.DefaultDurationMs,
+                CrossfadeDurationSeconds = CrossfadePresets.DefaultDurationSeconds,
                 SleepTimerDefaultAction = SleepTimerAction.Pause,
                 GlobalHotkeysEnabled = false
             };
@@ -153,6 +156,7 @@ namespace Task_3.Models
                 MinimizeToTray = MinimizeToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs),
+                CrossfadeDurationSeconds = CrossfadePresets.NormalizeDurationSeconds(CrossfadeDurationSeconds),
                 SleepTimerDefaultAction = normalizedSleepAction,
                 GlobalHotkeysEnabled = GlobalHotkeysEnabled
             };

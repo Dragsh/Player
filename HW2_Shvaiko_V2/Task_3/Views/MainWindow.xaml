@@ -643,6 +643,16 @@
                                         <MenuItem x:Name="MenuFade500" Header="500 мс" IsCheckable="True" IsChecked="{Binding IsFade500, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="500"/>
                                         <MenuItem x:Name="MenuFade1000" Header="1000 мс" IsCheckable="True" IsChecked="{Binding IsFade1000, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="1000"/>
                                     </MenuItem>
+                                    <MenuItem x:Name="MenuCrossfade"
+                                              Header="{Binding CrossfadeMenuHeader}"
+                                              IsEnabled="{Binding IsCrossfadeSupported}">
+                                        <MenuItem x:Name="MenuCrossfadeOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsCrossfadeOff, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="0"/>
+                                        <MenuItem x:Name="MenuCrossfade2" Header="2 с" IsCheckable="True" IsChecked="{Binding IsCrossfade2, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="2"/>
+                                        <MenuItem x:Name="MenuCrossfade4" Header="4 с" IsCheckable="True" IsChecked="{Binding IsCrossfade4, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="4"/>
+                                        <MenuItem x:Name="MenuCrossfade6" Header="6 с" IsCheckable="True" IsChecked="{Binding IsCrossfade6, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="6"/>
+                                        <MenuItem x:Name="MenuCrossfade8" Header="8 с" IsCheckable="True" IsChecked="{Binding IsCrossfade8, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="8"/>
+                                        <MenuItem x:Name="MenuCrossfade12" Header="12 с" IsCheckable="True" IsChecked="{Binding IsCrossfade12, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="12"/>
+                                    </MenuItem>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>

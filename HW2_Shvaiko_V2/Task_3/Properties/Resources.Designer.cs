@@ -64,6 +64,8 @@ namespace Task_3.Properties {
         public static string CompactModeToolTipCollapse => ResourceManager.GetString(nameof(CompactModeToolTipCollapse), resourceCulture);
         public static string CompactModeToolTipExpand => ResourceManager.GetString(nameof(CompactModeToolTipExpand), resourceCulture);
         public static string CoverArtDefaultToolTip => ResourceManager.GetString(nameof(CoverArtDefaultToolTip), resourceCulture);
+        public static string CrossfadeMenuHeaderActiveFormat => ResourceManager.GetString(nameof(CrossfadeMenuHeaderActiveFormat), resourceCulture);
+        public static string CrossfadeMenuHeaderOff => ResourceManager.GetString(nameof(CrossfadeMenuHeaderOff), resourceCulture);
         public static string DefaultTrackInfo => ResourceManager.GetString(nameof(DefaultTrackInfo), resourceCulture);
         public static string DuplicatesDialogTitle => ResourceManager.GetString(nameof(DuplicatesDialogTitle), resourceCulture);
         public static string DuplicatesRemovedMessageFormat => ResourceManager.GetString(nameof(DuplicatesRemovedMessageFormat), resourceCulture);

@@ -64,6 +64,8 @@ namespace Task_3.Services
             set => _fadeDurationMs = AudioFadePresets.NormalizeDurationMs(value);
         }
 
+        public bool SupportsCrossfade => false;
+
         public IReadOnlyList<double> EqualizerBandGains => Array.AsReadOnly((double[])_equalizerBandGains.Clone());
 
         public void FadeOut(int durationMs)
@@ -125,6 +127,12 @@ namespace Task_3.Services
                 Interval = TimeSpan.FromMilliseconds(200)
             };
             _timer.Tick += OnTimerTick;
+        }
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
+        {
+            errorMessage = "Кроссфейд не поддерживается резервным движком WPF MediaPlayer.";
+            return false;
         }
 
         public void Load(string filePath)

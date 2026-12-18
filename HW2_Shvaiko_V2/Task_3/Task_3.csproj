@@ -131,6 +131,7 @@
     <Compile Include="Models\AppTheme.cs" />
     <Compile Include="Models\AudioFadePresets.cs" />
     <Compile Include="Models\AudioSpectrumSnapshot.cs" />
+    <Compile Include="Models\CrossfadePresets.cs" />
     <Compile Include="Models\DurationFormatter.cs" />
     <Compile Include="Models\EqualizerBandDefinition.cs" />
     <Compile Include="Models\EqualizerPresets.cs" />
@@ -152,6 +153,8 @@
     <Compile Include="Models\WindowBounds.cs" />
     <Compile Include="Services\AssemblyAppVersionProvider.cs" />
     <Compile Include="Services\AudioAnalyzerSampleProvider.cs" />
+    <Compile Include="Services\DeckEnvelopeSampleProvider.cs" />
+    <Compile Include="Services\DualDeckMixerSampleProvider.cs" />
     <Compile Include="Services\EqualizerSampleProvider.cs" />
     <Compile Include="Services\FileErrorLogService.cs" />
     <Compile Include="Services\IAppVersionProvider.cs" />

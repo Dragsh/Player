@@ -303,6 +303,94 @@ namespace Task_3.Models
         }
 
         /// <summary>
+        /// Проверяет без изменения состояния, есть ли следующий трек для автоматического перехода/кроссфейда.
+        /// </summary>
+        public bool HasNextTrackForAutoAdvance()
+        {
+            if (PlayList.Tracks.Count == 0 || CurrentTrack == null)
+                return false;
+
+            if (RepeatMode == RepeatMode.One)
+                return true;
+
+            if (IsShuffle)
+                return PlayList.Tracks.Count > 1 || RepeatMode == RepeatMode.All;
+
+            int currentIndex = PlayList.IndexOf(CurrentTrack);
+            return (currentIndex >= 0 && currentIndex < PlayList.Tracks.Count - 1) ||
+                   RepeatMode == RepeatMode.All;
+        }
+
+        /// <summary>
+        /// Возвращает упорядоченный список кандидатов для автоматического кроссфейда без изменения состояния сессии.
+        /// </summary>
+        public IReadOnlyList<TrackItem> GetAutoAdvanceCandidates()
+        {
+            var result = new List<TrackItem>();
+            int count = PlayList.Tracks.Count;
+            if (count == 0 || CurrentTrack == null)
+                return result;
+
+            if (RepeatMode == RepeatMode.One)
+            {
+                result.Add(CurrentTrack);
+                return result;
+            }
+
+            if (IsShuffle)
+            {
+                if (count == 1)
+                {
+                    if (RepeatMode == RepeatMode.All)
+                        result.Add(CurrentTrack);
+                    return result;
+                }
+
+                TrackItem primary = PickRandomTrackExcludingCurrent();
+                result.Add(primary);
+                for (int i = 0; i < count; i++)
+                {
+                    TrackItem item = PlayList.Tracks[i];
+                    if (!ReferenceEquals(item, CurrentTrack) && !ReferenceEquals(item, primary))
+                        result.Add(item);
+                }
+
+                return result;
+            }
+
+            int currentIndex = PlayList.IndexOf(CurrentTrack);
+            if (currentIndex < 0)
+                return result;
+
+            for (int i = currentIndex + 1; i < count; i++)
+                result.Add(PlayList.Tracks[i]);
+
+            if (RepeatMode == RepeatMode.All)
+            {
+                for (int i = 0; i <= currentIndex; i++)
+                    result.Add(PlayList.Tracks[i]);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Атомарно фиксирует автоматический переход (кроссфейд) на выбранный трек с обновлением истории перемешивания.
+        /// </summary>
+        public PlaybackTransition CommitAutoAdvance(TrackItem nextTrack)
+        {
+            if (nextTrack == null || PlayList.IndexOf(nextTrack) < 0)
+                return PlaybackTransition.None;
+
+            if (IsShuffle && CurrentTrack != null && !ReferenceEquals(CurrentTrack, nextTrack))
+                PushShuffleHistory(CurrentTrack);
+
+            SetCurrentTrack(nextTrack);
+            State = PlaybackState.Playing;
+            return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+        }
+
+        /// <summary>
         /// Синхронизирует состояние сессии при ошибке загрузки или воспроизведения текущего файла.
         /// </summary>
         public PlaybackTransition HandleMediaFailed()

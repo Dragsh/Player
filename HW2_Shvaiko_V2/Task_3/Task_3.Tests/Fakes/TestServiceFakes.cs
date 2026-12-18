@@ -46,6 +46,7 @@ namespace Task_3.Tests.Fakes
         public double Balance { get; set; }
         public bool EqualizerEnabled { get; set; } = true;
         public int FadeDurationMs { get; set; } = AudioFadePresets.DefaultDurationMs;
+        public bool SupportsCrossfade { get; set; } = true;
         public TimeSpan Position { get; set; }
         public TimeSpan Duration { get; set; }
         public bool HasMedia { get; set; }
@@ -86,15 +87,49 @@ namespace Task_3.Tests.Fakes
         }
 
         public Func<string, string> FailLoadWithMessage { get; set; }
+        public Func<string, string> FailCrossfadeWithMessage { get; set; }
         public TimeSpan? AutoOpenDuration { get; set; }
 
         public List<string> LoadedPaths { get; } = new List<string>();
+        public List<(string Path, int DurationMs)> CrossfadeCalls { get; } = new List<(string, int)>();
         public int PlayCalls { get; private set; }
         public int PauseCalls { get; private set; }
         public int StopCalls { get; private set; }
         public int UnloadCalls { get; private set; }
         public int DisposeCalls { get; private set; }
         public bool IsDisposed => DisposeCalls > 0;
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
+        {
+            CrossfadeCalls.Add((filePath, durationMs));
+            errorMessage = null;
+
+            if (!SupportsCrossfade)
+            {
+                errorMessage = "Кроссфейд не поддерживается.";
+                return false;
+            }
+
+            string failureMessage = FailCrossfadeWithMessage?.Invoke(filePath) ?? FailLoadWithMessage?.Invoke(filePath);
+            if (failureMessage != null)
+            {
+                errorMessage = failureMessage;
+                return false;
+            }
+
+            LoadedPaths.Add(filePath);
+            HasMedia = true;
+            Position = TimeSpan.Zero;
+
+            if (AutoOpenDuration.HasValue)
+            {
+                Duration = AutoOpenDuration.Value;
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+                PositionChanged?.Invoke(this, new PlaybackPositionEventArgs(Position, Duration));
+            }
+
+            return true;
+        }
 
         public void Load(string filePath)
         {

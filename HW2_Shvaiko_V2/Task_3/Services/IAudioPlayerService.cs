@@ -61,6 +61,11 @@ namespace Task_3.Services
         /// </summary>
         int FadeDurationMs { get; set; }
 
+        /// <summary>
+        /// Показывает, поддерживает ли данный аудиодвижок наложение двух потоков (Dual-Deck Crossfade).
+        /// </summary>
+        bool SupportsCrossfade { get; }
+
         TimeSpan Position { get; set; }
         TimeSpan Duration { get; }
         bool HasMedia { get; }
@@ -77,6 +82,12 @@ namespace Task_3.Services
         /// Возвращает актуальный снимок спектра FFT и стереоуровней L/R по запросу UI.
         /// </summary>
         AudioSpectrumSnapshot GetSpectrumSnapshot();
+
+        /// <summary>
+        /// Выполняет плавный Dual-Deck Crossfade на новый аудиофайл без остановки текущего вывода.
+        /// При ошибке открытия нового файла текущее воспроизведение не прерывается и возвращается false.
+        /// </summary>
+        bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage);
 
         void Load(string filePath);
         void Play();
