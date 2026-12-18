@@ -81,7 +81,7 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── EqualizerViewModel.cs               # ViewModel панели эквалайзера (IsExpanded, IsEnabled, PresetNames, UserPresets, Custom, SavePresetCommand, DeletePresetCommand, ResetCommand)
 │   ├── InputPromptViewModel.cs             # ViewModel универсального диалога текстового ввода с живой валидацией
 │   ├── TagEditorViewModel.cs               # ViewModel модального редактора тегов с онлайн-валидацией года и нормализацией результата
-│   └── MainViewModel.cs                    # Координация UI, команд, поиска/фильтрации, переупорядочивания, автопрокрутки, мультивыделения, редактирования тегов с разблокировкой активного файла, Soft Fade, таймера сна, системного трея, глобальных клавиш, визуализатора, восстановления сессии и тихого автопропуска битых треков
+│   └── MainViewModel.cs                    # Координация UI, команд, поиска/фильтрации, переупорядочивания, автопрокрутки, мультивыделения, редактирования тегов с разблокировкой активного файла, Soft Fade, Dual-Deck Crossfade, таймера сна, системного трея, глобальных клавиш, визуализатора, восстановления сессии и тихого автопропуска битых треков
 └── Task_3.Tests/
     ├── Fakes/TestServiceFakes.cs           # Фейки IAudioPlayerService, ITrackMetadataService, IPlaylistStorageService, IDialogService, IEqualizerSettingsService, ISessionStateService, IErrorLogService, IAppVersionProvider, ITrayIconService, IGlobalHotkeyService
     ├── PlayListTests.cs                    # Индексация, пакетное удаление, DisplayNumber/DisplayHeader, NormalizeMetadata, снимки
