@@ -1,11 +1,11 @@
 # Task_3 (Simple Winamp WPF) — Прогресс, архитектура и следующие шаги
 
 **Дата фиксации:** 2026-12-18  
-**Актуальная версия приложения:** `0.14.0-beta.1` (SemVer 2.0.0, единый источник — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs`)  
-**Актуальный коммит кода:** `fde529c` (`main`, `v0.14.0-beta.1` — глобальные системные горячие клавиши)  
+**Актуальная версия приложения:** `0.15.0-beta.1` (SemVer 2.0.0, единый источник — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs`)  
+**Актуальный коммит кода:** `e23d235` (`main`, `v0.15.0-beta.1` — полноценный Dual-Deck Crossfade с ресемплингом)  
 **Область разработки:** строго `HW2_Shvaiko_V2/Task_3/` и `HW2_Shvaiko_V2/Task_3/Task_3.Tests/` (`Task_1` и `Task_2` эталонные, не изменяются)  
 **Платформа:** WPF / .NET Framework 4.8 (`Task_3.csproj`, `Task_3.Tests.csproj`), пакеты `NAudio 1.10.0`, `taglib-sharp 2.1.0`, `WindowsAPICodePack 1.1.0`  
-**Статус сборки и тестов:** Debug и Release собираются без ошибок; **169 / 169 тестов пройдено** (`vstest.console.exe`).
+**Статус сборки и тестов:** Debug и Release собираются без ошибок; **174 / 174 тестов пройдено** (`vstest.console.exe`).
 
 ---
 
@@ -19,10 +19,10 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── LightTheme.xaml                     # Словарь ресурсов светлой темы (семантические кисти)
 │   └── DarkWinampTheme.xaml                # Словарь ресурсов классической тёмной темы Winamp (графитовый корпус, зелёный LCD-дисплей, металлическая подложка под PNG-иконки)
 ├── Properties/
-│   ├── AssemblyInfo.cs                     # Единый источник версии SemVer 2.0.0 (`0.14.0-beta.1`): синхронизация AssemblyVersion / AssemblyFileVersion / AssemblyInformationalVersion + Product/Title = "Simple Winamp" + InternalsVisibleTo("Task_3.Tests")
-│   └── Resources.resx / .Designer.cs       # Единые русскоязычные строковые ресурсы статусов, заголовков, трея, глобальных клавиш, редактора тегов, таймера сна, пресетов EQ, визуализатора и диалогов
+│   ├── AssemblyInfo.cs                     # Единый источник версии SemVer 2.0.0 (`0.15.0-beta.1`): синхронизация AssemblyVersion / AssemblyFileVersion / AssemblyInformationalVersion + Product/Title = "Simple Winamp" + InternalsVisibleTo("Task_3.Tests")
+│   └── Resources.resx / .Designer.cs       # Единые русскоязычные строковые ресурсы статусов, заголовков, трея, глобальных клавиш, кроссфейда, редактора тегов, таймера сна, пресетов EQ, визуализатора и диалогов
 ├── Views/
-│   ├── MainWindow.xaml / .xaml.cs          # View-слой (Task_3.Views): привязки MVVM (`Title="{Binding WindowTitle}"`), динамические темы, мини-режим Window Shade (`Ctrl+M`), таймер сна (`BtnSleepTimer`), меню трея/глобальных клавиш/Soft Fade (`BtnTrayOptions`), контекстное меню плейлиста и редактор тегов (`F2`, `TrackDetailsPopup`), LCD-визуализатор спектра/осциллографа (ЛКМ — цикл 4 режимов, ПКМ — выбор режима и стиля пиков)
+│   ├── MainWindow.xaml / .xaml.cs          # View-слой (Task_3.Views): привязки MVVM (`Title="{Binding WindowTitle}"`), динамические темы, мини-режим Window Shade (`Ctrl+M`), таймер сна (`BtnSleepTimer`), меню трея/глобальных клавиш/Soft Fade/Crossfade (`BtnTrayOptions`), контекстное меню плейлиста и редактор тегов (`F2`, `TrackDetailsPopup`), LCD-визуализатор спектра/осциллографа (ЛКМ — цикл 4 режимов, ПКМ — выбор режима и стиля пиков)
 │   ├── TagEditorWindow.xaml / .xaml.cs     # Модальное окно редактирования тегов трека (название, исполнитель, альбом, год, жанр) с валидацией и поддержкой светлой/тёмной темы Winamp
 │   ├── InputPromptWindow.xaml / .xaml.cs   # Универсальное компактное темизированное окно ввода с живой валидацией (таймер сна и сохранение пресетов EQ)
 │   ├── SpectrumVisualizerControl.cs        # Лёгкий FrameworkElement-визуализатор (20 лог-полос FFT, осциллограф с zero-crossing, L/R уровни, стили Classic / GradientPeaks / Fire), рисует в DrawingContext замороженными кистями с плавным затуханием
@@ -30,6 +30,7 @@ HW2_Shvaiko_V2/Task_3/
 ├── Models/
 │   ├── AppTheme.cs                         # Перечисление тем оформления (`Light`, `Dark`)
 │   ├── AudioFadePresets.cs                 # Пресеты длительности Soft Fade (`0 / 250 / 500 / 1000 мс`) и нормализация
+│   ├── CrossfadePresets.cs                 # Пресеты длительности Dual-Deck Crossfade (`0 / 2 / 4 / 6 / 8 / 12 с`) и нормализация
 │   ├── SleepTimerAction.cs / SleepTimerMode.cs # Действия (`Pause`, `Stop`, `Exit`) и режимы (`Off`, `Countdown`, `AfterCurrentTrack`) таймера сна
 │   ├── GlobalHotkeyAction.cs / GlobalHotkeyBinding.cs / GlobalHotkeyRegistrationResult.cs # Действия, 12 дефолтных Win32-привязок (4 медиа-клавиши + 8 Ctrl+Alt сочетаний) и сводка регистрации глобальных клавиш
 │   ├── VisualizerMode.cs / VisualizerStyle.cs # Режимы (`SpectrumAndLevel`, `Oscilloscope`, `LevelOnly`, `Off`) и стили пиков (`Classic`, `GradientPeaks`, `Fire`)
@@ -39,9 +40,9 @@ HW2_Shvaiko_V2/Task_3/
 │   ├── TrackDetails.cs                     # Неизменяемый DTO расширенных тегов и встроенной обложки альбома (загружается по требованию)
 │   ├── TrackTagEditData.cs                 # Неизменяемый DTO редактируемых тегов трека + валидация года (`1..9999`) и нормализация списков значений
 │   ├── PlayList.cs                         # Инкапсулированная коллекция треков (ReadOnlyObservableCollection<TrackItem>) + пакетное удаление, переупорядочивание, сортировка (`PlaylistSortField`), инверсия (`Reverse`) и поиск/удаление дубликатов
-│   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, RepeatMode { Off, All, One }, RestoreTrack, TogglePlayPause, RemoveDuplicates)
+│   ├── PlaybackSession.cs                  # Конечный автомат воспроизведения (Stopped/Playing/Paused, Shuffle, RepeatMode { Off, All, One }, RestoreTrack, TogglePlayPause, RemoveDuplicates, GetAutoAdvanceCandidates/CommitAutoAdvance)
 │   ├── WindowBounds.cs                     # Сериализуемая геометрия окна + валидация видимости на мониторах (ConstrainToScreen)
-│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode, WindowBounds, Theme, IsCompactMode, VisualizerMode, VisualizerStyle, MinimizeToTray, ShowTrackNotifications, GlobalHotkeysEnabled, FadeDurationMs, SleepTimerDefaultAction)
+│   ├── SessionState.cs                     # Сериализуемая модель состояния сессии (трек, индекс, позиция, RestorePaused, Volume, IsMuted, Balance, Shuffle, RepeatMode, WindowBounds, Theme, IsCompactMode, VisualizerMode, VisualizerStyle, MinimizeToTray, ShowTrackNotifications, GlobalHotkeysEnabled, FadeDurationMs, CrossfadeDurationSeconds, SleepTimerDefaultAction)
 │   ├── EqualizerBandDefinition.cs          # Спецификация 5 полос эквалайзера (60, 230, 910, 3.6k, 14k Гц) и нормализация dB
 │   ├── EqualizerPresets.cs                 # Каталог 8 встроенных пресетов + постоянный режим Custom + проверка зарезервированных имён (`IsReservedPresetName`)
 │   ├── EqualizerSettings.cs                # Сериализуемая модель настроек эквалайзера (`IsEnabled`, `PresetName`, `BandGains`, `UserPresets` — `EqualizerUserPreset`)
@@ -49,10 +50,12 @@ HW2_Shvaiko_V2/Task_3/
 ├── Services/
 │   ├── IAppVersionProvider.cs              # Контракт чтения отображаемой SemVer-версии приложения (`DisplayVersion`)
 │   ├── AssemblyAppVersionProvider.cs       # Чтение и нормализация версии сборки (`AssemblyInformationalVersion` -> `AssemblyFileVersion` -> `AssemblyName.Version`, снятие `+build` и ведущей `v`)
-│   ├── IAudioPlayerService.cs              # Контракт аудиодвижка (IDisposable, громкость, баланс, эквалайзер, `FadeDurationMs`, `FadeOut`, `GetSpectrumSnapshot`, события MediaOpened/Ended/Failed/PositionChanged)
+│   ├── IAudioPlayerService.cs              # Контракт аудиодвижка (IDisposable, громкость, баланс, эквалайзер, `FadeDurationMs`, `FadeOut`, `SupportsCrossfade`, `TryCrossfadeTo`, `GetSpectrumSnapshot`, события MediaOpened/Ended/Failed/PositionChanged)
+│   ├── DeckEnvelopeSampleProvider.cs       # Пофреймовая равномощностная огибающая деки (`cos`/`sin`) для Dual-Deck Crossfade с автозавершением уходящего потока
+│   ├── DualDeckMixerSampleProvider.cs      # Единый двухдековый микшер (`MixingSampleProvider` 44.1 кГц стерео + `MonoToStereoSampleProvider` + `WdlResamplingSampleProvider`) с безопасным освобождением уходящей деки вне аудиопотока
 │   ├── EqualizerSampleProvider.cs          # DSP-конвейер реального времени (5-полосный BiQuad PeakingEQ, плавное сглаживание Gain, пофреймовая огибающая Soft Fade, мягкий лимитер, Volume/Balance)
 │   ├── AudioAnalyzerSampleProvider.cs      # Post-EQ потоковый анализатор (кольцевой буфер 1024 без аллокаций на аудиопотоке, FFT с окном Ханна, 20 лог-полос 40 Гц – 16 кГц, 128-точечный zero-crossing осциллограф и L/R пики по запросу UI)
-│   ├── NAudioPlayerService.cs              # Активная реализация аудиодвижка (AudioFileReader -> EqualizerSampleProvider -> AudioAnalyzerSampleProvider -> WaveOutEvent + Soft Fade + отсоединяемый fade-out хвост при переключении треков + DispatcherTimer 200 мс)
+│   ├── NAudioPlayerService.cs              # Активная реализация аудиодвижка (AudioFileReader -> AudioFormatNormalizer -> DeckEnvelopeSampleProvider -> DualDeckMixerSampleProvider -> EqualizerSampleProvider -> AudioAnalyzerSampleProvider -> WaveOutEvent + Soft Fade + Dual-Deck Crossfade + DispatcherTimer 200 мс)
 │   ├── WpfAudioPlayerService.cs            # Резервная реализация на WPF MediaPlayer (сохранена для совместимости и тестов)
 │   ├── IPlaylistStorageService.cs          # Контракт хранения плейлиста (IsSupportedPlaylistFile) + PlaylistLoadResult
 │   ├── M3uPlaylistCodec.cs                 # Кодек чтения/записи M3U/M3U8 (#EXTM3U, #EXTINF, относительные пути, file:// URI, UTF-8/ANSI)
@@ -96,6 +99,7 @@ HW2_Shvaiko_V2/Task_3/
     ├── M3uPlaylistTests.cs                 # Тесты DurationFormatter.TryParse, M3U/M3U8 save/load (относительные пути, #EXTINF, file://, ANSI), Drag&Drop плейлистов и фильтров диалогов
     ├── AppVersioningTests.cs               # Тесты синхронизации SemVer-атрибутов сборки `Task_3`, нормализации/фолбэков `AssemblyAppVersionProvider`, `MainViewModel.WindowTitle` и STA UI-привязки заголовка окна
     ├── AudioFadeTests.cs                   # Тесты пофреймовой DSP-огибающей Soft Fade (fade-in/out/reversal/cancel), персистентности FadeDurationMs (+ legacy XML), MainViewModel и STA UI-меню пресетов
+    ├── CrossfadeTests.cs                   # Тесты равномощностной кривой sin/cos, DualDeckMixerSampleProvider (ресемплинг 22.05 кГц моно + 48 кГц стерео -> 44.1 кГц стерео, автоудаление уходящей деки), реального NAudioPlayerService на разноформатных WAV (включая разблокировку файлов), автокроссфейда MainViewModel и STA UI-меню MenuCrossfade
     ├── EqualizerUserPresetsTests.cs        # Тесты сохранения/перезаписи/удаления пользовательских пресетов EQ без скачка звука, защиты встроенных имён, XML round-trip и STA UI-кнопок в EqualizerBody
     ├── SleepTimerTests.cs                  # Тесты обратного отсчёта, 3-секундного pre-fade, действий Pause/Stop/Exit, режима «После текущего трека» с подавлением Repeat, InputPromptWindow и STA UI `BtnSleepTimer`
     ├── SpectrumVisualizerTests.cs          # Тесты FFT-разделения частот/баланса/громкости/Reset, персистентности VisualizerMode (включая legacy XML), 4-режимного цикла, плавного затухания контрола и STA UI-размещения/кликов
@@ -108,7 +112,7 @@ HW2_Shvaiko_V2/Task_3/
 
 ### Ключевые архитектурные инварианты и швы
 - **Composition Root в `App.xaml.cs`:** `Task_3.Views.MainWindow` принимает готовый `MainViewModel` через конструктор и не зависит от `Task_3.Services`, `System.Windows.Forms` и `System.IO`. В продакшене подключены `NAudioPlayerService`, `XmlPlaylistStorageService`, `XmlEqualizerSettingsService`, `XmlSessionStateService`, `FileErrorLogService`, `TagLibTrackMetadataService`, `WpfDialogService`, `AssemblyAppVersionProvider`, `WinFormsTrayIconService`, `Win32GlobalHotkeyService`.
-- **Версионирование SemVer 2.0.0 и политика коммитов (`AGENTS.md` + `.scratch/app-versioning/spec.md`):** единый источник версии — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs` (`0.MINOR.PATCH-beta.N`, сейчас `0.14.0-beta.1`, отображается в заголовке окна как `Simple Winamp — v0.14.0-beta.1`). Перед каждым коммитом с изменениями продакшн-кода `Task_3` синхронно обновляются все три атрибута (`AssemblyVersion`, `AssemblyFileVersion`, `AssemblyInformationalVersion`): `feat` → `0.(MINOR+1).0-beta.1`, `fix` → `0.MINOR.(PATCH+1)-beta.1`, `refactor`/`perf` → `0.MINOR.PATCH-beta.(N+1)`; `docs`/`test`/`chore` без правок продакшн-кода версию не меняют. Инвариант синхронности контролируется тестом `Task3Assembly_MetadataAndSemVerAttributes_AreValidAndSynchronized`.
+- **Версионирование SemVer 2.0.0 и политика коммитов (`AGENTS.md` + `.scratch/app-versioning/spec.md`):** единый источник версии — `HW2_Shvaiko_V2/Task_3/Properties/AssemblyInfo.cs` (`0.MINOR.PATCH-beta.N`, сейчас `0.15.0-beta.1`, отображается в заголовке окна как `Simple Winamp — v0.15.0-beta.1`). Перед каждым коммитом с изменениями продакшн-кода `Task_3` синхронно обновляются все три атрибута (`AssemblyVersion`, `AssemblyFileVersion`, `AssemblyInformationalVersion`): `feat` → `0.(MINOR+1).0-beta.1`, `fix` → `0.MINOR.(PATCH+1)-beta.1`, `refactor`/`perf` → `0.MINOR.PATCH-beta.(N+1)`; `docs`/`test`/`chore` без правок продакшн-кода версию не меняют. Инвариант синхронности контролируется тестом `Task3Assembly_MetadataAndSemVerAttributes_AreValidAndSynchronized`.
 - **Чистый автомат переходов (`PlaybackSession`):** вся логика выбора следующего/предыдущего трека, `Shuffle` (с ограниченной историей до 500 записей), `RepeatMode { Off, All, One }`, пакетного удаления треков, восстановления после `MediaFailed`, `RestoreTrack(track, paused)` и `TogglePlayPause` изолирована от WPF и тестируется детерминированно.
 - **Защита коллекции (`PlayList`) и проекция поиска (`FilteredTracks`):** наружу отдаётся `ReadOnlyObservableCollection<TrackItem>`, что исключает изменение коллекции в обход переиндексации `Id`/`DisplayNumber` и `PlaybackSession`. Поиск работает поверх отдельной thread-safe проекции `FilteredTracks` (по названию, исполнителю, альбому, жанру и имени файла), не затрагивая основной список треков и не прерывая воспроизведение.
 - **Единые точки истины форматов, атомарная персистентность и локализация:** поддерживаемые аудиоформаты (`.mp3`, `.wav`, `.flac`, `.m4a`) заданы в `TagLibTrackMetadataService.SupportedExtensions`, а форматы плейлистов (`.xml`, `.m3u`, `.m3u8`) — в `XmlPlaylistStorageService.SupportedExtensions` + `M3uPlaylistCodec`. Все три дефолтных XML-хранилища (`playListSave.xml`, `equalizerSettings.xml`, `sessionState.xml`) лежат в `%LocalAppData%\SimpleWinamp\`, пишут через `.tmp` + `File.Replace` и запрещают DTD/XXE. Пользовательские тексты статусов и диалогов централизованы в `Properties\Resources.resx` на русском языке.
@@ -118,6 +122,7 @@ HW2_Shvaiko_V2/Task_3/
 - **Аудиоанализатор без аллокаций на аудиопотоке (`AudioAnalyzerSampleProvider` + `SpectrumVisualizerControl`):** захват в кольцевой буфер `1024` и расчёт L/R пиков выполняются после `EqualizerSampleProvider` (post-EQ, post-Volume/Mute, post-Balance, post-Soft-Fade), а 1024-точечный FFT с окном Ханна и 128-точечный zero-crossing срез осциллографа считаются строго по запросу UI-таймера (~30 FPS), который полностью останавливается при паузе/остановке после плавного затухания, при минимизации/скрытии в трей и в режиме `VisualizerMode.Off`.
 - **Бесшовный Soft Fade и Таймер сна (`EqualizerSampleProvider` + `NAudioPlayerService` + `MainViewModel`):** пофреймовая огибающая `FadeGain` с целочисленным счётчиком фреймов исключает щелчки при `Play`/`Pause`/`Stop`/переключении треков и переиспользуется 3-секундным pre-fade таймера сна; отсчёт таймера сна (`Countdown` / `AfterCurrentTrack`) управляется детерминированным тиком `TickSleepTimer` без фоновых потоков и сбрасывается при перезапуске (при сохранении действия по умолчанию в `sessionState.xml`).
 - **Глобальные системные горячие клавиши (`IGlobalHotkeyService` + `Win32GlobalHotkeyService`):** opt-in (`GlobalHotkeysEnabled = false` по умолчанию) регистрация 12 раскладко-независимых клавиш (4 аппаратных медиа-клавиши + 8 `Ctrl+Alt` сочетаний, без перехвата системной громкости Windows) через Win32 `RegisterHotKey`/`UnregisterHotKey` и ленивое скрытое окно `HWND_MESSAGE` (`HwndSource`) прямо на WPF UI-потоке; каждая клавиша регистрируется независимо с логированием конфликтов и полным освобождением при выключении/`Dispose`.
+- **Dual-Deck Crossfade с ресемплингом (`DualDeckMixerSampleProvider` + `DeckEnvelopeSampleProvider` + `NAudioPlayerService`):** единый выходной микшер `44100 Hz, 2ch IEEE float` (`MixingSampleProvider` + `MonoToStereoSampleProvider` + `WdlResamplingSampleProvider`) до мастер-эквалайзера и визуализатора обеспечивает наложение двух треков любого формата по равномощностной кривой (`cos`/`sin`) без переоткрытия `WaveOutEvent`, автоматическое освобождение уходящей деки вне аудиопотока, тихий пропуск битых кандидатов без обрыва играющего трека и совместимость с паузой, перемоткой, таймером сна и редактором тегов.
 
 ---
 
@@ -198,6 +203,11 @@ HW2_Shvaiko_V2/Task_3/
   - Добавлены `IGlobalHotkeyService` и `Win32GlobalHotkeyService` (Win32 `RegisterHotKey`/`UnregisterHotKey`, ленивое скрытое окно `HWND_MESSAGE` на WPF UI-потоке, устойчивость к частичным конфликтам с логированием в `IErrorLogService`, чистое снятие регистрации при выключении/`Dispose`, подключение в `App.xaml.cs`).
   - Расширены `SessionState` (`GlobalHotkeysEnabled`, по умолчанию `false`, обратно совместимо со старым XML), `TrayIconState`/`WinFormsTrayIconService` (пункт меню трея), `MainViewModel` (маршрутизация 8 действий, индикатор статуса/конфликтов, защита ранних правок) и `MainWindow` (переключатель `MenuGlobalHotkeys`, шпаргалка `MenuGlobalHotkeysReference` и умный `Ctrl+Alt+W` показ/скрытие окна).
   - Добавлено 5 тестов в `GlobalHotkeysTests.cs` (включая live Win32 STA smoke-тест и STA UI-тест, итого **169 / 169 тестов**).
+- `e23d235` (**`0.15.0-beta.1`**) — **Полноценный Dual-Deck Crossfade с ресемплингом** (спецификация `.scratch/dual-deck-crossfade/spec.md`):
+  - Добавлены `CrossfadePresets` (`Выкл / 2 / 4 / 6 / 8 / 12 с`), `DeckEnvelopeSampleProvider` (пофреймовая равномощностная кривая `cos`/`sin`, автозавершение уходящей деки) и `DualDeckMixerSampleProvider` (`MixingSampleProvider` 44.1 кГц стерео + `AudioFormatNormalizer` с `MonoToStereoSampleProvider` и `WdlResamplingSampleProvider` + безопасная утилизация уходящей деки вне аудиопотока).
+  - Расширен `IAudioPlayerService` (`SupportsCrossfade`, `TryCrossfadeTo`) и переведён `NAudioPlayerService` на единый тракт `DualDeckMixerSampleProvider -> EqualizerSampleProvider -> AudioAnalyzerSampleProvider -> WaveOutEvent` без переоткрытия устройства вывода (с сохранением Deck A при ошибке открытия Deck B и синхронной разблокировкой обеих дек в `Unload`).
+  - Расширены `PlaybackSession` (`HasNextTrackForAutoAdvance`, `GetAutoAdvanceCandidates`, `CommitAutoAdvance`), `SessionState` (`CrossfadeDurationSeconds`, по умолчанию `0`, обратно совместимо со старым XML), `MainViewModel` (автотриггер за N с до конца, ограничение <=45% длительности, пропуск битых треков, подавление в конце плейлиста и при `AfterCurrentTrack` таймере сна) и `MainWindow` (`MenuCrossfade` в `TrayOptionsMenu`).
+  - Добавлено 5 тестов в `CrossfadeTests.cs` (включая реальный кроссфейд 22.05 кГц моно WAV -> 48 кГц стерео WAV в `NAudioPlayerService` и STA UI-тест, итого **174 / 174 тестов**).
 
 ---
 
@@ -214,8 +224,7 @@ $vsRoot = & $vswhere -latest -products * -property installationPath
 
 ## 4. Следующие шаги (Backlog)
 
-> **Напоминание о версионировании (`AGENTS.md`):** текущая версия — `0.14.0-beta.1`. Следующий `feat`-коммит в продакшн-код `Task_3` должен синхронно поднять версию до `0.15.0-beta.1` (`AssemblyVersion("0.15.0.0")`, `AssemblyFileVersion("0.15.0.1")`, `AssemblyInformationalVersion("0.15.0-beta.1")`). Выход из беты (`1.0.0`) выполняется только по явному запросу пользователя.
+> **Напоминание о версионировании (`AGENTS.md`):** текущая версия — `0.15.0-beta.1`. Следующий `feat`-коммит в продакшн-код `Task_3` должен синхронно поднять версию до `0.16.0-beta.1` (`AssemblyVersion("0.16.0.0")`, `AssemblyFileVersion("0.16.0.1")`, `AssemblyInformationalVersion("0.16.0-beta.1")`). Выход из беты (`1.0.0`) выполняется только по явному запросу пользователя.
 
 Возможные направления дальнейшего развития:
-1. **Полноценный Dual-Deck Crossfade (опционально):** наложение двух аудиопотоков за N секунд до конца трека (через `MixingSampleProvider` + ресемплинг форматов с разной частотой дискретизации).
-2. **Подготовка стабильного релиза `1.0.0`:** финальный сквозной прогон ручного чеклиста, проверка всех сценариев UI/аудио и переход с `0.x.y-beta.N` на `1.0.0` (строго по явному запросу пользователя).
+1. **Подготовка стабильного релиза `1.0.0`:** финальный сквозной прогон ручного чеклиста, аудит всех сценариев UI/аудио/сборки и переход с `0.15.0-beta.1` на `1.0.0` (строго по явному запросу пользователя).
