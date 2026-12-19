@@ -1,0 +1,1239 @@
+<Window x:Class="Task_4.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:Task_4.Views"
+        mc:Ignorable="d"
+        Title="{Binding WindowTitle, FallbackValue='Simple Winamp'}"
+        Height="510"
+        Width="420"
+        MinWidth="400"
+        MinHeight="400"
+        FontSize="13"
+        ResizeMode="CanResize"
+        FontFamily="Segoe UI"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        ShowInTaskbar="True"
+        Icon="/Task_4;component/Images/songplaylist.ico"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        StateChanged="Window_StateChanged"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.InputBindings>
+        <KeyBinding Key="A" Modifiers="Control" Command="{Binding SelectAllCommand}"/>
+        <KeyBinding Key="Delete" Command="{Binding RemoveSelectedTrackCommand}"/>
+        <KeyBinding Key="O" Modifiers="Control" Command="{Binding OpenFilesCommand}"/>
+        <KeyBinding Key="T" Modifiers="Control" Command="{Binding ToggleThemeCommand}"/>
+        <KeyBinding Key="M" Modifiers="Control" Command="{Binding ToggleCompactModeCommand}"/>
+        <KeyBinding Key="MediaPlayPause" Command="{Binding TogglePlayPauseCommand}"/>
+        <KeyBinding Key="MediaNextTrack" Command="{Binding NextCommand}"/>
+        <KeyBinding Key="MediaPreviousTrack" Command="{Binding PreviousCommand}"/>
+        <KeyBinding Key="MediaStop" Command="{Binding StopCommand}"/>
+        <KeyBinding Key="VolumeMute" Command="{Binding ToggleMuteCommand}"/>
+        <KeyBinding Key="Up" Modifiers="Control" Command="{Binding VolumeUpCommand}"/>
+        <KeyBinding Key="Down" Modifiers="Control" Command="{Binding VolumeDownCommand}"/>
+        <KeyBinding Key="Right" Modifiers="Control" Command="{Binding SeekForwardCommand}"/>
+        <KeyBinding Key="Left" Modifiers="Control" Command="{Binding SeekBackwardCommand}"/>
+    </Window.InputBindings>
+
+    <Grid x:Name="GridMain">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="PlaylistRow" Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Верхняя секция (остаётся видимой в компактном режиме Window Shade) -->
+        <StackPanel Grid.Row="0" Orientation="Vertical" Margin="6,5,6,3">
+
+            <!-- Компактная шапка внутри окна: бренд + переключатель темы + режимы -->
+            <Border Background="{DynamicResource HeaderBackgroundBrush}"
+                    BorderBrush="{DynamicResource HeaderBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="7"
+                    Padding="7,2"
+                    Margin="0,0,0,4">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="16" Height="16" CornerRadius="4" Background="{DynamicResource AccentBrush}" Margin="0,0,6,0">
+                            <Path Data="M 4.5,11.5 L 6.5,4.5 L 8.5,10 L 10.2,6.2 L 11.8,11.5"
+                                  Stroke="{DynamicResource AccentForegroundBrush}"
+                                  StrokeThickness="1.3"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"/>
+                        </Border>
+                        <TextBlock Text="SIMPLE WINAMP"
+                                   FontSize="10.5"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="BtnToggleTheme"
+                                Content="{Binding ThemeButtonGlyph}"
+                                FontSize="12"
+                                Style="{StaticResource HeaderIconButtonStyle}"
+                                Margin="0,0,2,0"
+                                Command="{Binding ToggleThemeCommand}"
+                                ToolTip="{Binding ThemeButtonToolTip}"/>
+
+                        <Button x:Name="BtnToggleCompactMode"
+                                Content="{Binding CompactModeButtonGlyph}"
+                                FontSize="11.5"
+                                Style="{StaticResource HeaderIconButtonStyle}"
+                                Margin="0,0,2,0"
+                                Command="{Binding ToggleCompactModeCommand}"
+                                ToolTip="{Binding CompactModeButtonToolTip}"/>
+
+                        <Button x:Name="BtnSleepTimer"
+                                Padding="5,2"
+                                MinWidth="26"
+                                Height="24"
+                                Margin="0,0,2,0"
+                                Click="BtnSleepTimer_Click"
+                                ToolTip="{Binding SleepTimerToolTip}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource HeaderIconButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSleepTimerActive}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ActiveToggleBackgroundBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ActiveToggleBorderBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                    <Canvas Width="16" Height="16">
+                                        <Ellipse Canvas.Left="2" Canvas.Top="2" Width="12" Height="12"
+                                                 Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                                 StrokeThickness="1.5"/>
+                                        <Path Data="M 8,4.6 L 8,8.2 L 10.8,9.6"
+                                              Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                              StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round"/>
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="TxbSleepTimerBadge"
+                                           Text="{Binding SleepTimerBadgeText}"
+                                           FontFamily="Consolas, Segoe UI"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource ActionButtonForegroundBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="3,0,0,0"
+                                           Visibility="{Binding IsSleepTimerActive, Converter={StaticResource BoolToVis}}"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="SleepTimerMenu">
+                                    <MenuItem x:Name="MenuSleep15" Header="15 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="15"/>
+                                    <MenuItem x:Name="MenuSleep30" Header="30 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="30"/>
+                                    <MenuItem x:Name="MenuSleep45" Header="45 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="45"/>
+                                    <MenuItem x:Name="MenuSleep60" Header="60 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="60"/>
+                                    <MenuItem x:Name="MenuSleep90" Header="90 минут" Command="{Binding StartSleepTimerMinutesCommand}" CommandParameter="90"/>
+                                    <MenuItem x:Name="MenuSleepCustom" Header="Своё время..." Command="{Binding StartCustomSleepTimerCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuSleepAfterTrack"
+                                              Header="После текущего трека"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding IsSleepTimerAfterCurrentTrack, Mode=OneWay}"
+                                              Command="{Binding StartSleepTimerAfterTrackCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuSleepAction" Header="Действие по окончании">
+                                        <MenuItem x:Name="MenuSleepActionPause" Header="Поставить на паузу" IsCheckable="True" IsChecked="{Binding IsSleepActionPause, Mode=OneWay}" Command="{Binding SetSleepTimerActionCommand}" CommandParameter="Pause"/>
+                                        <MenuItem x:Name="MenuSleepActionStop" Header="Остановить воспроизведение" IsCheckable="True" IsChecked="{Binding IsSleepActionStop, Mode=OneWay}" Command="{Binding SetSleepTimerActionCommand}" CommandParameter="Stop"/>
+                                        <MenuItem x:Name="MenuSleepActionExit" Header="Закрыть плеер" IsCheckable="True" IsChecked="{Binding IsSleepActionExit, Mode=OneWay}" Command="{Binding SetSleepTimerActionCommand}" CommandParameter="Exit"/>
+                                    </MenuItem>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuSleepCancel" Header="Отменить таймер" Command="{Binding CancelSleepTimerCommand}"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+
+                        <Button x:Name="BtnTrayOptions"
+                                Style="{StaticResource HeaderIconButtonStyle}"
+                                Click="BtnTrayOptions_Click"
+                                ToolTip="{Binding TrayOptionsToolTip}">
+                            <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                <Canvas Width="16" Height="16">
+                                    <Path Data="M 2,10.5 L 2,13.5 L 14,13.5 L 14,10.5"
+                                          Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                    <Path Data="M 8,2.5 L 8,10.2 M 5,7.4 L 8,10.5 L 11,7.4"
+                                          Stroke="{DynamicResource ActionButtonForegroundBrush}"
+                                          StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round"/>
+                                </Canvas>
+                            </Viewbox>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="TrayOptionsMenu">
+                                    <MenuItem x:Name="MenuHideToTray"
+                                              Header="Свернуть в трей"
+                                              Command="{Binding HideToTrayCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuMinimizeToTray"
+                                              Header="Сворачивать в трей при минимизации"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
+                                    <MenuItem x:Name="MenuTrackNotifications"
+                                              Header="Уведомления о смене трека"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding ShowTrackNotifications, Mode=TwoWay}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuGlobalHotkeys"
+                                              Header="Глобальные горячие клавиши"
+                                              ToolTip="{Binding GlobalHotkeysToolTip}"
+                                              IsCheckable="True"
+                                              IsEnabled="{Binding IsGlobalHotkeysAvailable}"
+                                              IsChecked="{Binding GlobalHotkeysEnabled, Mode=TwoWay}"/>
+                                    <MenuItem x:Name="MenuGlobalHotkeysReference"
+                                              Header="Сочетания глобальных клавиш">
+                                        <MenuItem x:Name="MenuGlobalHotkeysStatus"
+                                                  Header="{Binding GlobalHotkeysStatusText}"
+                                                  IsEnabled="False"/>
+                                        <Separator/>
+                                        <MenuItem Header="Пауза / Старт: Media Play/Pause или Ctrl+Alt+Space" IsEnabled="False"/>
+                                        <MenuItem Header="Следующий трек: Media Next или Ctrl+Alt+→" IsEnabled="False"/>
+                                        <MenuItem Header="Предыдущий трек: Media Prev или Ctrl+Alt+←" IsEnabled="False"/>
+                                        <MenuItem Header="Стоп: Media Stop или Ctrl+Alt+S" IsEnabled="False"/>
+                                        <MenuItem Header="Громкость ±5%: Ctrl+Alt+↑ / Ctrl+Alt+↓" IsEnabled="False"/>
+                                        <MenuItem Header="Без звука (Mute): Ctrl+Alt+M" IsEnabled="False"/>
+                                        <MenuItem Header="Показать / скрыть окно: Ctrl+Alt+W" IsEnabled="False"/>
+                                    </MenuItem>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuAudioFade" Header="Плавный звук (Fade)">
+                                        <MenuItem x:Name="MenuFadeOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsFadeOff, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="0"/>
+                                        <MenuItem x:Name="MenuFade250" Header="250 мс (по умолчанию)" IsCheckable="True" IsChecked="{Binding IsFade250, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="250"/>
+                                        <MenuItem x:Name="MenuFade500" Header="500 мс" IsCheckable="True" IsChecked="{Binding IsFade500, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="500"/>
+                                        <MenuItem x:Name="MenuFade1000" Header="1000 мс" IsCheckable="True" IsChecked="{Binding IsFade1000, Mode=OneWay}" Command="{Binding SetFadeDurationCommand}" CommandParameter="1000"/>
+                                    </MenuItem>
+                                    <MenuItem x:Name="MenuCrossfade"
+                                              Header="{Binding CrossfadeMenuHeader}"
+                                              IsEnabled="{Binding IsCrossfadeSupported}">
+                                        <MenuItem x:Name="MenuCrossfadeOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsCrossfadeOff, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="0"/>
+                                        <MenuItem x:Name="MenuCrossfade2" Header="2 с" IsCheckable="True" IsChecked="{Binding IsCrossfade2, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="2"/>
+                                        <MenuItem x:Name="MenuCrossfade4" Header="4 с" IsCheckable="True" IsChecked="{Binding IsCrossfade4, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="4"/>
+                                        <MenuItem x:Name="MenuCrossfade6" Header="6 с" IsCheckable="True" IsChecked="{Binding IsCrossfade6, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="6"/>
+                                        <MenuItem x:Name="MenuCrossfade8" Header="8 с" IsCheckable="True" IsChecked="{Binding IsCrossfade8, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="8"/>
+                                        <MenuItem x:Name="MenuCrossfade12" Header="12 с" IsCheckable="True" IsChecked="{Binding IsCrossfade12, Mode=OneWay}" Command="{Binding SetCrossfadeDurationCommand}" CommandParameter="12"/>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Карточка «Сейчас играет» -->
+            <Border Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource PanelBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="6,5">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Миниатюра обложки + всплывающая карточка тегов -->
+                    <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Button x:Name="BtnCoverArt"
+                                Style="{StaticResource IconButtonStyle}"
+                                Padding="1"
+                                ToolTip="{Binding CurrentTrackDetailsToolTip}"
+                                Click="BtnCoverArt_Click">
+                            <Border Width="52"
+                                    Height="52"
+                                    BorderBrush="{DynamicResource CoverBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Background="{DynamicResource CoverPlaceholderBackgroundBrush}"
+                                    ClipToBounds="True">
+                                <Grid>
+                                    <Path Data="M 10,16.5 A 2.5,2.5 0 1 1 5,16.5 A 2.5,2.5 0 1 1 10,16.5 M 10,16.5 L 10,5 L 18,3 L 18,14.5 M 18,14.5 A 2.5,2.5 0 1 1 13,14.5 A 2.5,2.5 0 1 1 18,14.5"
+                                          Width="22"
+                                          Height="22"
+                                          Stretch="Uniform"
+                                          Stroke="{DynamicResource MutedTextBrush}"
+                                          StrokeThickness="1.5"
+                                          StrokeLineJoin="Round"
+                                          Opacity="0.6"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <Image x:Name="ImgTrackCoverArt"
+                                           Source="{Binding CurrentCoverArt}"
+                                           Stretch="UniformToFill">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
+                                </Grid>
+                            </Border>
+                        </Button>
+
+                        <Popup x:Name="TrackDetailsPopup"
+                               PlacementTarget="{Binding ElementName=BtnCoverArt}"
+                               Placement="Bottom"
+                               VerticalOffset="4"
+                               StaysOpen="False"
+                               AllowsTransparency="True">
+                            <Border Background="{DynamicResource PopupBackgroundBrush}"
+                                    BorderBrush="{DynamicResource PopupBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10"
+                                    MaxWidth="350">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0"
+                                            Width="92"
+                                            Height="92"
+                                            BorderBrush="{DynamicResource PanelBorderBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="6"
+                                            Background="{DynamicResource CoverPlaceholderBackgroundBrush}"
+                                            ClipToBounds="True"
+                                            VerticalAlignment="Top"
+                                            Margin="0,0,10,0">
+                                        <Grid>
+                                            <Path Data="M 10,16.5 A 2.5,2.5 0 1 1 5,16.5 A 2.5,2.5 0 1 1 10,16.5 M 10,16.5 L 10,5 L 18,3 L 18,14.5 M 18,14.5 A 2.5,2.5 0 1 1 13,14.5 A 2.5,2.5 0 1 1 18,14.5"
+                                                  Width="32"
+                                                  Height="32"
+                                                  Stretch="Uniform"
+                                                  Stroke="{DynamicResource MutedTextBrush}"
+                                                  StrokeThickness="1.5"
+                                                  Opacity="0.55"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center">
+                                                <Path.Style>
+                                                    <Style TargetType="Path">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Path.Style>
+                                            </Path>
+                                            <Image x:Name="ImgPopupCoverArt"
+                                                   Source="{Binding CurrentCoverArt}"
+                                                   Stretch="UniformToFill">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                                        <TextBlock x:Name="TxbPopupTitle"
+                                                   Text="{Binding CurrentTrackTitle}"
+                                                   FontSize="13"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                                   TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="TxbPopupArtist"
+                                                   Text="{Binding CurrentTrackArtist}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,6"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <TextBlock Text="Альбом: " FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock x:Name="TxbPopupAlbum" Text="{Binding CurrentTrackAlbum}" FontSize="10.5" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <TextBlock Text="Год: " FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock x:Name="TxbPopupYear" Text="{Binding CurrentTrackYear}" FontSize="10.5" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <TextBlock Text="Жанр: " FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource MutedTextBrush}"/>
+                                            <TextBlock x:Name="TxbPopupGenre" Text="{Binding CurrentTrackGenre}" FontSize="10.5" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <TextBlock x:Name="TxbPopupFormat"
+                                                   Text="{Binding CurrentTrackFormatSummary}"
+                                                   FontFamily="Consolas, Segoe UI"
+                                                   FontSize="10"
+                                                   Foreground="{DynamicResource SubtleHintTextBrush}"
+                                                   Margin="0,5,0,0"/>
+                                        <Button x:Name="BtnEditCurrentTrackTags"
+                                                Content="Редактировать теги..."
+                                                HorizontalAlignment="Left"
+                                                FontSize="10.5"
+                                                Padding="8,3"
+                                                Margin="0,7,0,0"
+                                                Style="{StaticResource EqualizerButtonStyle}"
+                                                Click="BtnEditCurrentTrackTags_Click"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Popup>
+                    </Grid>
+
+                    <!-- LCD таймер + kbps/kHz -->
+                    <StackPanel Grid.Column="1" Orientation="Vertical" VerticalAlignment="Center" Margin="0,0,6,0">
+                        <Border Background="{DynamicResource DisplayBackgroundBrush}"
+                                BorderBrush="{DynamicResource DisplayBorderBrush}"
+                                CornerRadius="5"
+                                BorderThickness="1"
+                                Padding="6,4">
+                            <TextBlock x:Name="TxbTimeTrekStatus"
+                                       MinWidth="74"
+                                       Text="{Binding CurrentTimeText}"
+                                       FontFamily="Consolas, Segoe UI"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource DisplayTimeForegroundBrush}"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Opacity" Value="1.0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard x:Name="PauseBlinkStoryboard">
+                                                        <Storyboard RepeatBehavior="Forever" AutoReverse="True">
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                             From="1.0"
+                                                                             To="0.18"
+                                                                             Duration="0:0:0.8"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <StopStoryboard BeginStoryboardName="PauseBlinkStoryboard"/>
+                                                </DataTrigger.ExitActions>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,2,0,0">
+                            <TextBlock x:Name="TextBlockBitRate" FontFamily="Consolas, Segoe UI" MinWidth="22" Text="{Binding BitRateText}" FontSize="9.5" Foreground="{DynamicResource SecondaryTextBrush}" TextAlignment="Right"/>
+                            <TextBlock Text=" kbps " FontSize="9.5" Foreground="{DynamicResource MutedTextBrush}"/>
+                            <TextBlock x:Name="TextBlock_kHz" FontFamily="Consolas, Segoe UI" MinWidth="24" Text="{Binding KhzText}" FontSize="9.5" Foreground="{DynamicResource SecondaryTextBrush}" TextAlignment="Right"/>
+                            <TextBlock Text=" kHz" FontSize="9.5" Foreground="{DynamicResource MutedTextBrush}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Бегущая строка + громкость / баланс -->
+                    <StackPanel Grid.Column="2" Orientation="Vertical" VerticalAlignment="Center">
+                        <Border Background="{DynamicResource DisplayBackgroundBrush}"
+                                BorderBrush="{DynamicResource DisplayBorderBrush}"
+                                CornerRadius="5"
+                                BorderThickness="1"
+                                Margin="0,0,0,2"
+                                ToolTip="{Binding CurrentTrackDetailsToolTip}">
+                            <Canvas x:Name="MarqueeCanvas"
+                                    Background="Transparent"
+                                    Height="22"
+                                    ClipToBounds="True"
+                                    SizeChanged="Marquee_SizeChanged">
+                                <TextBlock x:Name="TxbTrekInfo"
+                                           Canvas.Top="2"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource DisplayMarqueeForegroundBrush}"
+                                           Text="{Binding TrackInfoText}"
+                                           SizeChanged="Marquee_SizeChanged"/>
+                            </Canvas>
+                        </Border>
+
+                        <TextBlock x:Name="TxbTrackSubtitle"
+                                   Text="{Binding CurrentTrackSubtitle}"
+                                   ToolTip="{Binding CurrentTrackDetailsToolTip}"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource MutedTextBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="2,0,2,1"
+                                   Visibility="{Binding HasTrackSubtitle, Converter={StaticResource BoolToVis}}"/>
+
+                        <Grid Height="22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="3*"/>
+                                <ColumnDefinition Width="2*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="BtnMute"
+                                    Grid.Column="0"
+                                    Width="22"
+                                    Height="22"
+                                    Padding="2"
+                                    Margin="0,0,4,0"
+                                    Command="{Binding ToggleMuteCommand}"
+                                    ToolTip="{Binding MuteButtonToolTip}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource EqualizerButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource MuteActiveBackgroundBrush}"/>
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MuteActiveBorderBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Data="M 1.5,5.5 L 4.8,5.5 L 8.8,2.2 L 8.8,13.8 L 4.8,10.5 L 1.5,10.5 Z"
+                                              Fill="{DynamicResource MuteIconBrush}"/>
+                                        <Path x:Name="MuteWavesPath"
+                                              Data="M 10.8,5.4 Q 12.8,8 10.8,10.6 M 12.6,3.4 Q 15.3,8 12.6,12.6"
+                                              Stroke="{DynamicResource MuteIconBrush}"
+                                              StrokeThickness="1.4"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round">
+                                            <Path.Style>
+                                                <Style TargetType="Path">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Path.Style>
+                                        </Path>
+                                        <Path x:Name="MuteCrossPath"
+                                              Data="M 10.8,5.3 L 14.8,10.7 M 14.8,5.3 L 10.8,10.7"
+                                              Stroke="#FFEF4444"
+                                              StrokeThickness="1.6"
+                                              StrokeStartLineCap="Round"
+                                              StrokeEndLineCap="Round"
+                                              Visibility="{Binding IsMuted, Converter={StaticResource BoolToVis}}"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+
+                            <Slider x:Name="VolumeSlider"
+                                    Grid.Column="1"
+                                    AutoToolTipPlacement="TopLeft"
+                                    AutoToolTipPrecision="0"
+                                    Cursor="Hand"
+                                    IsMoveToPointEnabled="True"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    SmallChange="1"
+                                    LargeChange="5"
+                                    Margin="0,0,6,0"
+                                    ToolTip="Громкость (↑ / ↓, Ctrl+↑ / Ctrl+↓, M — без звука)"
+                                    Value="{Binding Volume, Mode=TwoWay}">
+                                <Slider.Style>
+                                    <Style TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
+                                        <Setter Property="Opacity" Value="1.0"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                <Setter Property="Opacity" Value="0.45"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Slider.Style>
+                            </Slider>
+
+                            <Slider x:Name="BalanceSlider"
+                                    Grid.Column="2"
+                                    AutoToolTipPlacement="TopLeft"
+                                    AutoToolTipPrecision="0"
+                                    Cursor="Hand"
+                                    IsMoveToPointEnabled="True"
+                                    Minimum="-100"
+                                    Maximum="100"
+                                    SmallChange="1"
+                                    LargeChange="5"
+                                    ToolTip="Баланс (двойной клик — по центру)"
+                                    MouseDoubleClick="BalanceSlider_MouseDoubleClick"
+                                    Value="{Binding Balance, Mode=TwoWay}"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Визуализатор спектра FFT / осциллографа / стереоуровня L/R (адаптирован под обе темы) -->
+            <Border x:Name="VisualizerBorder"
+                    Margin="0,4,0,2"
+                    Background="{DynamicResource VisualizerBackgroundBrush}"
+                    BorderBrush="{DynamicResource DisplayBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Height="36"
+                    ClipToBounds="True"
+                    Cursor="Hand"
+                    ToolTip="{Binding VisualizerModeToolTip}"
+                    MouseLeftButtonUp="VisualizerBorder_MouseLeftButtonUp">
+                <Border.ContextMenu>
+                    <ContextMenu x:Name="VisualizerContextMenu">
+                        <MenuItem x:Name="MenuVisSpectrum" Header="Спектр FFT + L/R" IsCheckable="True" IsChecked="{Binding IsVisualizerSpectrum, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="SpectrumAndLevel"/>
+                        <MenuItem x:Name="MenuVisOscilloscope" Header="Осциллограф + L/R" IsCheckable="True" IsChecked="{Binding IsVisualizerOscilloscope, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="Oscilloscope"/>
+                        <MenuItem x:Name="MenuVisLevelOnly" Header="Только уровень L/R" IsCheckable="True" IsChecked="{Binding IsVisualizerLevelOnly, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="LevelOnly"/>
+                        <MenuItem x:Name="MenuVisOff" Header="Выкл" IsCheckable="True" IsChecked="{Binding IsVisualizerOff, Mode=OneWay}" Command="{Binding SetVisualizerModeCommand}" CommandParameter="Off"/>
+                        <Separator/>
+                        <MenuItem x:Name="MenuVisStyleClassic" Header="Стиль: Классический Winamp" IsCheckable="True" IsChecked="{Binding IsVisualizerStyleClassic, Mode=OneWay}" Command="{Binding SetVisualizerStyleCommand}" CommandParameter="Classic"/>
+                        <MenuItem x:Name="MenuVisStyleGradientPeaks" Header="Стиль: Градиентные пики" IsCheckable="True" IsChecked="{Binding IsVisualizerStyleGradientPeaks, Mode=OneWay}" Command="{Binding SetVisualizerStyleCommand}" CommandParameter="GradientPeaks"/>
+                        <MenuItem x:Name="MenuVisStyleFire" Header="Стиль: Огненный (Fire)" IsCheckable="True" IsChecked="{Binding IsVisualizerStyleFire, Mode=OneWay}" Command="{Binding SetVisualizerStyleCommand}" CommandParameter="Fire"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <local:SpectrumVisualizerControl x:Name="SpectrumVisualizer"
+                                                 Mode="{Binding VisualizerMode}"
+                                                 VisualStyle="{Binding VisualizerStyle}"
+                                                 VisualizerBackground="{DynamicResource VisualizerBackgroundBrush}"
+                                                 GridLineBrush="{DynamicResource VisualizerGridBrush}"
+                                                 PeakCapBrush="{DynamicResource VisualizerPeakCapBrush}"
+                                                 LabelForeground="{DynamicResource VisualizerLabelBrush}"
+                                                 SegmentMaskBrush="{DynamicResource VisualizerSegmentMaskBrush}"
+                                                 MeterTrackBrush="{DynamicResource VisualizerMeterTrackBrush}"
+                                                 SpectrumBarBrush="{DynamicResource VisualizerSpectrumBarBrush}"
+                                                 LevelMeterBrush="{DynamicResource VisualizerLevelMeterBrush}"
+                                                 FireSpectrumBarBrush="{DynamicResource VisualizerFireSpectrumBarBrush}"
+                                                 FireLevelMeterBrush="{DynamicResource VisualizerFireLevelMeterBrush}"
+                                                 WaveTraceBrush="{DynamicResource VisualizerWaveTraceBrush}"
+                                                 WaveGlowBrush="{DynamicResource VisualizerWaveGlowBrush}"
+                                                 FireWaveTraceBrush="{DynamicResource VisualizerFireWaveTraceBrush}"
+                                                 FireWaveGlowBrush="{DynamicResource VisualizerFireWaveGlowBrush}"/>
+            </Border>
+
+            <!-- Полоса перемотки -->
+            <Slider x:Name="SbProgress"
+                    IsEnabled="{Binding HasLoadedMedia}"
+                    Thumb.DragStarted="SliderProgres_DragStarted"
+                    Thumb.DragCompleted="SliderProgres_DragCompleted"
+                    PreviewKeyUp="SbProgress_PreviewKeyUp"
+                    AutoToolTipPlacement="TopLeft"
+                    AutoToolTipPrecision="0"
+                    Cursor="Hand"
+                    IsMoveToPointEnabled="True"
+                    Minimum="0"
+                    Maximum="{Binding ProgressMaximum}"
+                    Value="{Binding ProgressValue, Mode=TwoWay}"
+                    Margin="2,1,2,2"
+                    ToolTip="Перемотка по времени (← / → ±5 с)"/>
+
+            <!-- Панель транспорта с векторными Path-иконками -->
+            <Border x:Name="PlaybackControlsBar"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource PanelBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="6,3">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Previous -->
+                        <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="30" Margin="0,0,2,0" Command="{Binding PreviousCommand}" ToolTip="Предыдущий трек">
+                            <Path Data="M 4,4 L 6,4 L 6,16 L 4,16 Z M 16,4 L 7,10 L 16,16 Z"
+                                  Width="14" Height="14" Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                        <!-- Play (акцентная) -->
+                        <Button x:Name="BtnPlay" Style="{StaticResource PrimaryPlayButtonStyle}" Width="32" Height="32" Margin="0,0,2,0" Command="{Binding PlayCommand}" ToolTip="Воспроизвести (Пробел)">
+                            <Path Data="M 6,4 L 17,10 L 6,16 Z"
+                                  Width="14" Height="14" Stretch="Uniform" Margin="1.5,0,0,0"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                        <!-- Pause -->
+                        <Button x:Name="BtnPause" Style="{StaticResource IconButtonStyle}" Width="30" Height="30" Margin="0,0,2,0" Command="{Binding PauseCommand}" ToolTip="Пауза (Пробел)">
+                            <Path Data="M 5,4 L 8.5,4 L 8.5,16 L 5,16 Z M 11.5,4 L 15,4 L 15,16 L 11.5,16 Z"
+                                  Width="14" Height="14" Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                        <!-- Stop -->
+                        <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="30" Margin="0,0,2,0" Command="{Binding StopCommand}" ToolTip="Остановить">
+                            <Path Data="M 5,5 L 15,5 L 15,15 L 5,15 Z"
+                                  Width="12" Height="12" Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                        <!-- Next -->
+                        <Button Style="{StaticResource IconButtonStyle}" Width="30" Height="30" Command="{Binding NextCommand}" ToolTip="Следующий трек">
+                            <Path Data="M 4,4 L 13,10 L 4,16 Z M 14,4 L 16,4 L 16,16 L 14,16 Z"
+                                  Width="14" Height="14" Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Shuffle -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Перемешать плейлист (S)">
+                            <Path Data="M 16,3 L 21,3 L 21,8 M 4,20 L 21,3 M 21,16 L 21,21 L 16,21 M 15,15 L 21,21 M 4,4 L 9,9"
+                                  Width="14" Height="14" Stretch="Uniform"
+                                  Stroke="{DynamicResource SecondaryTextBrush}"
+                                  StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Margin="0,0,4,0"/>
+                            <CheckBox x:Name="CheckBoxShaffl" VerticalAlignment="Center" IsChecked="{Binding IsShuffle, Mode=TwoWay}"/>
+                        </StackPanel>
+
+                        <!-- Repeat -->
+                        <Button x:Name="BtnRepeatMode"
+                                Command="{Binding CycleRepeatModeCommand}"
+                                ToolTip="{Binding RepeatModeToolTip}"
+                                Padding="6,2"
+                                MinWidth="54"
+                                Height="28"
+                                VerticalAlignment="Center">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource EqualizerButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsRepeat}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ActiveToggleBackgroundBrush}"/>
+                                            <Setter Property="BorderBrush" Value="{DynamicResource ActiveToggleBorderBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Grid Width="18" Height="16" Margin="0,0,3,0">
+                                    <Path x:Name="RepeatIconPath"
+                                          Width="14"
+                                          Height="14"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Fill="{DynamicResource ActionButtonForegroundBrush}"
+                                          Data="M 12,4 V 1 L 8,5 L 12,9 V 6 C 15.31,6 18,8.69 18,12 C 18,13.01 17.75,13.97 17.3,14.8 L 18.76,16.26 C 19.54,15.03 20,13.57 20,12 C 20,7.58 16.42,4 12,4 Z M 12,18 C 8.69,18 6,15.31 6,12 C 6,10.99 6.25,10.03 6.7,9.2 L 5.24,7.74 C 4.46,8.97 4,10.43 4,12 C 4,16.42 7.58,20 12,20 V 23 L 16,19 L 12,15 V 18 Z">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Opacity" Value="0.6"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsRepeat}" Value="True">
+                                                        <Setter Property="Opacity" Value="1.0"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <Border x:Name="RepeatOneBadge"
+                                            Background="{DynamicResource AccentBrush}"
+                                            CornerRadius="5"
+                                            Width="10"
+                                            Height="10"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Bottom"
+                                            Margin="0,0,-2,-1"
+                                            Visibility="{Binding IsRepeatOne, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="1"
+                                                   FontSize="7.5"
+                                                   FontWeight="Bold"
+                                                   Foreground="{DynamicResource AccentForegroundBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,-0.5,0,0"/>
+                                    </Border>
+                                </Grid>
+                                <TextBlock x:Name="TxbRepeatModeLabel"
+                                           Text="{Binding RepeatModeLabel}"
+                                           FontSize="9.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource ActionButtonForegroundBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <!-- Встроенный многополосный эквалайзер -->
+        <Border x:Name="EqualizerPanel"
+                Grid.Row="1"
+                Margin="6,2,6,3"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource PanelBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+            <StackPanel Orientation="Vertical">
+                <Border Background="{DynamicResource SurfaceBackgroundBrush}"
+                        CornerRadius="7,7,0,0"
+                        Padding="6,3">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="BtnToggleEqualizer"
+                                Grid.Column="0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Background="Transparent"
+                                BorderBrush="Transparent"
+                                Command="{Binding Equalizer.ToggleExpandedCommand}"
+                                Padding="4,2"
+                                ToolTip="Развернуть / свернуть эквалайзер">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Equalizer.ExpandToggleGlyph}"
+                                           FontSize="9"
+                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,5,0"/>
+                                <TextBlock Text="Эквалайзер"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <CheckBox x:Name="ChkEqualizerEnabled"
+                                  Grid.Column="1"
+                                  Content="Вкл"
+                                  FontSize="11"
+                                  VerticalAlignment="Center"
+                                  HorizontalAlignment="Left"
+                                  Margin="10,0,6,0"
+                                  IsChecked="{Binding Equalizer.IsEnabled, Mode=TwoWay}"
+                                  ToolTip="Включить / выключить эквалайзер (Bypass)"/>
+
+                        <ComboBox x:Name="CmbEqualizerPreset"
+                                  Grid.Column="2"
+                                  Style="{StaticResource ThemedComboBoxStyle}"
+                                  Width="130"
+                                  Height="23"
+                                  FontSize="11"
+                                  VerticalAlignment="Center"
+                                  VerticalContentAlignment="Center"
+                                  ItemsSource="{Binding Equalizer.PresetNames}"
+                                  SelectedItem="{Binding Equalizer.SelectedPresetName, Mode=TwoWay}"
+                                  ToolTip="Пресет эквалайзера"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="EqualizerBody"
+                        BorderBrush="{DynamicResource PanelBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="8,6,8,6"
+                        Visibility="{Binding Equalizer.IsExpanded, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <ItemsControl x:Name="EqualizerBandsControl"
+                                      Grid.Row="0"
+                                      ItemsSource="{Binding Equalizer.Bands}">
+                            <ItemsControl.Style>
+                                <Style TargetType="ItemsControl">
+                                    <Setter Property="Opacity" Value="1.0"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Equalizer.IsEnabled}" Value="False">
+                                            <Setter Property="Opacity" Value="0.45"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ItemsControl.Style>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="5"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Vertical" HorizontalAlignment="Center" Margin="2,0">
+                                        <TextBlock Text="{Binding FormattedGain}"
+                                                   FontFamily="Consolas, Segoe UI"
+                                                   FontSize="9.5"
+                                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   Margin="0,0,0,3"/>
+                                        <Slider Orientation="Vertical"
+                                                Height="74"
+                                                Minimum="-12"
+                                                Maximum="12"
+                                                SmallChange="0.5"
+                                                LargeChange="1.0"
+                                                IsSnapToTickEnabled="False"
+                                                IsMoveToPointEnabled="True"
+                                                Cursor="Hand"
+                                                HorizontalAlignment="Center"
+                                                ToolTip="{Binding ToolTipText}"
+                                                Value="{Binding GainDb, Mode=TwoWay}"
+                                                MouseDoubleClick="EqualizerBandSlider_MouseDoubleClick"/>
+                                        <TextBlock Text="{Binding Label}"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource PrimaryTextBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   Margin="0,3,0,0"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Grid Grid.Row="1" Margin="2,6,2,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Grid.Column="0"
+                                       Text="Двойной клик — 0 dB"
+                                       FontSize="9.5"
+                                       Foreground="{DynamicResource SubtleHintTextBrush}"
+                                       VerticalAlignment="Center"/>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="BtnSaveEqualizerPreset"
+                                        Style="{StaticResource EqualizerButtonStyle}"
+                                        Content="Сохранить..."
+                                        Margin="0,0,4,0"
+                                        Command="{Binding Equalizer.SavePresetCommand}"
+                                        ToolTip="Сохранить текущие настройки как пользовательский пресет"/>
+
+                                <Button x:Name="BtnDeleteEqualizerPreset"
+                                        Style="{StaticResource EqualizerButtonStyle}"
+                                        Content="Удалить"
+                                        Margin="0,0,4,0"
+                                        Command="{Binding Equalizer.DeletePresetCommand}"
+                                        ToolTip="Удалить выбранный пользовательский пресет"/>
+
+                                <Button x:Name="BtnResetEqualizer"
+                                        Style="{StaticResource EqualizerButtonStyle}"
+                                        Content="Сброс"
+                                        Command="{Binding Equalizer.ResetCommand}"
+                                        ToolTip="Сбросить все полосы эквалайзера в 0 dB (Flat)"/>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Плейлист -->
+        <GroupBox x:Name="PlaylistGroupBox"
+                  Grid.Row="2"
+                  Margin="6,2,6,3"
+                  Header="{Binding PlaylistHeaderText}"
+                  BorderBrush="{DynamicResource PlaylistBorderBrush}"
+                  Foreground="{DynamicResource PrimaryTextBrush}"
+                  BorderThickness="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border x:Name="PlaylistToolbar"
+                        Grid.Row="0"
+                        Background="{DynamicResource PanelBackgroundBrush}"
+                        BorderBrush="{DynamicResource SeparatorBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,4">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Grid Grid.Column="0">
+                            <TextBox x:Name="TxbPlaylistSearch"
+                                     Height="24"
+                                     FontSize="11.5"
+                                     Padding="7,2,22,2"
+                                     VerticalContentAlignment="Center"
+                                     Text="{Binding SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Поиск по названию, исполнителю или альбому (Ctrl+F, Esc — очистить)"
+                                     KeyDown="TxbPlaylistSearch_KeyDown"/>
+                            <TextBlock Text="Поиск трека..."
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource PlaceholderTextBrush}"
+                                       Margin="9,0,22,0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ElementName=TxbPlaylistSearch, Path=Text}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <Button x:Name="BtnClearSearch"
+                                    Content="×"
+                                    FontSize="13"
+                                    FontWeight="Bold"
+                                    Width="18"
+                                    Height="18"
+                                    Padding="0,-2,0,0"
+                                    Margin="0,0,3,0"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Foreground="{DynamicResource SecondaryTextBrush}"
+                                    Style="{StaticResource EqualizerButtonStyle}"
+                                    Background="Transparent"
+                                    BorderBrush="Transparent"
+                                    Command="{Binding ClearSearchCommand}"
+                                    Visibility="{Binding IsFiltering, Converter={StaticResource BoolToVis}}"
+                                    ToolTip="Очистить поиск (Esc)"/>
+                        </Grid>
+
+                        <Button x:Name="BtnMoveTrackUp"
+                                Grid.Column="1"
+                                Content="▲"
+                                FontSize="9"
+                                Width="24"
+                                Height="24"
+                                Padding="0"
+                                Margin="5,0,2,0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Command="{Binding MoveSelectedTracksUpCommand}"
+                                ToolTip="Переместить вверх (Alt+↑)"/>
+
+                        <Button x:Name="BtnMoveTrackDown"
+                                Grid.Column="2"
+                                Content="▼"
+                                FontSize="9"
+                                Width="24"
+                                Height="24"
+                                Padding="0"
+                                Margin="0,0,2,0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Command="{Binding MoveSelectedTracksDownCommand}"
+                                ToolTip="Переместить вниз (Alt+↓)"/>
+
+                        <Button x:Name="BtnPlaylistActions"
+                                Grid.Column="3"
+                                Content="↕"
+                                FontSize="11.5"
+                                Width="26"
+                                Height="24"
+                                Padding="0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Click="BtnPlaylistActions_Click"
+                                ToolTip="Сортировка и удаление дубликатов">
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="PlaylistActionsMenu">
+                                    <MenuItem x:Name="MenuSortByTitle" Header="Сортировать по названию" Command="{Binding SortByTitleCommand}"/>
+                                    <MenuItem x:Name="MenuSortByArtist" Header="Сортировать по исполнителю" Command="{Binding SortByArtistCommand}"/>
+                                    <MenuItem x:Name="MenuSortByAlbum" Header="Сортировать по альбому" Command="{Binding SortByAlbumCommand}"/>
+                                    <MenuItem x:Name="MenuSortByDuration" Header="Сортировать по длительности" Command="{Binding SortByDurationCommand}"/>
+                                    <MenuItem x:Name="MenuSortByPath" Header="Сортировать по пути файла" Command="{Binding SortByPathCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuReversePlaylist" Header="Обратный порядок" Command="{Binding ReversePlaylistCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuRemoveDuplicates" Header="Удалить дубликаты" Command="{Binding RemoveDuplicatesCommand}"/>
+                                    <Separator/>
+                                    <MenuItem x:Name="MenuEditSelectedTrackTags" Header="Редактировать теги... (F2)" Command="{Binding EditSelectedTrackTagsCommand}"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <ListBox x:Name="LbxTreks"
+                         Grid.Row="1"
+                         Background="{DynamicResource ListBackgroundBrush}"
+                         Foreground="{DynamicResource PrimaryTextBrush}"
+                         BorderThickness="0"
+                         Padding="2"
+                         ItemTemplate="{StaticResource TrackTemplate}"
+                         ItemsSource="{Binding FilteredTracks}"
+                         SelectionMode="Extended"
+                         SelectionChanged="LbxTreks_SelectionChanged"
+                         HorizontalContentAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AllowDrop="True"
+                         PreviewMouseLeftButtonDown="LbxTreks_PreviewMouseLeftButtonDown"
+                         PreviewMouseLeftButtonUp="LbxTreks_PreviewMouseLeftButtonUp"
+                         LostMouseCapture="LbxTreks_LostMouseCapture"
+                         PreviewMouseRightButtonDown="LbxTreks_PreviewMouseRightButtonDown"
+                         PreviewMouseMove="LbxTreks_PreviewMouseMove"
+                         PreviewDrop="LbxTreks_OnPreviewDrop"
+                         PreviewDragEnter="LbxTreks_OnPreviewDragEnter"
+                         PreviewDragOver="LbxTreks_OnPreviewDragEnter">
+                    <ListBox.ContextMenu>
+                        <ContextMenu x:Name="PlaylistItemContextMenu">
+                            <MenuItem x:Name="MenuPlaylistPlay" Header="Воспроизвести" Command="{Binding PlaySelectedCommand}"/>
+                            <MenuItem x:Name="MenuPlaylistEditTags" Header="Редактировать теги... (F2)" Command="{Binding EditSelectedTrackTagsCommand}"/>
+                            <Separator/>
+                            <MenuItem x:Name="MenuPlaylistRemove" Header="Удалить из плейлиста" Command="{Binding RemoveSelectedTrackCommand}"/>
+                        </ContextMenu>
+                    </ListBox.ContextMenu>
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource PlaylistListBoxItemStyle}">
+                            <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                </ListBox>
+            </Grid>
+        </GroupBox>
+
+        <!-- Нижняя статусная строка с векторными Path-иконками -->
+        <Border x:Name="BottomStatusBar"
+                Grid.Row="3"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource PanelBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Margin="6,2,6,6"
+                Padding="5,4">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="68"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Добавить файлы (ПКМ — папку) -->
+                <Button x:Name="BtnOpenFiles" Grid.Column="0" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="0,0,2,0" Command="{Binding OpenFilesCommand}" ToolTip="Добавить трек (Ctrl+O; ПКМ — добавить папку)">
+                    <Path Data="M 12,5 L 12,19 M 5,12 L 19,12"
+                          Width="14" Height="14" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Добавить папку..." Command="{Binding LoadFolderCommand}"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+
+                <!-- Удалить выбранный трек (ПКМ — очистить плейлист) -->
+                <Button x:Name="BtnRemoveTrack" Grid.Column="1" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Command="{Binding RemoveSelectedTrackCommand}" ToolTip="{Binding RemoveButtonToolTip}">
+                    <Path Data="M 4,7 L 20,7 M 9,4 L 15,4 M 6,7 L 7,19 C 7,20 8,21 9,21 L 15,21 C 16,21 17,20 17,19 L 18,7 M 10,11 L 10,17 M 14,11 L 14,17"
+                          Width="14" Height="14" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="Очистить плейлист" Command="{Binding ClearPlaylistCommand}"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                </Button>
+
+                <!-- Статус -->
+                <Border Grid.Column="2"
+                        Margin="5,1"
+                        Background="{DynamicResource DisplayBackgroundBrush}"
+                        BorderBrush="{DynamicResource DisplayBorderBrush}"
+                        CornerRadius="5"
+                        BorderThickness="1"
+                        VerticalAlignment="Center"
+                        Height="24">
+                    <TextBlock x:Name="LblStatusTrek"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource DisplayTimeForegroundBrush}"
+                               Text="{Binding StatusText}"
+                               ToolTip="{Binding StatusText}"
+                               TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Margin="6,0"/>
+                </Border>
+
+                <!-- Счётчик треков -->
+                <Border Grid.Column="3"
+                        Background="{DynamicResource CounterBackgroundBrush}"
+                        CornerRadius="5"
+                        Padding="6,3"
+                        Margin="2,1"
+                        VerticalAlignment="Center"
+                        ToolTip="Количество треков">
+                    <TextBlock x:Name="TbSbTotalTracks"
+                               MinWidth="18"
+                               FontFamily="Consolas, Segoe UI"
+                               FontSize="11.5"
+                               FontWeight="Bold"
+                               Text="{Binding TotalTracks}"
+                               Foreground="{DynamicResource CounterForegroundBrush}"
+                               TextAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+
+                <!-- Мини-индикатор позиции -->
+                <ProgressBar x:Name="ProgressPosition"
+                             Grid.Column="4"
+                             Minimum="0"
+                             Maximum="{Binding ProgressMaximum}"
+                             Value="{Binding ProgressValue, Mode=OneWay}"
+                             Height="6"
+                             VerticalAlignment="Center"
+                             Margin="5,0"/>
+
+                <!-- Сохранить плейлист -->
+                <Button Grid.Column="5" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="0,0,2,0" Command="{Binding SavePlaylistCommand}" ToolTip="Сохранить плейлист">
+                    <Path Data="M 5,3 L 16,3 L 20,7 L 20,19 C 20,20 19,21 18,21 L 5,21 C 4,21 3,20 3,19 L 3,5 C 3,4 4,3 5,3 Z M 7,3 L 7,9 L 15,9 L 15,3 M 7,21 L 7,14 L 16,14 L 16,21"
+                          Width="14" Height="14" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.7" StrokeLineJoin="Round"/>
+                </Button>
+
+                <!-- Загрузить плейлист -->
+                <Button Grid.Column="6" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Command="{Binding LoadPlaylistCommand}" ToolTip="Загрузить плейлист">
+                    <Path Data="M 3,6 C 3,5 4,4 5,4 L 9,4 L 11,7 L 19,7 C 20,7 21,8 21,9 L 21,18 C 21,19 20,20 19,20 L 5,20 C 4,20 3,19 3,18 Z"
+                          Width="14" Height="14" Stretch="Uniform"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.8" StrokeLineJoin="Round"/>
+                </Button>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
