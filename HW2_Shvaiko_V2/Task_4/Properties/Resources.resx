@@ -121,7 +121,7 @@
     <value>Simple Winamp</value>
   </data>
   <data name="AudioFilesDialogFilter" xml:space="preserve">
-    <value>Аудиофайлы (*.mp3;*.wav;*.flac;*.m4a)|*.mp3;*.wav;*.flac;*.m4a|Все файлы (*.*)|*.*</value>
+    <value>Аудиофайлы (*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus;*.aiff;*.aif)|*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus;*.aiff;*.aif|Все файлы (*.*)|*.*</value>
   </data>
   <data name="AudioFilesDialogTitle" xml:space="preserve">
     <value>Выбрать аудиофайлы</value>

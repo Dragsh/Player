@@ -25,7 +25,7 @@ namespace Task_4.Services
 
         private DualDeckMixerSampleProvider _mixer;
         private CrossfadeDeck _activeDeck;
-        private AudioFileReader _audioReader;
+        private IAudioStreamReader _audioReader;
         private EqualizerSampleProvider _equalizer;
         private AudioAnalyzerSampleProvider _analyzer;
         private WaveOutEvent _waveOut;
@@ -105,7 +105,7 @@ namespace Task_4.Services
                     return TimeSpan.Zero;
 
                 CrossfadeDeck deck;
-                AudioFileReader reader;
+                IAudioStreamReader reader;
                 lock (_streamLock)
                 {
                     deck = _activeDeck;
@@ -126,7 +126,7 @@ namespace Task_4.Services
                     return;
 
                 CrossfadeDeck deck;
-                AudioFileReader reader;
+                IAudioStreamReader reader;
                 DualDeckMixerSampleProvider mixer;
                 lock (_streamLock)
                 {
@@ -171,7 +171,7 @@ namespace Task_4.Services
                     return TimeSpan.Zero;
 
                 CrossfadeDeck deck;
-                AudioFileReader reader;
+                IAudioStreamReader reader;
                 lock (_streamLock)
                 {
                     deck = _activeDeck;
@@ -300,11 +300,11 @@ namespace Task_4.Services
                 return true;
             }
 
-            AudioFileReader nextReader = null;
+            IAudioStreamReader nextReader = null;
             CrossfadeDeck nextDeck = null;
             try
             {
-                nextReader = new AudioFileReader(fullPath);
+                nextReader = AudioStreamReaderFactory.Open(fullPath);
                 var readerLock = new object();
                 ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
                     nextReader,
@@ -411,11 +411,11 @@ namespace Task_4.Services
             _isFadingOutToStop = false;
             _userStopped = false;
 
-            AudioFileReader reader = null;
+            IAudioStreamReader reader = null;
             CrossfadeDeck deck = null;
             try
             {
-                reader = new AudioFileReader(fullPath);
+                reader = AudioStreamReaderFactory.Open(fullPath);
                 var readerLock = new object();
                 ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
                     reader,
@@ -474,7 +474,7 @@ namespace Task_4.Services
                 if (_equalizer.EndOfStreamReached)
                 {
                     CrossfadeDeck deck;
-                    AudioFileReader reader;
+                    IAudioStreamReader reader;
                     DualDeckMixerSampleProvider mixer;
                     lock (_streamLock)
                     {
@@ -762,7 +762,7 @@ namespace Task_4.Services
 
             DualDeckMixerSampleProvider mixer;
             CrossfadeDeck deck;
-            AudioFileReader reader;
+            IAudioStreamReader reader;
             lock (_streamLock)
             {
                 mixer = _mixer;

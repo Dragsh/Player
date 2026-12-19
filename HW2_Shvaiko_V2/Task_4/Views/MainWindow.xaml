@@ -239,6 +239,12 @@
                                               IsCheckable="True"
                                               IsChecked="{Binding ShowTrackNotifications, Mode=TwoWay}"/>
                                     <Separator/>
+                                    <MenuItem x:Name="MenuDynamicAccent"
+                                              Header="Динамический акцент из обложки"
+                                              ToolTip="Автоматически подбирать акцентный цвет интерфейса из обложки текущего трека с гарантией контраста WCAG AA"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding DynamicAccentEnabled, Mode=TwoWay}"/>
+                                    <Separator/>
                                     <MenuItem x:Name="MenuGlobalHotkeys"
                                               Header="Глобальные горячие клавиши"
                                               ToolTip="{Binding GlobalHotkeysToolTip}"

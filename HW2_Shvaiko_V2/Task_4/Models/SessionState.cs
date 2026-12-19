@@ -64,6 +64,8 @@ namespace Task_4.Models
 
         public AppTheme Theme { get; set; } = AppTheme.Light;
 
+        public bool DynamicAccentEnabled { get; set; }
+
         public bool IsCompactMode { get; set; }
 
         public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumAndLevel;
@@ -97,6 +99,7 @@ namespace Task_4.Models
                 RepeatMode = RepeatMode.Off,
                 WindowBounds = null,
                 Theme = AppTheme.Light,
+                DynamicAccentEnabled = false,
                 IsCompactMode = false,
                 VisualizerMode = VisualizerMode.SpectrumAndLevel,
                 VisualizerStyle = VisualizerStyle.Classic,
@@ -150,6 +153,7 @@ namespace Task_4.Models
                 RepeatMode = normalizedRepeatMode,
                 WindowBounds = WindowBounds?.Normalize(),
                 Theme = normalizedTheme,
+                DynamicAccentEnabled = DynamicAccentEnabled,
                 IsCompactMode = IsCompactMode,
                 VisualizerMode = normalizedVisualizerMode,
                 VisualizerStyle = normalizedVisualizerStyle,

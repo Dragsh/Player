@@ -83,6 +83,7 @@ namespace Task_4.ViewModels
         private bool _hasUserModifiedRepeat;
         private bool _hasUserModifiedWindowBounds;
         private bool _hasUserModifiedTheme;
+        private bool _hasUserModifiedDynamicAccent;
         private bool _hasUserModifiedCompactMode;
         private bool _hasUserModifiedVisualizerMode;
         private bool _hasUserModifiedVisualizerStyle;
@@ -97,6 +98,8 @@ namespace Task_4.ViewModels
         private bool _shutdownCompleted;
         private bool _disposed;
         private AppTheme _theme = AppTheme.Light;
+        private bool _dynamicAccentEnabled;
+        private Color? _currentCoverAccentSeedColor;
         private bool _isCompactMode;
         private VisualizerMode _visualizerMode = VisualizerMode.SpectrumAndLevel;
         private VisualizerStyle _visualizerStyle = VisualizerStyle.Classic;
@@ -428,6 +431,40 @@ namespace Task_4.ViewModels
         }
 
         public bool IsDarkTheme => _theme == AppTheme.Dark;
+
+        public bool DynamicAccentEnabled
+        {
+            get => _dynamicAccentEnabled;
+            set
+            {
+                _hasUserModifiedDynamicAccent = true;
+                if (_dynamicAccentEnabled == value)
+                    return;
+
+                _dynamicAccentEnabled = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveDynamicAccentSeedColor));
+            }
+        }
+
+        public Color? CurrentCoverAccentSeedColor
+        {
+            get => _currentCoverAccentSeedColor;
+            private set
+            {
+                if (_currentCoverAccentSeedColor == value)
+                    return;
+
+                _currentCoverAccentSeedColor = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveDynamicAccentSeedColor));
+            }
+        }
+
+        public Color? EffectiveDynamicAccentSeedColor =>
+            _dynamicAccentEnabled && _session.State != PlaybackState.Stopped
+                ? _currentCoverAccentSeedColor
+                : null;
 
         public string ThemeButtonGlyph => IsDarkTheme ? "☀" : "☾";
 
@@ -1096,6 +1133,13 @@ namespace Task_4.ViewModels
                 NotifyThemeChanged();
             }
 
+            if (!_hasUserModifiedDynamicAccent && _dynamicAccentEnabled != state.DynamicAccentEnabled)
+            {
+                _dynamicAccentEnabled = state.DynamicAccentEnabled;
+                OnPropertyChanged(nameof(DynamicAccentEnabled));
+                OnPropertyChanged(nameof(EffectiveDynamicAccentSeedColor));
+            }
+
             WindowBounds restoredBounds = state.WindowBounds?.Normalize();
             if (!_hasUserModifiedWindowBounds && restoredBounds != null)
             {
@@ -1581,6 +1625,7 @@ namespace Task_4.ViewModels
                 RepeatMode = RepeatMode,
                 WindowBounds = _windowBounds?.Normalize(),
                 Theme = Theme,
+                DynamicAccentEnabled = DynamicAccentEnabled,
                 IsCompactMode = IsCompactMode,
                 VisualizerMode = VisualizerMode,
                 VisualizerStyle = VisualizerStyle,
@@ -1634,6 +1679,7 @@ namespace Task_4.ViewModels
             _hasUserModifiedRepeat ||
             _hasUserModifiedWindowBounds ||
             _hasUserModifiedTheme ||
+            _hasUserModifiedDynamicAccent ||
             _hasUserModifiedCompactMode ||
             _hasUserModifiedVisualizerMode ||
             _hasUserModifiedVisualizerStyle ||
@@ -2673,6 +2719,7 @@ namespace Task_4.ViewModels
                 return;
 
             CurrentCoverArt = null;
+            CurrentCoverAccentSeedColor = null;
             _coverArtTrack = track;
             _ = LoadCurrentTrackDetailsAsync(track);
         }
@@ -2703,9 +2750,18 @@ namespace Task_4.ViewModels
                 ApplyCurrentTrackMetadata(track, effectiveAlbum, effectiveYear, effectiveGenre);
 
                 if (details.HasCoverArt)
-                    CurrentCoverArt = TryDecodeCoverArt(details.CoverArtBytes, track.Path);
+                {
+                    BitmapSource decodedCover = TryDecodeCoverArt(details.CoverArtBytes, track.Path);
+                    CurrentCoverArt = decodedCover;
+                    CurrentCoverAccentSeedColor = decodedCover != null
+                        ? CoverColorExtractor.ExtractDominantColor(decodedCover)
+                        : null;
+                }
                 else
+                {
                     CurrentCoverArt = null;
+                    CurrentCoverAccentSeedColor = null;
+                }
             }
             catch (OperationCanceledException)
             {
@@ -2776,7 +2832,7 @@ namespace Task_4.ViewModels
                 : Resources.CoverArtDefaultToolTip;
         }
 
-        private ImageSource TryDecodeCoverArt(byte[] imageBytes, string trackPath)
+        private BitmapSource TryDecodeCoverArt(byte[] imageBytes, string trackPath)
         {
             if (imageBytes == null || imageBytes.Length == 0)
                 return null;
@@ -2845,6 +2901,7 @@ namespace Task_4.ViewModels
             CancelPendingCoverArtLoad();
             _coverArtTrack = null;
             CurrentCoverArt = null;
+            CurrentCoverAccentSeedColor = null;
             HasCurrentTrack = false;
             CurrentTrackTitle = string.Empty;
             CurrentTrackArtist = string.Empty;
@@ -2875,6 +2932,7 @@ namespace Task_4.ViewModels
             OnPropertyChanged(nameof(IsPlaying));
             OnPropertyChanged(nameof(IsPaused));
             OnPropertyChanged(nameof(HasLoadedMedia));
+            OnPropertyChanged(nameof(EffectiveDynamicAccentSeedColor));
             RaiseCommandsCanExecuteChanged();
             UpdateTrayIconState();
         }

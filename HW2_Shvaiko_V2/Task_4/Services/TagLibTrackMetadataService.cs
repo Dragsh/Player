@@ -23,14 +23,32 @@ namespace Task_4.Services
             ".mp3",
             ".wav",
             ".flac",
-            ".m4a"
+            ".m4a",
+            ".ogg",
+            ".opus",
+            ".aiff",
+            ".aif"
+        };
+
+        private static readonly string[] FolderCoverBaseNames =
+        {
+            "cover",
+            "folder",
+            "front"
+        };
+
+        private static readonly string[] FolderCoverExtensions =
+        {
+            ".jpg",
+            ".jpeg",
+            ".png"
         };
 
         private static readonly HashSet<string> SupportedExtensionSet =
             new HashSet<string>(SupportedExtensionsArray, StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// Единый список поддерживаемых расширений аудиофайлов (совместим с TagLib# и NAudio AudioFileReader).
+        /// Единый список поддерживаемых расширений аудиофайлов (совместим с TagLib#, NAudio AudioFileReader, NAudio.Vorbis и Concentus).
         /// </summary>
         public static IReadOnlyList<string> SupportedExtensions { get; } =
             Array.AsReadOnly(SupportedExtensionsArray);
@@ -298,26 +316,32 @@ namespace Task_4.Services
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
                 return TrackDetails.Empty;
 
+            byte[] imageBytes = null;
+            string mimeType = string.Empty;
+            string album = string.Empty;
+            string year = string.Empty;
+            string genre = string.Empty;
+
             try
             {
                 using (TagLib.File tagFile = TagLib.File.Create(filePath))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     TagLib.Tag tag = tagFile.Tag;
-                    if (tag == null)
-                        return TrackDetails.Empty;
+                    if (tag != null)
+                    {
+                        album = tag.Album ?? string.Empty;
+                        year = ExtractYear(tag);
+                        genre = ExtractGenre(tag);
 
-                    TagLib.IPicture selectedPicture = SelectCoverPicture(tag.Pictures);
-                    byte[] imageBytes = selectedPicture?.Data?.Data;
-                    if (imageBytes != null && (imageBytes.Length == 0 || imageBytes.Length > MaxCoverArtBytes))
-                        imageBytes = null;
-
-                    return new TrackDetails(
-                        coverArtBytes: imageBytes,
-                        coverArtMimeType: imageBytes != null ? selectedPicture.MimeType : string.Empty,
-                        album: tag.Album,
-                        year: ExtractYear(tag),
-                        genre: ExtractGenre(tag));
+                        TagLib.IPicture selectedPicture = SelectCoverPicture(tag.Pictures);
+                        byte[] embeddedBytes = selectedPicture?.Data?.Data;
+                        if (IsValidCoverImageBytes(embeddedBytes))
+                        {
+                            imageBytes = embeddedBytes;
+                            mimeType = selectedPicture.MimeType ?? string.Empty;
+                        }
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -326,8 +350,33 @@ namespace Task_4.Services
             }
             catch (Exception)
             {
+                // Даже если теги не прочитались (например, нестандартный контейнер), пробуем фолбэк обложки в папке трека.
+            }
+
+            if (imageBytes == null)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (TryLoadFolderCoverArt(filePath, out byte[] folderBytes, out string folderMimeType))
+                {
+                    imageBytes = folderBytes;
+                    mimeType = folderMimeType;
+                }
+            }
+
+            if (imageBytes == null &&
+                string.IsNullOrWhiteSpace(album) &&
+                string.IsNullOrWhiteSpace(year) &&
+                string.IsNullOrWhiteSpace(genre))
+            {
                 return TrackDetails.Empty;
             }
+
+            return new TrackDetails(
+                coverArtBytes: imageBytes,
+                coverArtMimeType: mimeType,
+                album: album,
+                year: year,
+                genre: genre);
         }
 
         private static TagLib.IPicture SelectCoverPicture(TagLib.IPicture[] pictures)
@@ -339,7 +388,7 @@ namespace Task_4.Services
             foreach (TagLib.IPicture picture in pictures)
             {
                 byte[] data = picture?.Data?.Data;
-                if (data == null || data.Length == 0 || data.Length > MaxCoverArtBytes)
+                if (!IsValidCoverImageBytes(data))
                     continue;
 
                 if (picture.Type == TagLib.PictureType.FrontCover)
@@ -350,6 +399,105 @@ namespace Task_4.Services
             }
 
             return fallback;
+        }
+
+        internal static bool TryLoadFolderCoverArt(string trackFilePath, out byte[] imageBytes, out string mimeType)
+        {
+            imageBytes = null;
+            mimeType = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(trackFilePath))
+                return false;
+
+            string directory;
+            try
+            {
+                directory = Path.GetDirectoryName(trackFilePath);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+                return false;
+
+            foreach (string baseName in FolderCoverBaseNames)
+            {
+                foreach (string ext in FolderCoverExtensions)
+                {
+                    string candidatePath = Path.Combine(directory, baseName + ext);
+                    try
+                    {
+                        if (!File.Exists(candidatePath))
+                            continue;
+
+                        var info = new FileInfo(candidatePath);
+                        if (info.Length <= 0 || info.Length > MaxCoverArtBytes)
+                            continue;
+
+                        byte[] bytes = File.ReadAllBytes(candidatePath);
+                        if (!IsValidCoverImageBytes(bytes))
+                            continue;
+
+                        imageBytes = bytes;
+                        mimeType = GetImageMimeType(ext, bytes);
+                        return true;
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is SecurityException)
+                    {
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        internal static bool IsValidCoverImageBytes(byte[] data)
+        {
+            if (data == null || data.Length < 4 || data.Length > MaxCoverArtBytes)
+                return false;
+
+            // JPEG: FF D8 FF
+            if (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+                return true;
+
+            // PNG: 89 50 4E 47 0D 0A 1A 0A
+            if (data.Length >= 8 &&
+                data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47 &&
+                data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A)
+                return true;
+
+            // GIF: GIF8
+            if (data[0] == 0x47 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x38)
+                return true;
+
+            // BMP: BM
+            if (data[0] == 0x42 && data[1] == 0x4D)
+                return true;
+
+            // WebP: RIFF....WEBP
+            if (data.Length >= 12 &&
+                data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46 &&
+                data[8] == 0x57 && data[9] == 0x45 && data[10] == 0x42 && data[11] == 0x50)
+                return true;
+
+            return false;
+        }
+
+        private static string GetImageMimeType(string extension, byte[] data)
+        {
+            if (data != null && data.Length >= 8 &&
+                data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47)
+                return "image/png";
+
+            if (data != null && data.Length >= 3 &&
+                data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+                return "image/jpeg";
+
+            return string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase)
+                ? "image/png"
+                : "image/jpeg";
         }
 
         private static string ExtractYear(TagLib.Tag tag) =>

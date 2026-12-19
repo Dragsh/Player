@@ -55,6 +55,8 @@ namespace Task_4.Views
 
             InitializeComponent();
             DataContext = _viewModel;
+            if (TrayOptionsMenu != null)
+                TrayOptionsMenu.DataContext = _viewModel;
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
             _viewModel.Equalizer.PropertyChanged += Equalizer_PropertyChanged;
             _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
@@ -72,6 +74,7 @@ namespace Task_4.Views
             _sleepTimer.Tick += SleepTimer_Tick;
 
             ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
+            ThemeManager.ApplyDynamicAccent(_viewModel.EffectiveDynamicAccentSeedColor, animate: false, fallbackDictionary: Resources);
 
             if (_viewModel.SelectedTrackCount > 0)
                 SyncListBoxSelectionFromViewModel();
@@ -105,6 +108,7 @@ namespace Task_4.Views
             UpdateMarqueeAnimation();
             await _viewModel.InitializeAsync();
             NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
+            ThemeManager.ApplyDynamicAccent(_viewModel.EffectiveDynamicAccentSeedColor, animate: false, fallbackDictionary: Resources);
             ApplyEqualizerExpandedState(_viewModel.Equalizer.IsExpanded, animate: false);
             UpdateWindowChromeState();
             UpdateMarqueeAnimation();
@@ -1001,6 +1005,10 @@ namespace Task_4.Views
             {
                 ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
                 NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
+            }
+            else if (e.PropertyName == nameof(MainViewModel.EffectiveDynamicAccentSeedColor))
+            {
+                ThemeManager.ApplyDynamicAccent(_viewModel.EffectiveDynamicAccentSeedColor, animate: true, fallbackDictionary: Resources);
             }
             else if (e.PropertyName == nameof(MainViewModel.IsCompactMode))
             {

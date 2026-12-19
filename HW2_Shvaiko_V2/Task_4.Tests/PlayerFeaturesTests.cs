@@ -216,14 +216,17 @@ namespace Task_4.Tests
             var service = new TagLibTrackMetadataService();
 
             CollectionAssert.AreEquivalent(
-                new[] { ".mp3", ".wav", ".flac", ".m4a" },
+                new[] { ".mp3", ".wav", ".flac", ".m4a", ".ogg", ".opus", ".aiff", ".aif" },
                 TagLibTrackMetadataService.SupportedExtensions.ToArray());
 
             Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.mp3"));
             Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.WAV"));
             Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.flac"));
             Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.M4A"));
-            Assert.IsFalse(service.IsSupportedAudioFile(@"C:\Music\track.ogg"));
+            Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.ogg"));
+            Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.OPUS"));
+            Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.aiff"));
+            Assert.IsTrue(service.IsSupportedAudioFile(@"C:\Music\track.AIF"));
             Assert.IsFalse(service.IsSupportedAudioFile(@"C:\Music\notes.txt"));
 
             string filter = TagLibTrackMetadataService.BuildAudioFilesDialogFilter();
@@ -231,6 +234,10 @@ namespace Task_4.Tests
             StringAssert.Contains(filter, "*.wav");
             StringAssert.Contains(filter, "*.flac");
             StringAssert.Contains(filter, "*.m4a");
+            StringAssert.Contains(filter, "*.ogg");
+            StringAssert.Contains(filter, "*.opus");
+            StringAssert.Contains(filter, "*.aiff");
+            StringAssert.Contains(filter, "*.aif");
 
             // Создаём реальный валидный PCM WAV-файл и кладём рядом неподдерживаемый .txt.
             string wavPath = Path.Combine(_tempDir, "TestTone.wav");
