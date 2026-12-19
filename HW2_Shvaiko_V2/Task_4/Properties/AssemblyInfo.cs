@@ -50,5 +50,5 @@ using System.Windows;
 // - AssemblyFileVersion:          0.MINOR.PATCH.N (точный номер бета-сборки для свойств .exe)
 // - AssemblyInformationalVersion: 0.MINOR.PATCH-beta.N (отображаемая версия SemVer)
 [assembly: AssemblyVersion("0.17.0.0")]
-[assembly: AssemblyFileVersion("0.17.0.1")]
-[assembly: AssemblyInformationalVersion("0.17.0-beta.1")]
+[assembly: AssemblyFileVersion("0.17.1.1")]
+[assembly: AssemblyInformationalVersion("0.17.1-beta.1")]

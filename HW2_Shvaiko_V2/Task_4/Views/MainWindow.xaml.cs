@@ -36,8 +36,7 @@ namespace Task_4.Views
         private readonly MainViewModel _viewModel;
         private readonly Stopwatch _renderStopwatch = new Stopwatch();
         private readonly DispatcherTimer _sleepTimer;
-        private Storyboard _equalizerAnimationStoryboard;
-        private Storyboard _coverBreathingStoryboard;
+        private int _equalizerAnimationVersion;
         private bool _isRenderingHooked;
         private bool _isCoverBreathingActive;
         private double _lastRenderTimestampSeconds;
@@ -132,8 +131,10 @@ namespace Task_4.Views
         {
             DetachVisualizerRenderLoop();
             StopCoverArtBreathingGlow();
-            _equalizerAnimationStoryboard?.Stop(this);
-            _equalizerAnimationStoryboard = null;
+            _equalizerAnimationVersion++;
+            EqualizerBodyScale?.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            EqualizerBody?.BeginAnimation(UIElement.OpacityProperty, null);
+            EqualizerChevronRotate?.BeginAnimation(RotateTransform.AngleProperty, null);
             _sleepTimer.Stop();
             _sleepTimer.Tick -= SleepTimer_Tick;
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
@@ -575,11 +576,7 @@ namespace Task_4.Views
             if (EqualizerBody == null || EqualizerBodyScale == null || EqualizerChevronRotate == null)
                 return;
 
-            if (_equalizerAnimationStoryboard != null)
-            {
-                _equalizerAnimationStoryboard.Stop(this);
-                _equalizerAnimationStoryboard = null;
-            }
+            int animationVersion = ++_equalizerAnimationVersion;
 
             if (!animate)
             {
@@ -600,62 +597,91 @@ namespace Task_4.Views
 
                 var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                 var duration = TimeSpan.FromMilliseconds(EqualizerExpandDurationMs);
-                var storyboard = new Storyboard();
 
-                var scaleAnim = new DoubleAnimation(1.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(scaleAnim, EqualizerBodyScale);
-                Storyboard.SetTargetProperty(scaleAnim, new PropertyPath(ScaleTransform.ScaleYProperty));
-                storyboard.Children.Add(scaleAnim);
+                var scaleAnim = new DoubleAnimation(1.0, duration)
+                {
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.HoldEnd
+                };
+                scaleAnim.Completed += (_, __) =>
+                {
+                    if (animationVersion != _equalizerAnimationVersion || !_viewModel.Equalizer.IsExpanded)
+                        return;
 
-                var opacityAnim = new DoubleAnimation(1.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(opacityAnim, EqualizerBody);
-                Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(UIElement.OpacityProperty));
-                storyboard.Children.Add(opacityAnim);
+                    EqualizerBodyScale.ScaleY = 1.0;
+                    EqualizerBodyScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    EqualizerBody.Opacity = 1.0;
+                    EqualizerBody.BeginAnimation(UIElement.OpacityProperty, null);
+                    EqualizerChevronRotate.Angle = 90.0;
+                    EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                };
 
-                var chevronAnim = new DoubleAnimation(90.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(chevronAnim, EqualizerChevronRotate);
-                Storyboard.SetTargetProperty(chevronAnim, new PropertyPath(RotateTransform.AngleProperty));
-                storyboard.Children.Add(chevronAnim);
+                var opacityAnim = new DoubleAnimation(1.0, duration)
+                {
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.HoldEnd
+                };
 
-                _equalizerAnimationStoryboard = storyboard;
-                storyboard.Begin(this, isControllable: true);
+                var chevronAnim = new DoubleAnimation(90.0, duration)
+                {
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.HoldEnd
+                };
+
+                EqualizerBodyScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim, HandoffBehavior.SnapshotAndReplace);
+                EqualizerBody.BeginAnimation(UIElement.OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
+                EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, chevronAnim, HandoffBehavior.SnapshotAndReplace);
             }
             else
             {
                 if (EqualizerBody.Visibility == Visibility.Collapsed)
                 {
+                    EqualizerBodyScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    EqualizerBody.BeginAnimation(UIElement.OpacityProperty, null);
                     EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                    EqualizerBodyScale.ScaleY = 0.0;
+                    EqualizerBody.Opacity = 0.0;
                     EqualizerChevronRotate.Angle = 0.0;
                     return;
                 }
 
                 var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
                 var duration = TimeSpan.FromMilliseconds(EqualizerCollapseDurationMs);
-                var storyboard = new Storyboard();
 
-                var scaleAnim = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(scaleAnim, EqualizerBodyScale);
-                Storyboard.SetTargetProperty(scaleAnim, new PropertyPath(ScaleTransform.ScaleYProperty));
-                storyboard.Children.Add(scaleAnim);
-
-                var opacityAnim = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(opacityAnim, EqualizerBody);
-                Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(UIElement.OpacityProperty));
-                storyboard.Children.Add(opacityAnim);
-
-                var chevronAnim = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(chevronAnim, EqualizerChevronRotate);
-                Storyboard.SetTargetProperty(chevronAnim, new PropertyPath(RotateTransform.AngleProperty));
-                storyboard.Children.Add(chevronAnim);
-
-                storyboard.Completed += (_, __) =>
+                var scaleAnim = new DoubleAnimation(0.0, duration)
                 {
-                    if (!_viewModel.Equalizer.IsExpanded)
-                        EqualizerBody.Visibility = Visibility.Collapsed;
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.HoldEnd
+                };
+                scaleAnim.Completed += (_, __) =>
+                {
+                    if (animationVersion != _equalizerAnimationVersion || _viewModel.Equalizer.IsExpanded)
+                        return;
+
+                    EqualizerBodyScale.ScaleY = 0.0;
+                    EqualizerBodyScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                    EqualizerBody.Opacity = 0.0;
+                    EqualizerBody.BeginAnimation(UIElement.OpacityProperty, null);
+                    EqualizerChevronRotate.Angle = 0.0;
+                    EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                    EqualizerBody.Visibility = Visibility.Collapsed;
                 };
 
-                _equalizerAnimationStoryboard = storyboard;
-                storyboard.Begin(this, isControllable: true);
+                var opacityAnim = new DoubleAnimation(0.0, duration)
+                {
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.HoldEnd
+                };
+
+                var chevronAnim = new DoubleAnimation(0.0, duration)
+                {
+                    EasingFunction = ease,
+                    FillBehavior = FillBehavior.HoldEnd
+                };
+
+                EqualizerBodyScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim, HandoffBehavior.SnapshotAndReplace);
+                EqualizerBody.BeginAnimation(UIElement.OpacityProperty, opacityAnim, HandoffBehavior.SnapshotAndReplace);
+                EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, chevronAnim, HandoffBehavior.SnapshotAndReplace);
             }
         }
 
@@ -1122,25 +1148,24 @@ namespace Task_4.Views
 
                 var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
                 var duration = TimeSpan.FromSeconds(1.4);
-                var storyboard = new Storyboard
+
+                var opacityAnim = new DoubleAnimation(0.24, 0.56, duration)
                 {
+                    EasingFunction = ease,
                     AutoReverse = true,
                     RepeatBehavior = RepeatBehavior.Forever
                 };
 
-                var opacityAnim = new DoubleAnimation(0.24, 0.56, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(opacityAnim, CoverArtGlowEffect);
-                Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(DropShadowEffect.OpacityProperty));
-                storyboard.Children.Add(opacityAnim);
+                var blurAnim = new DoubleAnimation(7.0, 14.0, duration)
+                {
+                    EasingFunction = ease,
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever
+                };
 
-                var blurAnim = new DoubleAnimation(7.0, 14.0, duration) { EasingFunction = ease };
-                Storyboard.SetTarget(blurAnim, CoverArtGlowEffect);
-                Storyboard.SetTargetProperty(blurAnim, new PropertyPath(DropShadowEffect.BlurRadiusProperty));
-                storyboard.Children.Add(blurAnim);
-
-                _coverBreathingStoryboard = storyboard;
                 _isCoverBreathingActive = true;
-                storyboard.Begin(this, isControllable: true);
+                CoverArtGlowEffect.BeginAnimation(DropShadowEffect.OpacityProperty, opacityAnim);
+                CoverArtGlowEffect.BeginAnimation(DropShadowEffect.BlurRadiusProperty, blurAnim);
             }
             else
             {
@@ -1154,8 +1179,6 @@ namespace Task_4.Views
             if (!_isCoverBreathingActive)
                 return;
 
-            _coverBreathingStoryboard?.Stop(this);
-            _coverBreathingStoryboard = null;
             _isCoverBreathingActive = false;
 
             if (CoverArtGlowEffect != null)

@@ -248,6 +248,127 @@ namespace Task_4.Tests
             });
         }
 
+        [TestMethod]
+        public void MainWindow_EqualizerToggle_ExpandsHeightOpacityChevronAndCollapsesCleanly()
+        {
+            RunOnStaThread(() =>
+            {
+                if (Application.Current == null)
+                {
+                    var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                    app.InitializeComponent();
+                }
+
+                var vm = new MainViewModel(
+                    new PlaybackSession(new PlayList()),
+                    new FakeTrackMetadataService(),
+                    new FakePlaylistStorageService(),
+                    new FakeAudioPlayerService(),
+                    new FakeDialogService());
+
+                var window = new MainWindow(vm)
+                {
+                    ShowInTaskbar = false,
+                    Left = -3000,
+                    Top = -3000
+                };
+
+                try
+                {
+                    window.Show();
+                    FlushDispatcher();
+                    window.UpdateLayout();
+
+                    var btnToggle = (Button)window.FindName("BtnToggleEqualizer");
+                    var eqBody = (Border)window.FindName("EqualizerBody");
+                    var eqScale = (ScaleTransform)window.FindName("EqualizerBodyScale");
+                    var chevronRotate = (RotateTransform)window.FindName("EqualizerChevronRotate");
+                    var bandsControl = (ItemsControl)window.FindName("EqualizerBandsControl");
+                    var btnReset = (Button)window.FindName("BtnResetEqualizer");
+
+                    Assert.IsNotNull(btnToggle);
+                    Assert.IsNotNull(eqBody);
+                    Assert.AreEqual(Visibility.Collapsed, eqBody.Visibility);
+
+                    // Имитируем реальный клик по кнопке "> Эквалайзер" через UI Automation Invoke.
+                    var togglePeer = new System.Windows.Automation.Peers.ButtonAutomationPeer(btnToggle);
+                    var invokeProvider = (System.Windows.Automation.Provider.IInvokeProvider)togglePeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke);
+                    invokeProvider.Invoke();
+                    FlushDispatcher();
+                    Assert.IsTrue(vm.Equalizer.IsExpanded, "Клик по BtnToggleEqualizer должен выставить IsExpanded=true.");
+
+                    DateTime deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(800);
+                    while (DateTime.UtcNow < deadline && (eqBody.ActualHeight < 80.0 || eqScale.ScaleY < 0.99 || eqBody.Opacity < 0.99 || chevronRotate.Angle < 89.0))
+                    {
+                        FlushDispatcher();
+                        window.UpdateLayout();
+                        Thread.Sleep(20);
+                    }
+
+                    Assert.AreEqual(Visibility.Visible, eqBody.Visibility, "EqualizerBody должен стать Visible.");
+                    Assert.IsTrue(eqBody.ActualHeight >= 80.0,
+                        $"Ожидалась раскрытая высота EqualizerBody >= 80 px, получено {eqBody.ActualHeight:F1} px (ScaleY={eqScale?.ScaleY:F3}, Opacity={eqBody.Opacity:F3}, Angle={chevronRotate?.Angle:F1}).");
+                    Assert.IsTrue(eqScale.ScaleY > 0.99, $"Ожидался ScaleY ~1.0, получено {eqScale.ScaleY:F3}.");
+                    Assert.IsTrue(eqBody.Opacity > 0.95, $"Ожидалась Opacity > 0.95, получено {eqBody.Opacity:F3}.");
+                    Assert.IsTrue(chevronRotate.Angle > 85.0, $"Ожидался поворот шеврона ~90°, получено {chevronRotate.Angle:F1}°.");
+                    Assert.IsTrue(bandsControl.ActualHeight >= 70.0, $"Полосы эквалайзера должны быть видны (ActualHeight={bandsControl.ActualHeight:F1}).");
+                    Assert.IsTrue(btnReset.IsHitTestVisible && btnReset.ActualHeight > 10.0, "Кнопка сброса должна быть доступна для клика.");
+
+                    // Проверяем интерактивность полос и кнопки сброса в раскрытом состоянии.
+                    vm.Equalizer.Bands[0].GainDb = 6.0;
+                    FlushDispatcher();
+                    Assert.AreEqual(6.0, vm.Equalizer.Bands[0].GainDb, 0.001);
+
+                    var resetPeer = new System.Windows.Automation.Peers.ButtonAutomationPeer(btnReset);
+                    var resetInvoke = (System.Windows.Automation.Provider.IInvokeProvider)resetPeer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Invoke);
+                    resetInvoke.Invoke();
+                    FlushDispatcher();
+                    Assert.AreEqual(0.0, vm.Equalizer.Bands[0].GainDb, 0.001, "Кнопка сброса должна сбрасывать полосу в 0 dB.");
+
+                    // Повторный клик сворачивает панель обратно.
+                    invokeProvider.Invoke();
+                    FlushDispatcher();
+                    Assert.IsFalse(vm.Equalizer.IsExpanded);
+
+                    DateTime collapseDeadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(600);
+                    while (DateTime.UtcNow < collapseDeadline && eqBody.Visibility != Visibility.Collapsed)
+                    {
+                        FlushDispatcher();
+                        window.UpdateLayout();
+                        Thread.Sleep(20);
+                    }
+
+                    Assert.AreEqual(Visibility.Collapsed, eqBody.Visibility, "После сворачивания EqualizerBody должен стать Collapsed.");
+                    Assert.IsTrue(chevronRotate.Angle < 5.0, $"После сворачивания шеврон должен вернуться к 0°, получено {chevronRotate.Angle:F1}°.");
+
+                    // Быстрое переключение: раскрыть -> свернуть -> снова раскрыть — финальное состояние остаётся раскрытым.
+                    invokeProvider.Invoke();
+                    invokeProvider.Invoke();
+                    invokeProvider.Invoke();
+                    FlushDispatcher();
+                    Assert.IsTrue(vm.Equalizer.IsExpanded);
+
+                    DateTime reopenDeadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(800);
+                    while (DateTime.UtcNow < reopenDeadline && (eqScale.ScaleY < 0.99 || eqBody.ActualHeight < 80.0 || chevronRotate.Angle < 89.0))
+                    {
+                        FlushDispatcher();
+                        window.UpdateLayout();
+                        Thread.Sleep(20);
+                    }
+
+                    Assert.AreEqual(Visibility.Visible, eqBody.Visibility);
+                    Assert.IsTrue(eqBody.ActualHeight >= 80.0, $"После повторного раскрытия ожидалась высота >= 80 px, получено {eqBody.ActualHeight:F1} px.");
+                    Assert.IsTrue(eqScale.ScaleY > 0.99);
+                    Assert.IsTrue(chevronRotate.Angle > 85.0);
+                }
+                finally
+                {
+                    window.Close();
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            });
+        }
+
         private static void RunOnStaThread(Action action)
         {
             Exception threadException = null;
