@@ -256,9 +256,9 @@ namespace Task_3.Services
                         string artist = string.Empty;
                         if (tag != null)
                         {
-                            artist = string.IsNullOrWhiteSpace(tag.FirstAlbumArtist)
-                                ? string.Join(", ", tag.Performers ?? Array.Empty<string>())
-                                : tag.FirstAlbumArtist;
+                            artist = JoinNonEmptyTagValues(tag.Performers);
+                            if (string.IsNullOrWhiteSpace(artist))
+                                artist = JoinNonEmptyTagValues(tag.AlbumArtists);
                         }
 
                         string title = tag == null || string.IsNullOrWhiteSpace(tag.Title)
@@ -354,6 +354,16 @@ namespace Task_3.Services
 
         private static string ExtractYear(TagLib.Tag tag) =>
             tag != null && tag.Year > 0 ? tag.Year.ToString() : string.Empty;
+
+        private static string JoinNonEmptyTagValues(string[] values)
+        {
+            if (values == null || values.Length == 0)
+                return string.Empty;
+
+            return string.Join(", ", values
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v.Trim()));
+        }
 
         private static string ExtractGenre(TagLib.Tag tag)
         {

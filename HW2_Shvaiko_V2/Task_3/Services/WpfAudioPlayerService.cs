@@ -72,6 +72,14 @@ namespace Task_3.Services
         {
         }
 
+        public void CancelFadeOut(int restoreDurationMs = 150)
+        {
+        }
+
+        public void ReleaseInactiveFileLocks()
+        {
+        }
+
         public void SetEqualizerBandGain(int bandIndex, double gainDb)
         {
             if (bandIndex < 0 || bandIndex >= _equalizerBandGains.Length)

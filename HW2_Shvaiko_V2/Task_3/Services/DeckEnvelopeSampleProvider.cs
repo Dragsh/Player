@@ -26,6 +26,7 @@ namespace Task_3.Services
         private bool _stopStreamOnZero;
         private volatile bool _completedOnZero;
         private volatile bool _endOfStreamReached;
+        private volatile bool _disposed;
 
         public WaveFormat WaveFormat => _source.WaveFormat;
 
@@ -193,6 +194,9 @@ namespace Task_3.Services
             int samplesRead;
             lock (_readerLock)
             {
+                if (_disposed)
+                    return 0;
+
                 samplesRead = _source.Read(buffer, offset, requestedSamples);
             }
 
@@ -273,6 +277,14 @@ namespace Task_3.Services
             }
 
             return samplesRead;
+        }
+
+        internal void MarkDisposed()
+        {
+            lock (_readerLock)
+            {
+                _disposed = true;
+            }
         }
 
         private void MarkCompletedOnZero()

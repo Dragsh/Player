@@ -113,6 +113,8 @@ namespace Task_3.Services
             if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 return;
 
+            Envelope.MarkDisposed();
+
             lock (ReaderLock)
             {
                 try

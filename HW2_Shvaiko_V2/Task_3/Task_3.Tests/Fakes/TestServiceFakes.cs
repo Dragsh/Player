@@ -77,8 +77,14 @@ namespace Task_3.Tests.Fakes
         public int GetSpectrumSnapshotCalls { get; private set; }
 
         public List<int> FadeOutCalls { get; } = new List<int>();
+        public List<int> CancelFadeOutCalls { get; } = new List<int>();
+        public int ReleaseInactiveFileLocksCalls { get; private set; }
 
         public void FadeOut(int durationMs) => FadeOutCalls.Add(durationMs);
+
+        public void CancelFadeOut(int restoreDurationMs = 150) => CancelFadeOutCalls.Add(restoreDurationMs);
+
+        public void ReleaseInactiveFileLocks() => ReleaseInactiveFileLocksCalls++;
 
         public AudioSpectrumSnapshot GetSpectrumSnapshot()
         {

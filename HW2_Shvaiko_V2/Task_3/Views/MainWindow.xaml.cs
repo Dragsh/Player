@@ -35,6 +35,7 @@ namespace Task_3.Views
         private WindowState _lastNonMinimizedWindowState = WindowState.Normal;
         private Point _playlistDragStartPoint;
         private TrackItem _playlistDragCandidate;
+        private TrackItem _deferredSingleSelectTrack;
 
         public MainWindow(MainViewModel viewModel)
         {
@@ -625,6 +626,8 @@ namespace Task_3.Views
 
         private void LbxTreks_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
+            _deferredSingleSelectTrack = null;
+
             if (e.ClickCount >= 2 || _viewModel.IsFiltering)
             {
                 _playlistDragCandidate = null;
@@ -639,8 +642,39 @@ namespace Task_3.Views
             }
 
             ListBoxItem item = FindAncestor<ListBoxItem>(source);
-            _playlistDragCandidate = item?.DataContext as TrackItem;
+            TrackItem clickedTrack = item?.DataContext as TrackItem;
+            _playlistDragCandidate = clickedTrack;
             _playlistDragStartPoint = e.GetPosition(LbxTreks);
+
+            // Сохраняем мультивыделение при нажатии на уже выбранный трек, чтобы Drag&Drop переносил всю группу.
+            if (clickedTrack != null &&
+                item.IsSelected &&
+                LbxTreks.SelectedItems.Count > 1 &&
+                Keyboard.Modifiers == ModifierKeys.None)
+            {
+                _deferredSingleSelectTrack = clickedTrack;
+                item.Focus();
+                e.Handled = true;
+            }
+        }
+
+        private void LbxTreks_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            _playlistDragCandidate = null;
+
+            if (_deferredSingleSelectTrack != null)
+            {
+                TrackItem target = _deferredSingleSelectTrack;
+                _deferredSingleSelectTrack = null;
+                _viewModel.SelectedTrack = target;
+                SyncListBoxSelectionFromViewModel();
+            }
+        }
+
+        private void LbxTreks_LostMouseCapture(object sender, MouseEventArgs e)
+        {
+            _playlistDragCandidate = null;
+            _deferredSingleSelectTrack = null;
         }
 
         private void LbxTreks_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -648,6 +682,7 @@ namespace Task_3.Views
             if (e.LeftButton != MouseButtonState.Pressed)
             {
                 _playlistDragCandidate = null;
+                _deferredSingleSelectTrack = null;
                 return;
             }
 
@@ -663,6 +698,7 @@ namespace Task_3.Views
 
             TrackItem dragged = _playlistDragCandidate;
             _playlistDragCandidate = null;
+            _deferredSingleSelectTrack = null;
 
             TrackItem[] payload = _viewModel.SelectedTracks.Any(t => ReferenceEquals(t, dragged))
                 ? _viewModel.SelectedTracks.ToArray()
@@ -812,10 +848,14 @@ namespace Task_3.Views
 
             if (isCompact)
             {
-                if (WindowState == WindowState.Maximized)
+                bool wasMaximized = WindowState == WindowState.Maximized;
+                double currentHeight = wasMaximized
+                    ? RestoreBounds.Height
+                    : (!double.IsNaN(Height) && Height >= NormalMinHeight ? Height : ActualHeight);
+
+                if (wasMaximized)
                     WindowState = WindowState.Normal;
 
-                double currentHeight = ActualHeight > 0 ? ActualHeight : Height;
                 if (!double.IsNaN(currentHeight) && currentHeight >= NormalMinHeight)
                     _expandedWindowHeight = currentHeight;
 
@@ -825,12 +865,14 @@ namespace Task_3.Views
                 PlaylistRow.Height = GridLength.Auto;
 
                 MinHeight = CompactMinHeight;
+                ResizeMode = ResizeMode.CanMinimize;
                 SizeToContent = SizeToContent.Height;
                 _isCompactApplied = true;
             }
             else
             {
                 SizeToContent = SizeToContent.Manual;
+                ResizeMode = ResizeMode.CanResize;
                 MinHeight = NormalMinHeight;
                 PlaylistRow.Height = new GridLength(1, GridUnitType.Star);
 

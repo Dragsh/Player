@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 
@@ -23,7 +25,7 @@ namespace Task_3.Models
     /// </summary>
     public class PlayList
     {
-        private readonly ObservableCollection<TrackItem> _tracks;
+        private readonly BatchObservableCollection<TrackItem> _tracks;
 
         /// <summary>
         /// Read-only представление коллекции треков для защиты инвариантов индексации.
@@ -32,7 +34,7 @@ namespace Task_3.Models
 
         public PlayList()
         {
-            _tracks = new ObservableCollection<TrackItem>();
+            _tracks = new BatchObservableCollection<TrackItem>();
             Tracks = new ReadOnlyObservableCollection<TrackItem>(_tracks);
         }
 
@@ -52,8 +54,20 @@ namespace Task_3.Models
         public void AddTracks(IEnumerable<TrackItem> tracks)
         {
             if (tracks == null) return;
+
+            var batch = new List<TrackItem>();
+            int nextId = _tracks.Count;
             foreach (TrackItem track in tracks)
-                AddTrack(track);
+            {
+                if (track == null) continue;
+                track.Id = nextId++;
+                batch.Add(track);
+            }
+
+            if (batch.Count == 1)
+                _tracks.Add(batch[0]);
+            else if (batch.Count > 1)
+                _tracks.AddRange(batch);
         }
 
         /// <summary>
@@ -85,15 +99,7 @@ namespace Task_3.Models
             if (targets.Count == 0)
                 return 0;
 
-            int removedCount = 0;
-            for (int i = _tracks.Count - 1; i >= 0; i--)
-            {
-                if (targets.Contains(_tracks[i]))
-                {
-                    _tracks.RemoveAt(i);
-                    removedCount++;
-                }
-            }
+            int removedCount = _tracks.RemoveAll(t => targets.Contains(t));
 
             if (removedCount > 0)
                 Reindex();
@@ -279,9 +285,7 @@ namespace Task_3.Models
             }
             else
             {
-                _tracks.Clear();
-                foreach (TrackItem item in reordered)
-                    _tracks.Add(item);
+                _tracks.ReplaceAll(reordered);
             }
 
             Reindex();
@@ -374,15 +378,23 @@ namespace Task_3.Models
         /// </summary>
         public void ReplaceAll(IEnumerable<TrackItem> tracks)
         {
-            _tracks.Clear();
-            if (tracks == null) return;
+            if (tracks == null)
+            {
+                _tracks.Clear();
+                return;
+            }
 
+            var batch = new List<TrackItem>();
+            int nextId = 0;
             foreach (TrackItem item in tracks)
             {
                 if (item == null) continue;
                 item.IsPlaying = false;
-                AddTrack(item);
+                item.Id = nextId++;
+                batch.Add(item);
             }
+
+            _tracks.ReplaceAll(batch);
         }
 
         /// <summary>
@@ -506,10 +518,7 @@ namespace Task_3.Models
 
         private void ReplaceOrderPreservingItems(IReadOnlyList<TrackItem> reordered)
         {
-            _tracks.Clear();
-            foreach (TrackItem item in reordered)
-                _tracks.Add(item);
-
+            _tracks.ReplaceAll(reordered);
             Reindex();
         }
 
@@ -532,6 +541,67 @@ namespace Task_3.Models
         {
             for (int i = 0; i < _tracks.Count; i++)
                 _tracks[i].Id = i;
+        }
+    }
+
+    internal sealed class BatchObservableCollection<T> : ObservableCollection<T>
+    {
+        public void AddRange(IEnumerable<T> items)
+        {
+            if (items == null) return;
+
+            CheckReentrancy();
+            bool changed = false;
+            foreach (T item in items)
+            {
+                Items.Add(item);
+                changed = true;
+            }
+
+            if (changed)
+                RaiseReset();
+        }
+
+        public int RemoveAll(Predicate<T> match)
+        {
+            if (match == null)
+                throw new ArgumentNullException(nameof(match));
+
+            CheckReentrancy();
+            int removed = 0;
+            for (int i = Items.Count - 1; i >= 0; i--)
+            {
+                if (match(Items[i]))
+                {
+                    Items.RemoveAt(i);
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+                RaiseReset();
+
+            return removed;
+        }
+
+        public void ReplaceAll(IEnumerable<T> items)
+        {
+            CheckReentrancy();
+            Items.Clear();
+            if (items != null)
+            {
+                foreach (T item in items)
+                    Items.Add(item);
+            }
+
+            RaiseReset();
+        }
+
+        private void RaiseReset()
+        {
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         }
     }
 

@@ -30,6 +30,7 @@
     <UseApplicationTrust>false</UseApplicationTrust>
     <BootstrapperEnabled>true</BootstrapperEnabled>
     <TargetFrameworkProfile />
+    <ApplicationIcon>Images\songplaylist.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -231,11 +232,6 @@
       <ProductName>Microsoft .NET Framework 4.8 %28x86 и x64%29</ProductName>
       <Install>true</Install>
     </BootstrapperPackage>
-    <BootstrapperPackage Include="Microsoft.Net.Framework.3.5.SP1">
-      <Visible>False</Visible>
-      <ProductName>.NET Framework 3.5 SP1</ProductName>
-      <Install>false</Install>
-    </BootstrapperPackage>
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Images\intersectingarr.png" />
@@ -243,12 +239,6 @@
     <Resource Include="Images\lockiconsymbol.png" />
     <Resource Include="Images\cabinetdrawers.png" />
     <Resource Include="Images\songplaylist.ico" />
-    <Content Include="02 Joga.mp3" />
-    <Content Include="Music\02. Unsainted.mp3" />
-    <Content Include="Music\11 - Bohemian Rhapsody.MP3" />
-    <Content Include="Music\Aerosmith  - I Don%27t Want To Miss A Thing.mp3" />
-    <Content Include="Music\GodSmack - I Stand Alone.mp3" />
-    <Content Include="Music\System of a Down - Boom.mp3" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

@@ -27,7 +27,9 @@ namespace Task_3.ViewModels
         private bool _isEnabled = true;
         private string _selectedPresetName = EqualizerPresets.FlatPresetName;
         private bool _isApplyingPreset;
-        private bool _hasUserModifiedSettings;
+        private bool _hasUserModifiedEnabled;
+        private bool _hasUserModifiedGainsOrPreset;
+        private bool _hasUserModifiedUserPresets;
 
         public IReadOnlyList<EqualizerBandViewModel> Bands { get; }
 
@@ -37,7 +39,8 @@ namespace Task_3.ViewModels
 
         public bool CanDeleteSelectedPreset => TryFindUserPreset(_selectedPresetName, out _);
 
-        public bool HasUserModifiedSettings => _hasUserModifiedSettings;
+        public bool HasUserModifiedSettings =>
+            _hasUserModifiedEnabled || _hasUserModifiedGainsOrPreset || _hasUserModifiedUserPresets;
 
         public bool IsExpanded
         {
@@ -59,7 +62,7 @@ namespace Task_3.ViewModels
                 if (!SetProperty(ref _isEnabled, value))
                     return;
 
-                _hasUserModifiedSettings = true;
+                _hasUserModifiedEnabled = true;
                 _audioPlayer.EqualizerEnabled = value;
             }
         }
@@ -77,21 +80,21 @@ namespace Task_3.ViewModels
 
                 if (string.Equals(value, EqualizerPresets.CustomPresetName, StringComparison.OrdinalIgnoreCase))
                 {
-                    _hasUserModifiedSettings = true;
+                    _hasUserModifiedGainsOrPreset = true;
                     ApplyCustomPresetInternal();
                     return;
                 }
 
                 if (EqualizerPresets.TryGetPreset(value, out EqualizerPreset preset))
                 {
-                    _hasUserModifiedSettings = true;
+                    _hasUserModifiedGainsOrPreset = true;
                     ApplyPresetInternal(preset);
                     return;
                 }
 
                 if (TryFindUserPreset(value, out EqualizerPreset userPreset))
                 {
-                    _hasUserModifiedSettings = true;
+                    _hasUserModifiedGainsOrPreset = true;
                     ApplyPresetInternal(userPreset);
                 }
             }
@@ -150,12 +153,13 @@ namespace Task_3.ViewModels
             else
                 _userPresets.Add(preset);
 
-            _hasUserModifiedSettings = true;
+            _hasUserModifiedUserPresets = true;
+            _hasUserModifiedGainsOrPreset = true;
             _isApplyingPreset = true;
             try
             {
                 RebuildPresetNames();
-                UpdateDisplayedPresetName(preset.Name);
+                UpdateDisplayedPresetName(preset.Name, forceNotify: true);
             }
             finally
             {
@@ -174,13 +178,14 @@ namespace Task_3.ViewModels
 
             _userPresets.RemoveAt(index);
             CaptureCurrentBandsAsCustom();
-            _hasUserModifiedSettings = true;
+            _hasUserModifiedUserPresets = true;
+            _hasUserModifiedGainsOrPreset = true;
 
             _isApplyingPreset = true;
             try
             {
                 RebuildPresetNames();
-                UpdateDisplayedPresetName(EqualizerPresets.CustomPresetName);
+                UpdateDisplayedPresetName(EqualizerPresets.CustomPresetName, forceNotify: true);
             }
             finally
             {
@@ -193,7 +198,7 @@ namespace Task_3.ViewModels
 
         public void Reset()
         {
-            _hasUserModifiedSettings = true;
+            _hasUserModifiedGainsOrPreset = true;
             _hasCustomBandGains = false;
             Array.Clear(_customBandGains, 0, _customBandGains.Length);
 
@@ -211,33 +216,54 @@ namespace Task_3.ViewModels
             _isApplyingPreset = true;
             try
             {
-                if (_isEnabled != normalized.IsEnabled)
+                if (!_hasUserModifiedEnabled && _isEnabled != normalized.IsEnabled)
                 {
                     _isEnabled = normalized.IsEnabled;
                     OnPropertyChanged(nameof(IsEnabled));
                 }
 
-                for (int i = 0; i < _bands.Count; i++)
-                    _bands[i].SetGainSilently(normalized.BandGains[i]);
-
-                _userPresets.Clear();
-                if (normalized.UserPresets != null)
+                if (!_hasUserModifiedUserPresets)
                 {
+                    _userPresets.Clear();
+                    if (normalized.UserPresets != null)
+                    {
+                        foreach (EqualizerUserPreset userPreset in normalized.UserPresets)
+                        {
+                            if (userPreset != null && string.IsNullOrEmpty(ValidateUserPresetName(userPreset.Name)))
+                                _userPresets.Add(new EqualizerPreset(userPreset.Name.Trim(), userPreset.BandGains.ToArray()));
+                        }
+                    }
+                }
+                else if (normalized.UserPresets != null)
+                {
+                    // Если пользователь успел создать/изменить пресет до завершения загрузки,
+                    // аккуратно добавляем неконфликтующие сохранённые пресеты, чтобы ничего не потерять.
                     foreach (EqualizerUserPreset userPreset in normalized.UserPresets)
                     {
-                        if (userPreset != null && string.IsNullOrEmpty(ValidateUserPresetName(userPreset.Name)))
+                        if (userPreset != null &&
+                            string.IsNullOrEmpty(ValidateUserPresetName(userPreset.Name)) &&
+                            FindUserPresetIndex(userPreset.Name) < 0)
+                        {
                             _userPresets.Add(new EqualizerPreset(userPreset.Name.Trim(), userPreset.BandGains.ToArray()));
+                        }
                     }
                 }
 
                 RebuildPresetNames();
 
-                if (string.Equals(normalized.PresetName, EqualizerPresets.CustomPresetName, StringComparison.Ordinal))
+                string targetPresetName = _selectedPresetName;
+                if (!_hasUserModifiedGainsOrPreset)
                 {
-                    CaptureCurrentBandsAsCustom();
+                    for (int i = 0; i < _bands.Count; i++)
+                        _bands[i].SetGainSilently(normalized.BandGains[i]);
+
+                    if (string.Equals(normalized.PresetName, EqualizerPresets.CustomPresetName, StringComparison.Ordinal))
+                        CaptureCurrentBandsAsCustom();
+
+                    targetPresetName = normalized.PresetName;
                 }
 
-                UpdateDisplayedPresetName(normalized.PresetName);
+                UpdateDisplayedPresetName(targetPresetName, forceNotify: true);
             }
             finally
             {
@@ -268,7 +294,7 @@ namespace Task_3.ViewModels
             if (_isApplyingPreset)
                 return;
 
-            _hasUserModifiedSettings = true;
+            _hasUserModifiedGainsOrPreset = true;
             _audioPlayer.SetEqualizerBandGain(bandIndex, gainDb);
             CaptureCurrentBandsAsCustom();
 
@@ -335,10 +361,10 @@ namespace Task_3.ViewModels
             _hasCustomBandGains = true;
         }
 
-        private void UpdateDisplayedPresetName(string presetName)
+        private void UpdateDisplayedPresetName(string presetName, bool forceNotify = false)
         {
             bool changed = !string.Equals(_selectedPresetName, presetName, StringComparison.Ordinal);
-            if (changed)
+            if (changed || forceNotify)
             {
                 _selectedPresetName = presetName;
                 OnPropertyChanged(nameof(SelectedPresetName));

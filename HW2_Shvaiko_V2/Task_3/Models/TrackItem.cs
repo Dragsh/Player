@@ -214,7 +214,7 @@ namespace Task_3.Models
             Artist = Artist ?? string.Empty;
             Album = Album ?? string.Empty;
             Title = string.IsNullOrWhiteSpace(Title)
-                ? System.IO.Path.GetFileNameWithoutExtension(Path) ?? string.Empty
+                ? GetFileNameFallback(Path)
                 : Title;
             Year = (Year ?? string.Empty).Trim();
             Genre = (Genre ?? string.Empty).Trim();

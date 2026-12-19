@@ -79,6 +79,17 @@ namespace Task_3.Services
         void FadeOut(int durationMs);
 
         /// <summary>
+        /// Отменяет активное плавное затухание звука и возвращает громкость к 100% за указанную длительность.
+        /// </summary>
+        void CancelFadeOut(int restoreDurationMs = 150);
+
+        /// <summary>
+        /// Синхронно освобождает неактивные файловые дескрипторы (уходящую деку кроссфейда и хвосты fade-out),
+        /// не прерывая текущее воспроизведение активного трека.
+        /// </summary>
+        void ReleaseInactiveFileLocks();
+
+        /// <summary>
         /// Возвращает актуальный снимок спектра FFT и стереоуровней L/R по запросу UI.
         /// </summary>
         AudioSpectrumSnapshot GetSpectrumSnapshot();

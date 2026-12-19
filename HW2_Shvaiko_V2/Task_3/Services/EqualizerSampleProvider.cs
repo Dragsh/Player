@@ -346,6 +346,8 @@ namespace Task_3.Services
                                 StepFadeEnvelope(ref currentFade, fadeTarget, fadeStep, ref fadeFramesRemaining, ref fading, ref fadeReachedTarget);
 
                             float sample = buffer[offset + n];
+                            if (float.IsNaN(sample) || float.IsInfinity(sample))
+                                sample = 0f;
 
                             for (int band = 0; band < bandCount; band++)
                             {

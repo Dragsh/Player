@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Windows.Threading;
 using NAudio.Wave;
 using Task_3.Models;
@@ -18,6 +19,8 @@ namespace Task_3.Services
         private readonly DispatcherTimer _timer;
         private readonly object _streamLock = new object();
         private readonly object _tailLock = new object();
+        private readonly object _pendingDisposeLock = new object();
+        private readonly List<CrossfadeDeck> _pendingDisposeDecks = new List<CrossfadeDeck>();
         private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
 
         private DualDeckMixerSampleProvider _mixer;
@@ -240,6 +243,38 @@ namespace Task_3.Services
                 _equalizer.StartFadeOut(effectiveMs);
         }
 
+        public void CancelFadeOut(int restoreDurationMs = 150)
+        {
+            if (_disposed || !_hasMedia || _equalizer == null)
+                return;
+
+            _fadeOperationId++;
+            _isFadingOutToPause = false;
+            _isFadingOutToStop = false;
+
+            if (_equalizer.CurrentFadeGain < 0.999f)
+                _equalizer.StartFadeIn(Math.Max(0, restoreDurationMs));
+            else if (_equalizer.IsFading)
+                _equalizer.SetFadeGainImmediate(1.0f);
+        }
+
+        public void ReleaseInactiveFileLocks()
+        {
+            if (_disposed)
+                return;
+
+            DisposeActiveFadeTail();
+
+            DualDeckMixerSampleProvider mixer;
+            lock (_streamLock)
+            {
+                mixer = _mixer;
+            }
+
+            mixer?.CancelOutgoingDeck();
+            FlushPendingDisposeDecks();
+        }
+
         public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
         {
             errorMessage = null;
@@ -294,10 +329,14 @@ namespace Task_3.Services
                 effectiveMs = Math.Min(effectiveMs, maxIncomingMs);
             }
 
-            TimeSpan remainingOutgoing = Duration - Position;
-            if (remainingOutgoing > TimeSpan.FromMilliseconds(100))
-                effectiveMs = Math.Min(effectiveMs, (int)remainingOutgoing.TotalMilliseconds);
+            TimeSpan outgoingDuration = Duration;
+            if (outgoingDuration > TimeSpan.Zero)
+            {
+                double remainingMs = Math.Max(0.0, (outgoingDuration - Position).TotalMilliseconds);
+                effectiveMs = Math.Min(effectiveMs, (int)Math.Min(remainingMs, int.MaxValue));
+            }
 
+            bool transferredToMixer = false;
             try
             {
                 EnsureWaveOutInitialized();
@@ -309,9 +348,12 @@ namespace Task_3.Services
 
                 if (_equalizer.CurrentFadeGain < 0.999f)
                     _equalizer.StartFadeIn(Math.Min(150, Math.Max(1, effectiveMs)));
+                else if (_equalizer.IsFading)
+                    _equalizer.SetFadeGainImmediate(1.0f);
 
                 _equalizer.ResetEndOfStream();
                 _mixer.CrossfadeToDeck(nextDeck, effectiveMs);
+                transferredToMixer = true;
 
                 lock (_streamLock)
                 {
@@ -328,7 +370,11 @@ namespace Task_3.Services
             }
             catch (Exception ex)
             {
-                nextDeck.Dispose();
+                if (!transferredToMixer)
+                    nextDeck.Dispose();
+                else
+                    ReleasePlaybackResources();
+
                 errorMessage = $"Ошибка запуска кроссфейда: {ex.Message}";
                 return false;
             }
@@ -601,21 +647,15 @@ namespace Task_3.Services
                     return;
                 }
 
-                if (!_userStopped && _equalizer != null && _equalizer.EndOfStreamReached)
+                if (!_userStopped && !_isFadingOutToPause && !_isFadingOutToStop &&
+                    _equalizer != null && _equalizer.EndOfStreamReached)
                 {
                     _timer.Stop();
                     MediaEnded?.Invoke(this, EventArgs.Empty);
                 }
             }
 
-            if (_dispatcher != null && !_dispatcher.HasShutdownStarted && !_dispatcher.CheckAccess())
-            {
-                _dispatcher.BeginInvoke((Action)Handle);
-            }
-            else
-            {
-                Handle();
-            }
+            MarshalUiCallback(Handle);
         }
 
         private void OnTimerTick(object sender, EventArgs e)
@@ -677,6 +717,7 @@ namespace Task_3.Services
             equalizer?.CancelFade();
             analyzer?.Reset();
             mixer?.ClearAllDecks();
+            FlushPendingDisposeDecks();
         }
 
         private void CompleteDeferredPause(int operationId, int generation)
@@ -692,7 +733,7 @@ namespace Task_3.Services
                 RaisePositionChanged();
             }
 
-            MarshalToDispatcher(Finish);
+            MarshalUiCallback(Finish);
         }
 
         private void CompleteDeferredStop(int operationId, int generation)
@@ -705,7 +746,7 @@ namespace Task_3.Services
                 CompleteStopImmediate();
             }
 
-            MarshalToDispatcher(Finish);
+            MarshalUiCallback(Finish);
         }
 
         private void CompleteStopImmediate()
@@ -795,7 +836,7 @@ namespace Task_3.Services
                 return;
             }
 
-            var tail = new DetachedFadeOutTail(waveOut, mixer, equalizer);
+            var tail = new DetachedFadeOutTail(waveOut, mixer, equalizer, DisposeFadeTailIfCurrent);
             lock (_tailLock)
             {
                 _activeFadeTail = tail;
@@ -829,7 +870,7 @@ namespace Task_3.Services
                 tail?.Dispose();
             }
 
-            MarshalToDispatcher(Cleanup);
+            MarshalOffAudioThread(Cleanup);
         }
 
         private void ScheduleDeckDispose(CrossfadeDeck deck)
@@ -837,14 +878,81 @@ namespace Task_3.Services
             if (deck == null)
                 return;
 
-            MarshalToDispatcher(deck.Dispose);
+            lock (_pendingDisposeLock)
+            {
+                _pendingDisposeDecks.Add(deck);
+            }
+
+            MarshalOffAudioThread(() => DisposePendingDeck(deck));
         }
 
-        private void MarshalToDispatcher(Action action)
+        private void DisposePendingDeck(CrossfadeDeck deck)
         {
-            if (_dispatcher != null && !_dispatcher.HasShutdownStarted && !_dispatcher.CheckAccess())
+            if (deck == null)
+                return;
+
+            bool removed;
+            lock (_pendingDisposeLock)
             {
+                removed = _pendingDisposeDecks.Remove(deck);
+            }
+
+            if (removed)
+                deck.Dispose();
+        }
+
+        private void FlushPendingDisposeDecks()
+        {
+            CrossfadeDeck[] pending;
+            lock (_pendingDisposeLock)
+            {
+                if (_pendingDisposeDecks.Count == 0)
+                    return;
+
+                pending = _pendingDisposeDecks.ToArray();
+                _pendingDisposeDecks.Clear();
+            }
+
+            foreach (CrossfadeDeck deck in pending)
+                deck?.Dispose();
+        }
+
+        private void MarshalUiCallback(Action action)
+        {
+            if (_dispatcher != null && !_dispatcher.CheckAccess())
+            {
+                if (_dispatcher.HasShutdownStarted)
+                    return;
+
                 _dispatcher.BeginInvoke(action);
+            }
+            else
+            {
+                action();
+            }
+        }
+
+        private void MarshalOffAudioThread(Action action)
+        {
+            if (_dispatcher != null && !_dispatcher.CheckAccess())
+            {
+                if (!_dispatcher.HasShutdownStarted)
+                {
+                    _dispatcher.BeginInvoke(action);
+                }
+                else
+                {
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        try
+                        {
+                            action();
+                        }
+                        catch
+                        {
+                        }
+                    });
+                }
             }
             else
             {
@@ -857,24 +965,34 @@ namespace Task_3.Services
             private readonly WaveOutEvent _waveOut;
             private readonly DualDeckMixerSampleProvider _mixer;
             private readonly EqualizerSampleProvider _equalizer;
-            private bool _disposed;
+            private readonly EventHandler<StoppedEventArgs> _playbackStoppedHandler;
+            private int _disposed;
 
             public DetachedFadeOutTail(
                 WaveOutEvent waveOut,
                 DualDeckMixerSampleProvider mixer,
-                EqualizerSampleProvider equalizer)
+                EqualizerSampleProvider equalizer,
+                Action<DetachedFadeOutTail> onPlaybackStopped)
             {
                 _waveOut = waveOut;
                 _mixer = mixer;
                 _equalizer = equalizer;
+
+                if (onPlaybackStopped != null)
+                {
+                    _playbackStoppedHandler = (s, e) => onPlaybackStopped(this);
+                    _waveOut.PlaybackStopped += _playbackStoppedHandler;
+                }
             }
 
             public void Dispose()
             {
-                if (_disposed)
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
                     return;
 
-                _disposed = true;
+                if (_playbackStoppedHandler != null)
+                    _waveOut.PlaybackStopped -= _playbackStoppedHandler;
+
                 _equalizer.CancelFade();
                 try
                 {

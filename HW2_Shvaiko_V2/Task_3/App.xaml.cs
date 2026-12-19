@@ -1,5 +1,10 @@
-﻿using System.Windows;
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Threading;
 using Task_3.Models;
+using Task_3.Properties;
 using Task_3.Services;
 using Task_3.ViewModels;
 using Task_3.Views;
@@ -12,37 +17,118 @@ namespace Task_3
     public partial class App : Application
     {
         private MainViewModel _mainViewModel;
+        private FileErrorLogService _errorLog;
+        private int _fatalShutdownInitiated;
 
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
 
-            var playList = new PlayList();
-            var session = new PlaybackSession(playList);
-            var errorLog = new FileErrorLogService();
+            _errorLog = new FileErrorLogService();
 
-            _mainViewModel = new MainViewModel(
-                session,
-                new TagLibTrackMetadataService(),
-                new XmlPlaylistStorageService(),
-                new NAudioPlayerService(),
-                new WpfDialogService(),
-                new XmlEqualizerSettingsService(),
-                new XmlSessionStateService(),
-                errorLog,
-                new AssemblyAppVersionProvider(),
-                new WinFormsTrayIconService(),
-                new Win32GlobalHotkeyService(errorLog));
+            DispatcherUnhandledException += App_DispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
 
-            var window = new MainWindow(_mainViewModel);
-            MainWindow = window;
-            window.Show();
+            try
+            {
+                var playList = new PlayList();
+                var session = new PlaybackSession(playList);
+
+                _mainViewModel = new MainViewModel(
+                    session,
+                    new TagLibTrackMetadataService(),
+                    new XmlPlaylistStorageService(),
+                    new NAudioPlayerService(),
+                    new WpfDialogService(),
+                    new XmlEqualizerSettingsService(),
+                    new XmlSessionStateService(),
+                    _errorLog,
+                    new AssemblyAppVersionProvider(),
+                    new WinFormsTrayIconService(),
+                    new Win32GlobalHotkeyService(_errorLog));
+
+                var window = new MainWindow(_mainViewModel);
+                MainWindow = window;
+                window.Show();
+            }
+            catch (Exception ex)
+            {
+                _errorLog?.LogError("Startup", "Критическая ошибка при запуске приложения.", ex);
+                SafeShutdownOnFatalError();
+                ShowFatalErrorDialog(ex);
+                Shutdown(-1);
+            }
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
+            DispatcherUnhandledException -= App_DispatcherUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException -= CurrentDomain_UnhandledException;
+            TaskScheduler.UnobservedTaskException -= TaskScheduler_UnobservedTaskException;
+
             _mainViewModel?.Shutdown();
             base.OnExit(e);
+        }
+
+        private void App_DispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            _errorLog?.LogError("UnhandledUI", "Необработанное исключение UI-потока.", e.Exception);
+            SafeShutdownOnFatalError();
+            ShowFatalErrorDialog(e.Exception);
+            e.Handled = true;
+            Shutdown(-1);
+        }
+
+        private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            var ex = e.ExceptionObject as Exception;
+            _errorLog?.LogError(
+                "UnhandledDomain",
+                ex != null ? "Необработанное исключение домена приложения." : $"Необработанный сбой домена: {e.ExceptionObject}",
+                ex);
+
+            if (e.IsTerminating)
+                SafeShutdownOnFatalError();
+        }
+
+        private void TaskScheduler_UnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs e)
+        {
+            _errorLog?.LogError("UnobservedTask", "Необработанное исключение фоновой задачи.", e.Exception);
+            e.SetObserved();
+        }
+
+        private void SafeShutdownOnFatalError()
+        {
+            if (Interlocked.Exchange(ref _fatalShutdownInitiated, 1) != 0)
+                return;
+
+            try
+            {
+                _mainViewModel?.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                _errorLog?.LogError("FatalShutdown", "Ошибка при аварийном завершении работы приложения.", ex);
+            }
+        }
+
+        private static void ShowFatalErrorDialog(Exception ex)
+        {
+            try
+            {
+                string message = string.Format(
+                    Task_3.Properties.Resources.UnhandledErrorMessageFormat,
+                    ex?.Message ?? string.Empty);
+                MessageBox.Show(
+                    message,
+                    Task_3.Properties.Resources.UnhandledErrorTitle,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            catch
+            {
+            }
         }
     }
 }

@@ -8,11 +8,11 @@ using System.Windows;
 // набор атрибутов. Измените значения этих атрибутов, чтобы изменить сведения,
 // связанные со сборкой.
 [assembly: AssemblyTitle("Simple Winamp")]
-[assembly: AssemblyDescription("")]
+[assembly: AssemblyDescription("Аудиоплеер в стиле Winamp на WPF (.NET Framework 4.8)")]
 [assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("")]
+[assembly: AssemblyCompany("Simple Winamp")]
 [assembly: AssemblyProduct("Simple Winamp")]
-[assembly: AssemblyCopyright("Copyright ©  2020")]
+[assembly: AssemblyCopyright("Copyright © 2020–2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
@@ -47,5 +47,5 @@ using System.Windows;
 // - AssemblyFileVersion:          0.MINOR.PATCH.N (точный номер бета-сборки для свойств .exe)
 // - AssemblyInformationalVersion: 0.MINOR.PATCH-beta.N (отображаемая версия SemVer)
 [assembly: AssemblyVersion("0.15.0.0")]
-[assembly: AssemblyFileVersion("0.15.0.1")]
-[assembly: AssemblyInformationalVersion("0.15.0-beta.1")]
+[assembly: AssemblyFileVersion("0.15.1.1")]
+[assembly: AssemblyInformationalVersion("0.15.1-beta.1")]

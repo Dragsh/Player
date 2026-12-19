@@ -440,7 +440,7 @@
                                 Margin="0,0,4,0"
                                 VerticalAlignment="Center">
                             <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                                <Style TargetType="Button" BasedOn="{StaticResource EqualizerButtonStyle}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsRepeat}" Value="True">
                                             <Setter Property="Background" Value="{DynamicResource ActiveToggleBackgroundBrush}"/>
@@ -451,18 +451,25 @@
                             </Button.Style>
                             <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
                                 <Grid Width="20" Height="18" HorizontalAlignment="Center">
-                                    <Image x:Name="ImgRepeatIcon" Source="/Task_3;component/Images/twocirclingarrows.png" Height="18" Width="18">
-                                        <Image.Style>
-                                            <Style TargetType="Image">
-                                                <Setter Property="Opacity" Value="0.45"/>
+                                    <Path x:Name="RepeatIconPath"
+                                          Width="16"
+                                          Height="16"
+                                          Stretch="Uniform"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Fill="{DynamicResource ActionButtonForegroundBrush}"
+                                          Data="M 12,4 V 1 L 8,5 L 12,9 V 6 C 15.31,6 18,8.69 18,12 C 18,13.01 17.75,13.97 17.3,14.8 L 18.76,16.26 C 19.54,15.03 20,13.57 20,12 C 20,7.58 16.42,4 12,4 Z M 12,18 C 8.69,18 6,15.31 6,12 C 6,10.99 6.25,10.03 6.7,9.2 L 5.24,7.74 C 4.46,8.97 4,10.43 4,12 C 4,16.42 7.58,20 12,20 V 23 L 16,19 L 12,15 V 18 Z">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Opacity" Value="0.55"/>
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding IsRepeat}" Value="True">
                                                         <Setter Property="Opacity" Value="1.0"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </Image.Style>
-                                    </Image>
+                                        </Path.Style>
+                                    </Path>
                                     <Border x:Name="RepeatOneBadge"
                                             Background="#FF1F6FD6"
                                             CornerRadius="6"
@@ -715,6 +722,7 @@
 
                         <ComboBox x:Name="CmbEqualizerPreset"
                                   Grid.Column="2"
+                                  Style="{StaticResource ThemedComboBoxStyle}"
                                   Width="120"
                                   Height="22"
                                   FontSize="11"
@@ -967,6 +975,8 @@
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          AllowDrop="True"
                          PreviewMouseLeftButtonDown="LbxTreks_PreviewMouseLeftButtonDown"
+                         PreviewMouseLeftButtonUp="LbxTreks_PreviewMouseLeftButtonUp"
+                         LostMouseCapture="LbxTreks_LostMouseCapture"
                          PreviewMouseRightButtonDown="LbxTreks_PreviewMouseRightButtonDown"
                          PreviewMouseMove="LbxTreks_PreviewMouseMove"
                          PreviewDrop="LbxTreks_OnPreviewDrop"
@@ -981,7 +991,7 @@
                         </ContextMenu>
                     </ListBox.ContextMenu>
                     <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
+                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource PlaylistListBoxItemStyle}">
                             <EventSetter Event="MouseDoubleClick" Handler="LbxTreksItem_MouseDoubleClick"/>
                         </Style>
                     </ListBox.ItemContainerStyle>

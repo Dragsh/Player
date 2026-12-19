@@ -55,4 +55,9 @@
     <SolidColorBrush x:Key="VisualizerGridBrush" Color="#3358A688"/>
     <SolidColorBrush x:Key="VisualizerPeakCapBrush" Color="#FFE8FFF0"/>
     <SolidColorBrush x:Key="VisualizerLabelBrush" Color="#FF90CFA8"/>
+
+    <SolidColorBrush x:Key="ListSelectionBackgroundBrush" Color="#FFCDE4FA"/>
+    <SolidColorBrush x:Key="ListSelectionBorderBrush" Color="#FF6EA8E5"/>
+    <SolidColorBrush x:Key="ListInactiveSelectionBackgroundBrush" Color="#FFE5EBF2"/>
+    <SolidColorBrush x:Key="ListHoverBackgroundBrush" Color="#FFF0F6FC"/>
 </ResourceDictionary>

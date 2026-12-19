@@ -207,6 +207,9 @@
   <data name="OpenPlaylistDialogTitle" xml:space="preserve">
     <value>Открыть плейлист</value>
   </data>
+  <data name="PickFolderDialogTitle" xml:space="preserve">
+    <value>Выберите папку с аудиофайлами</value>
+  </data>
   <data name="PlaylistFilesDialogFilter" xml:space="preserve">
     <value>Все плейлисты (*.xml;*.m3u;*.m3u8)|*.xml;*.m3u;*.m3u8|Плейлисты M3U8 (*.m3u8)|*.m3u8|Плейлисты M3U (*.m3u)|*.m3u|XML-файлы (*.xml)|*.xml|Все файлы (*.*)|*.*</value>
   </data>
@@ -368,6 +371,14 @@
   </data>
   <data name="TrayOptionsToolTip" xml:space="preserve">
     <value>Системный трей и уведомления</value>
+  </data>
+  <data name="UnhandledErrorMessageFormat" xml:space="preserve">
+    <value>Произошла непредвиденная ошибка. Подробности записаны в журнал.
+
+{0}</value>
+  </data>
+  <data name="UnhandledErrorTitle" xml:space="preserve">
+    <value>Критическая ошибка — Simple Winamp</value>
   </data>
   <data name="VisualizerModeLevelToolTip" xml:space="preserve">
     <value>Визуализатор: шкала уровня L/R (ЛКМ — выключить, ПКМ — стиль)</value>

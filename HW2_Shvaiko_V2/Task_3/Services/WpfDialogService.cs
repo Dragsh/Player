@@ -31,7 +31,11 @@ namespace Task_3.Services
 
         public string PickFolder()
         {
-            using (var dialog = new CommonOpenFileDialog { IsFolderPicker = true })
+            using (var dialog = new CommonOpenFileDialog
+            {
+                Title = Resources.PickFolderDialogTitle,
+                IsFolderPicker = true
+            })
             {
                 return dialog.ShowDialog() == CommonFileDialogResult.Ok
                     ? dialog.FileName
@@ -44,7 +48,6 @@ namespace Task_3.Services
             var dialog = new SaveFileDialog
             {
                 Title = Resources.SavePlaylistDialogTitle,
-                InitialDirectory = Environment.CurrentDirectory,
                 Filter = Resources.SavePlaylistFilesDialogFilter,
                 FilterIndex = 1,
                 DefaultExt = ".xml",
@@ -60,7 +63,6 @@ namespace Task_3.Services
             var dialog = new OpenFileDialog
             {
                 Title = Resources.OpenPlaylistDialogTitle,
-                InitialDirectory = Environment.CurrentDirectory,
                 Filter = Resources.PlaylistFilesDialogFilter,
                 FilterIndex = 1
             };
@@ -105,12 +107,28 @@ namespace Task_3.Services
 
         public void ShowInfo(string message, string title = null)
         {
-            MessageBox.Show(message, title ?? Resources.InfoDialogTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+            Window owner = GetDialogOwner();
+            string resolvedTitle = title ?? Resources.InfoDialogTitle;
+            if (owner != null)
+                MessageBox.Show(owner, message, resolvedTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+            else
+                MessageBox.Show(message, resolvedTitle, MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         public void ShowWarning(string message, string title = null)
         {
-            MessageBox.Show(message, title ?? Resources.WarningDialogTitle, MessageBoxButton.OK, MessageBoxImage.Exclamation);
+            Window owner = GetDialogOwner();
+            string resolvedTitle = title ?? Resources.WarningDialogTitle;
+            if (owner != null)
+                MessageBox.Show(owner, message, resolvedTitle, MessageBoxButton.OK, MessageBoxImage.Exclamation);
+            else
+                MessageBox.Show(message, resolvedTitle, MessageBoxButton.OK, MessageBoxImage.Exclamation);
+        }
+
+        private static Window GetDialogOwner()
+        {
+            Window owner = Application.Current?.MainWindow;
+            return owner != null && owner.IsLoaded && owner.IsVisible ? owner : null;
         }
     }
 }

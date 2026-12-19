@@ -14,6 +14,7 @@ namespace Task_3.Services
     {
         private const string HeaderLine = "#EXTM3U";
         private const string ExtInfPrefix = "#EXTINF:";
+        private const double MaxExtInfSeconds = 35999999.0;
 
         public static byte[] Serialize(
             IEnumerable<TrackItem> tracks,
@@ -36,7 +37,7 @@ namespace Task_3.Services
 
                     string displayTitle = SanitizeSingleLine(track.DisplayTitle);
                     if (string.IsNullOrEmpty(displayTitle))
-                        displayTitle = SanitizeSingleLine(Path.GetFileNameWithoutExtension(track.Path));
+                        displayTitle = SanitizeSingleLine(TryGetFileNameWithoutExtension(track.Path));
 
                     sb.Append(ExtInfPrefix)
                       .Append(durationSeconds.ToString(CultureInfo.InvariantCulture))
@@ -165,7 +166,8 @@ namespace Task_3.Services
             if (double.TryParse(durationPart, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) &&
                 !double.IsNaN(seconds) &&
                 !double.IsInfinity(seconds) &&
-                seconds > 0)
+                seconds > 0 &&
+                seconds <= MaxExtInfSeconds)
             {
                 durationText = DurationFormatter.Format(TimeSpan.FromSeconds(Math.Round(seconds, MidpointRounding.AwayFromZero)));
             }

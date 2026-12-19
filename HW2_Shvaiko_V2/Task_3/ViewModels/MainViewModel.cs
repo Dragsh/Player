@@ -46,7 +46,7 @@ namespace Task_3.ViewModels
         private readonly IGlobalHotkeyService _globalHotkeys;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
-        private readonly ObservableCollection<TrackItem> _filteredTracks = new ObservableCollection<TrackItem>();
+        private readonly BatchObservableCollection<TrackItem> _filteredTracks = new BatchObservableCollection<TrackItem>();
 
         private CancellationTokenSource _coverArtCts;
         private TrackItem _coverArtTrack;
@@ -67,14 +67,21 @@ namespace Task_3.ViewModels
         private string _searchQuery = string.Empty;
         private bool _isDraggingProgress;
         private bool _isAutoAdvancing;
+        private TrackItem _autoAdvancingCandidateTrack;
+        private bool _isEditingTags;
         private bool _isReloadingActiveTrackForTagEdit;
         private string _lastAutoAdvanceError;
+        private bool _initializeStarted;
+        private bool _equalizerLoaded;
+        private bool _sessionLoaded;
+        private bool _playlistLoaded;
         private bool _hasUserModifiedPlaylist;
         private bool _hasUserModifiedVolume;
         private bool _hasUserModifiedMute;
         private bool _hasUserModifiedBalance;
         private bool _hasUserModifiedShuffle;
         private bool _hasUserModifiedRepeat;
+        private bool _hasUserModifiedWindowBounds;
         private bool _hasUserModifiedTheme;
         private bool _hasUserModifiedCompactMode;
         private bool _hasUserModifiedVisualizerMode;
@@ -952,6 +959,8 @@ namespace Task_3.ViewModels
         {
             if (_disposed) return;
 
+            _initializeStarted = true;
+
             await LoadEqualizerSettingsAsync();
 
             if (_disposed) return;
@@ -966,7 +975,12 @@ namespace Task_3.ViewModels
                     _playlistStorage.DefaultPlaylistPath,
                     _lifetimeCts.Token);
 
-                if (_disposed || _hasUserModifiedPlaylist || !result.FileExists)
+                if (_disposed)
+                    return;
+
+                _playlistLoaded = true;
+
+                if (_hasUserModifiedPlaylist || !result.FileExists)
                     return;
 
                 ApplyTransition(_session.LoadTracks(result.Tracks));
@@ -981,6 +995,8 @@ namespace Task_3.ViewModels
             }
             catch (Exception ex)
             {
+                if (!_disposed)
+                    _playlistLoaded = true;
                 _errorLog?.LogError("PlaylistIO", "Ошибка загрузки дефолтного плейлиста при старте.", ex);
                 if (!_disposed)
                     _dialogService.ShowWarning(ex.Message);
@@ -998,7 +1014,12 @@ namespace Task_3.ViewModels
                     _sessionState.DefaultSessionPath,
                     _lifetimeCts.Token);
 
-                if (_disposed || !sessionResult.FileExists)
+                if (_disposed)
+                    return null;
+
+                _sessionLoaded = true;
+
+                if (!sessionResult.FileExists)
                     return null;
 
                 SessionState normalized = sessionResult.State;
@@ -1011,6 +1032,8 @@ namespace Task_3.ViewModels
             }
             catch (Exception ex)
             {
+                if (!_disposed)
+                    _sessionLoaded = true;
                 // При повреждённом файле состояния сессии безопасно остаёмся на значениях по умолчанию.
                 _errorLog?.LogError("SessionIO", "Не удалось загрузить состояние сессии; использованы значения по умолчанию.", ex);
                 return null;
@@ -1074,7 +1097,7 @@ namespace Task_3.ViewModels
             }
 
             WindowBounds restoredBounds = state.WindowBounds?.Normalize();
-            if (restoredBounds != null)
+            if (!_hasUserModifiedWindowBounds && restoredBounds != null)
             {
                 _windowBounds = restoredBounds;
                 WindowBoundsRestored?.Invoke(this, restoredBounds);
@@ -1292,11 +1315,14 @@ namespace Task_3.ViewModels
             if (_disposed || duration <= TimeSpan.Zero)
                 return;
 
+            bool wasPreFading = _sleepTimerFadeTriggered;
             DateTime now = utcNow ?? DateTime.UtcNow;
             _sleepTimerMode = SleepTimerMode.Countdown;
             _sleepTimerTargetUtc = now.Add(duration);
             _sleepTimerRemaining = duration;
             _sleepTimerFadeTriggered = false;
+            if (wasPreFading && IsPlaying)
+                _audioPlayer.CancelFadeOut();
             NotifySleepTimerStateChanged();
         }
 
@@ -1305,10 +1331,13 @@ namespace Task_3.ViewModels
             if (_disposed)
                 return;
 
+            bool wasPreFading = _sleepTimerFadeTriggered;
             _sleepTimerMode = SleepTimerMode.AfterCurrentTrack;
             _sleepTimerTargetUtc = null;
             _sleepTimerRemaining = TimeSpan.Zero;
             _sleepTimerFadeTriggered = false;
+            if (wasPreFading && IsPlaying)
+                _audioPlayer.CancelFadeOut();
             NotifySleepTimerStateChanged();
         }
 
@@ -1317,10 +1346,13 @@ namespace Task_3.ViewModels
             if (_sleepTimerMode == SleepTimerMode.Off && _sleepTimerRemaining == TimeSpan.Zero)
                 return;
 
+            bool wasPreFading = _sleepTimerFadeTriggered;
             _sleepTimerMode = SleepTimerMode.Off;
             _sleepTimerTargetUtc = null;
             _sleepTimerRemaining = TimeSpan.Zero;
             _sleepTimerFadeTriggered = false;
+            if (wasPreFading && IsPlaying)
+                _audioPlayer.CancelFadeOut();
             NotifySleepTimerStateChanged();
         }
 
@@ -1572,7 +1604,12 @@ namespace Task_3.ViewModels
                     _equalizerSettings.DefaultSettingsPath,
                     _lifetimeCts.Token);
 
-                if (_disposed || Equalizer.HasUserModifiedSettings || !eqResult.FileExists)
+                if (_disposed)
+                    return;
+
+                _equalizerLoaded = true;
+
+                if (!eqResult.FileExists)
                     return;
 
                 Equalizer.ApplyLoadedSettings(eqResult.Settings);
@@ -1582,10 +1619,31 @@ namespace Task_3.ViewModels
             }
             catch (Exception ex)
             {
+                if (!_disposed)
+                    _equalizerLoaded = true;
                 // При повреждённом файле настроек эквалайзера безопасно остаёмся на значении по умолчанию (Flat, 0 dB).
                 _errorLog?.LogError("EqualizerIO", "Не удалось загрузить настройки эквалайзера; использованы значения по умолчанию.", ex);
             }
         }
+
+        private bool HasAnyUserModifiedSessionSetting() =>
+            _hasUserModifiedVolume ||
+            _hasUserModifiedMute ||
+            _hasUserModifiedBalance ||
+            _hasUserModifiedShuffle ||
+            _hasUserModifiedRepeat ||
+            _hasUserModifiedWindowBounds ||
+            _hasUserModifiedTheme ||
+            _hasUserModifiedCompactMode ||
+            _hasUserModifiedVisualizerMode ||
+            _hasUserModifiedVisualizerStyle ||
+            _hasUserModifiedMinimizeToTray ||
+            _hasUserModifiedShowTrackNotifications ||
+            _hasUserModifiedFadeDuration ||
+            _hasUserModifiedCrossfadeDuration ||
+            _hasUserModifiedSleepTimerAction ||
+            _hasUserModifiedGlobalHotkeys ||
+            _hasUserInteractedWithPlayback;
 
         /// <summary>
         /// Сохраняет текущий плейлист, настройки эквалайзера и состояние сессии, затем освобождает все ресурсы (идемпотентно).
@@ -1595,29 +1653,38 @@ namespace Task_3.ViewModels
             if (_shutdownCompleted) return;
             _shutdownCompleted = true;
 
-            IReadOnlyList<TrackItem> snapshot = _playList.CreatePersistenceSnapshot();
+            bool shouldSavePlaylist = !_initializeStarted || _playlistLoaded || _hasUserModifiedPlaylist;
+            bool shouldSaveEqualizer = _equalizerSettings != null &&
+                                       (!_initializeStarted || _equalizerLoaded || Equalizer.HasUserModifiedSettings);
+            bool shouldSaveSession = _sessionState != null &&
+                                     (!_initializeStarted || _sessionLoaded || HasAnyUserModifiedSessionSetting());
+
+            IReadOnlyList<TrackItem> snapshot = shouldSavePlaylist ? _playList.CreatePersistenceSnapshot() : null;
             string defaultPath = _playlistStorage.DefaultPlaylistPath;
-            EqualizerSettings equalizerSnapshot = Equalizer.CreatePersistenceSnapshot();
+            EqualizerSettings equalizerSnapshot = shouldSaveEqualizer ? Equalizer.CreatePersistenceSnapshot() : null;
             string equalizerPath = _equalizerSettings?.DefaultSettingsPath;
-            SessionState sessionSnapshot = _sessionState != null ? CreateSessionStateSnapshot() : null;
+            SessionState sessionSnapshot = shouldSaveSession ? CreateSessionStateSnapshot() : null;
             string sessionPath = _sessionState?.DefaultSessionPath;
 
             Dispose();
 
-            try
+            if (shouldSavePlaylist)
             {
-                // Выполнение в пуле потоков предотвращает deadlock UI-потока при любом адаптере IPlaylistStorageService.
-                Task.Run(() => _playlistStorage.SaveAsync(snapshot, defaultPath))
-                    .GetAwaiter()
-                    .GetResult();
-            }
-            catch (Exception ex)
-            {
-                _errorLog?.LogError("PlaylistIO", "Ошибка сохранения плейлиста при закрытии приложения.", ex);
-                _dialogService.ShowWarning(ex.Message);
+                try
+                {
+                    // Выполнение в пуле потоков предотвращает deadlock UI-потока при любом адаптере IPlaylistStorageService.
+                    Task.Run(() => _playlistStorage.SaveAsync(snapshot, defaultPath))
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                catch (Exception ex)
+                {
+                    _errorLog?.LogError("PlaylistIO", "Ошибка сохранения плейлиста при закрытии приложения.", ex);
+                    _dialogService.ShowWarning(ex.Message);
+                }
             }
 
-            if (_equalizerSettings != null)
+            if (shouldSaveEqualizer)
             {
                 try
                 {
@@ -1632,7 +1699,7 @@ namespace Task_3.ViewModels
                 }
             }
 
-            if (_sessionState != null)
+            if (shouldSaveSession)
             {
                 try
                 {
@@ -1873,6 +1940,7 @@ namespace Task_3.ViewModels
         /// </summary>
         public void UpdateWindowBounds(WindowBounds bounds)
         {
+            _hasUserModifiedWindowBounds = true;
             _windowBounds = bounds?.Normalize();
         }
 
@@ -2107,11 +2175,13 @@ namespace Task_3.ViewModels
         }
 
         private bool CanEditSelectedTrackTags() =>
+            !_isEditingTags &&
             SelectedTrackCount == 1 &&
             SelectedTrack != null &&
             _metadataService.IsSupportedAudioFile(SelectedTrack.Path);
 
         private bool CanEditCurrentTrackTags() =>
+            !_isEditingTags &&
             _session.CurrentTrack != null &&
             _metadataService.IsSupportedAudioFile(_session.CurrentTrack.Path);
 
@@ -2121,9 +2191,25 @@ namespace Task_3.ViewModels
 
         private async Task EditTrackTagsAsync(TrackItem targetTrack)
         {
-            if (_disposed || targetTrack == null || string.IsNullOrWhiteSpace(targetTrack.Path))
+            if (_disposed || _isEditingTags || targetTrack == null || string.IsNullOrWhiteSpace(targetTrack.Path))
                 return;
 
+            _isEditingTags = true;
+            RaiseCommandsCanExecuteChanged();
+            try
+            {
+                await EditTrackTagsCoreAsync(targetTrack);
+            }
+            finally
+            {
+                _isEditingTags = false;
+                if (!_disposed)
+                    RaiseCommandsCanExecuteChanged();
+            }
+        }
+
+        private async Task EditTrackTagsCoreAsync(TrackItem targetTrack)
+        {
             string initialAlbum = targetTrack.Album;
             string initialYear = targetTrack.Year;
             string initialGenre = targetTrack.Genre;
@@ -2175,8 +2261,9 @@ namespace Task_3.ViewModels
             bool isActiveFileLocked = _audioPlayer.HasMedia &&
                                       activeTrack != null &&
                                       AreSameCanonicalPath(activeTrack.Path, targetTrack.Path);
-            bool wasPlaying = isActiveFileLocked && _session.IsPlaying;
             double savedPositionSeconds = 0.0;
+
+            _audioPlayer.ReleaseInactiveFileLocks();
 
             if (isActiveFileLocked)
             {
@@ -2208,12 +2295,21 @@ namespace Task_3.ViewModels
                     {
                         if (!_disposed && ReferenceEquals(_session.CurrentTrack, activeTrack))
                         {
-                            _pendingRestorePositionSeconds = savedPositionSeconds > 0.0
-                                ? (double?)savedPositionSeconds
-                                : null;
-                            _audioPlayer.Load(activeTrack.Path);
-                            if (_audioPlayer.HasMedia && wasPlaying)
-                                _audioPlayer.Play();
+                            PlaybackState liveState = _session.State;
+                            if (liveState == PlaybackState.Stopped)
+                            {
+                                _pendingRestorePositionSeconds = null;
+                                _audioPlayer.Load(activeTrack.Path);
+                            }
+                            else
+                            {
+                                _pendingRestorePositionSeconds = savedPositionSeconds > 0.0
+                                    ? (double?)savedPositionSeconds
+                                    : null;
+                                _audioPlayer.Load(activeTrack.Path);
+                                if (_audioPlayer.HasMedia && liveState == PlaybackState.Playing)
+                                    _audioPlayer.Play();
+                            }
                         }
                     }
                     finally
@@ -2446,6 +2542,21 @@ namespace Task_3.ViewModels
         private void ApplyTransition(PlaybackTransition transition, double? restorePositionSeconds = null)
         {
             if (transition == null) return;
+
+            if (_isReloadingActiveTrackForTagEdit)
+            {
+                if (transition.ShouldStop)
+                {
+                    _pendingRestorePositionSeconds = null;
+                    _crossfadeTriggeredForCurrentPlay = false;
+                    _isDraggingProgress = false;
+                    _seekTrack = null;
+                    ResetProgressDisplay();
+                }
+
+                NotifyPlaybackStateChanged();
+                return;
+            }
 
             if (transition.ClearSource)
             {
@@ -2946,31 +3057,7 @@ namespace Task_3.ViewModels
 
         private void RaiseCommandsCanExecuteChanged()
         {
-            (PlayCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (PauseCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (TogglePlayPauseCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (StopCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (NextCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (PreviousCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SeekForwardCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SeekBackwardCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (PlaySelectedCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SelectAllCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (ClearSearchCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (MoveSelectedTracksUpCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (MoveSelectedTracksDownCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SortByTitleCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SortByArtistCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SortByAlbumCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SortByDurationCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (SortByPathCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (ReversePlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (RemoveDuplicatesCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (RemoveSelectedTrackCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (ClearPlaylistCommand as RelayCommand)?.RaiseCanExecuteChanged();
-            (EditSelectedTrackTagsCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
-            (EditCurrentTrackTagsCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
-            (SavePlaylistCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+            CommandManager.InvalidateRequerySuggested();
         }
 
         private void AudioPlayer_MediaOpened(object sender, EventArgs e)
@@ -3016,55 +3103,61 @@ namespace Task_3.ViewModels
 
         private void AudioPlayer_MediaEnded(object sender, EventArgs e)
         {
-            if (_disposed) return;
+            if (_disposed || !_session.IsPlaying) return;
 
             _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
             _seekTrack = null;
 
-            if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+            if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack ||
+                (_sleepTimerFadeTriggered && _sleepTimerMode == SleepTimerMode.Countdown))
             {
                 ExecuteSleepTimerExpiration(fromTrackEnd: true);
                 return;
             }
 
-            int maxAttempts = Math.Max(1, _playList.Tracks.Count);
-            var attemptedTracks = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            IReadOnlyList<TrackItem> candidates = _session.GetAutoAdvanceCandidates();
+            if (candidates.Count == 0)
+            {
+                ApplyTransition(_session.HandleMediaEnded());
+                return;
+            }
 
             _isAutoAdvancing = true;
             _lastAutoAdvanceError = null;
             try
             {
-                for (int attempt = 0; attempt < maxAttempts; attempt++)
+                for (int i = 0; i < candidates.Count; i++)
                 {
-                    PlaybackTransition transition = _session.HandleMediaEnded();
-                    if (transition == null)
-                        return;
+                    TrackItem candidate = candidates[i];
+                    if (candidate == null || _playList.IndexOf(candidate) < 0)
+                        continue;
 
-                    if (!transition.ShouldPlay || transition.Track == null)
-                    {
-                        ApplyTransition(transition);
-                        if (!string.IsNullOrWhiteSpace(_lastAutoAdvanceError))
-                            StatusText = string.Format(Resources.StatusTrackErrorFormat, _lastAutoAdvanceError);
-                        return;
-                    }
+                    _autoAdvancingCandidateTrack = candidate;
+                    _crossfadeTriggeredForCurrentPlay = false;
+                    ProgressMaximum = 0;
+                    ResetProgressDisplay();
 
-                    if (!attemptedTracks.Add(transition.Track))
-                    {
-                        _session.HandleMediaFailed();
-                        ResetTrackDisplay();
-                        if (!string.IsNullOrWhiteSpace(_lastAutoAdvanceError))
-                            StatusText = string.Format(Resources.StatusTrackErrorFormat, _lastAutoAdvanceError);
-                        NotifyPlaybackStateChanged();
-                        return;
-                    }
+                    _audioPlayer.Load(candidate.Path);
+                    if (!_audioPlayer.HasMedia)
+                        continue;
 
-                    ApplyTransition(transition);
+                    _session.CommitAutoAdvance(candidate);
+                    _autoAdvancingCandidateTrack = null;
+
+                    UpdateTrackDisplay(candidate);
+                    _audioPlayer.Play();
 
                     if (_audioPlayer.HasMedia && _session.IsPlaying)
+                    {
+                        NotifyTrackChangeIfNeeded(candidate);
+                        NotifyPlaybackStateChanged();
+                        ScrollToTrackRequested?.Invoke(this, candidate);
                         return;
+                    }
                 }
 
+                _autoAdvancingCandidateTrack = null;
                 _session.HandleMediaFailed();
                 ResetTrackDisplay();
                 if (!string.IsNullOrWhiteSpace(_lastAutoAdvanceError))
@@ -3074,6 +3167,7 @@ namespace Task_3.ViewModels
             finally
             {
                 _isAutoAdvancing = false;
+                _autoAdvancingCandidateTrack = null;
                 _lastAutoAdvanceError = null;
             }
         }
@@ -3091,13 +3185,10 @@ namespace Task_3.ViewModels
                 ExecuteSleepTimerExpiration(fromTrackEnd: true);
                 return;
             }
-            _lastNotifiedTrack = null;
-            _session.HandleMediaFailed();
-            ProgressMaximum = 0;
-            ResetProgressDisplay();
 
-            string trackContext = _session.CurrentTrack != null
-                ? $"{_session.CurrentTrack.DisplayTitle} ({_session.CurrentTrack.Path}): {e.Message}"
+            TrackItem failedTrack = _autoAdvancingCandidateTrack ?? _session.CurrentTrack;
+            string trackContext = failedTrack != null
+                ? $"{failedTrack.DisplayTitle} ({failedTrack.Path}): {e.Message}"
                 : e.Message;
             _errorLog?.LogError("MediaFailed", trackContext);
 
@@ -3108,6 +3199,11 @@ namespace Task_3.ViewModels
                 NotifyPlaybackStateChanged();
                 return;
             }
+
+            _lastNotifiedTrack = null;
+            _session.HandleMediaFailed();
+            ProgressMaximum = 0;
+            ResetProgressDisplay();
 
             StatusText = Resources.StatusNotPlaying;
             NotifyPlaybackStateChanged();
@@ -3252,9 +3348,7 @@ namespace Task_3.ViewModels
             if (AreSameSequence(_filteredTracks, desired))
                 return;
 
-            _filteredTracks.Clear();
-            foreach (TrackItem item in desired)
-                _filteredTracks.Add(item);
+            _filteredTracks.ReplaceAll(desired);
         }
 
         private static bool MatchesSearchQuery(TrackItem track, string trimmedQuery)

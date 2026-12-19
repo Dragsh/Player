@@ -87,6 +87,7 @@ namespace Task_3.Properties {
         public static string MuteButtonToolTipUnmuted => ResourceManager.GetString(nameof(MuteButtonToolTipUnmuted), resourceCulture);
         public static string NoDuplicatesFoundMessage => ResourceManager.GetString(nameof(NoDuplicatesFoundMessage), resourceCulture);
         public static string OpenPlaylistDialogTitle => ResourceManager.GetString(nameof(OpenPlaylistDialogTitle), resourceCulture);
+        public static string PickFolderDialogTitle => ResourceManager.GetString(nameof(PickFolderDialogTitle), resourceCulture);
         public static string PlaylistFilesDialogFilter => ResourceManager.GetString(nameof(PlaylistFilesDialogFilter), resourceCulture);
         public static string PlaylistHeaderDefault => ResourceManager.GetString(nameof(PlaylistHeaderDefault), resourceCulture);
         public static string PlaylistHeaderFilteredFormat => ResourceManager.GetString(nameof(PlaylistHeaderFilteredFormat), resourceCulture);
@@ -141,6 +142,8 @@ namespace Task_3.Properties {
         public static string TrayMenuTrackNotifications => ResourceManager.GetString(nameof(TrayMenuTrackNotifications), resourceCulture);
         public static string TrayNotificationNowPlayingTitle => ResourceManager.GetString(nameof(TrayNotificationNowPlayingTitle), resourceCulture);
         public static string TrayOptionsToolTip => ResourceManager.GetString(nameof(TrayOptionsToolTip), resourceCulture);
+        public static string UnhandledErrorMessageFormat => ResourceManager.GetString(nameof(UnhandledErrorMessageFormat), resourceCulture);
+        public static string UnhandledErrorTitle => ResourceManager.GetString(nameof(UnhandledErrorTitle), resourceCulture);
         public static string VisualizerModeLevelToolTip => ResourceManager.GetString(nameof(VisualizerModeLevelToolTip), resourceCulture);
         public static string VisualizerModeOffLabel => ResourceManager.GetString(nameof(VisualizerModeOffLabel), resourceCulture);
         public static string VisualizerModeOffToolTip => ResourceManager.GetString(nameof(VisualizerModeOffToolTip), resourceCulture);
