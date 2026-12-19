@@ -18,8 +18,14 @@ namespace Task_4.Views
             InitializeComponent();
             DataContext = _viewModel;
             _viewModel.CloseRequested += ViewModel_CloseRequested;
+            SourceInitialized += InputPromptWindow_SourceInitialized;
             Loaded += InputPromptWindow_Loaded;
             Closed += InputPromptWindow_Closed;
+        }
+
+        private void InputPromptWindow_SourceInitialized(object sender, EventArgs e)
+        {
+            NativeWindowThemeHelper.ApplyWindowTheme(this, ThemeManager.CurrentTheme == Models.AppTheme.Dark);
         }
 
         private void InputPromptWindow_Loaded(object sender, RoutedEventArgs e)
@@ -43,6 +49,7 @@ namespace Task_4.Views
         private void InputPromptWindow_Closed(object sender, EventArgs e)
         {
             _viewModel.CloseRequested -= ViewModel_CloseRequested;
+            SourceInitialized -= InputPromptWindow_SourceInitialized;
             Loaded -= InputPromptWindow_Loaded;
             Closed -= InputPromptWindow_Closed;
         }

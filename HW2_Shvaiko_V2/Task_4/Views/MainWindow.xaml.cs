@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 using Task_4.Models;
 using Task_4.ViewModels;
@@ -14,20 +16,31 @@ using Task_4.ViewModels;
 namespace Task_4.Views
 {
     /// <summary>
-    /// View-слой главного окна: транслирует UI-жесты (Drag&amp;Drop, перемотка, бегущая строка) в команды ViewModel.
+    /// View-слой главного окна: транслирует UI-жесты (Drag&amp;Drop, перемотка, бегущая строка) в команды ViewModel,
+    /// управляет WindowChrome/DWM, 60+ FPS циклом визуализатора и XAML-анимациями.
     /// </summary>
     public partial class MainWindow : Window
     {
         private const double MarqueeSpeedPixelsPerSecond = 45.0;
         private const double MinMarqueeDurationSeconds = 6.0;
+        private const double MarqueeOverflowTolerance = 2.0;
+        private const double MarqueeStaticLeftOffset = 6.0;
         private const double NormalMinHeight = 400.0;
         private const double CompactMinHeight = 120.0;
-        private const int VisualizerFrameIntervalMs = 33;
+        private const int EqualizerExpandDurationMs = 220;
+        private const int EqualizerCollapseDurationMs = 200;
         private const string InternalTrackDragFormat = "Task_4.InternalTrackDrag";
 
+        private static readonly Brush MarqueeEdgeFadeMask = CreateMarqueeEdgeFadeMask();
+
         private readonly MainViewModel _viewModel;
-        private readonly DispatcherTimer _visualizerTimer;
+        private readonly Stopwatch _renderStopwatch = new Stopwatch();
         private readonly DispatcherTimer _sleepTimer;
+        private Storyboard _equalizerAnimationStoryboard;
+        private Storyboard _coverBreathingStoryboard;
+        private bool _isRenderingHooked;
+        private bool _isCoverBreathingActive;
+        private double _lastRenderTimestampSeconds;
         private bool _isSyncingSelection;
         private bool _restorePlaylistFocusOnNextSync;
         private double _expandedWindowHeight = 450.0;
@@ -44,6 +57,7 @@ namespace Task_4.Views
             InitializeComponent();
             DataContext = _viewModel;
             _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            _viewModel.Equalizer.PropertyChanged += Equalizer_PropertyChanged;
             _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested += ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
@@ -51,12 +65,6 @@ namespace Task_4.Views
             _viewModel.RestoreWindowRequested += ViewModel_RestoreWindowRequested;
             _viewModel.ToggleWindowActivationRequested += ViewModel_ToggleWindowActivationRequested;
             _viewModel.ExitRequested += ViewModel_ExitRequested;
-
-            _visualizerTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
-            {
-                Interval = TimeSpan.FromMilliseconds(VisualizerFrameIntervalMs)
-            };
-            _visualizerTimer.Tick += VisualizerTimer_Tick;
 
             _sleepTimer = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher)
             {
@@ -75,7 +83,9 @@ namespace Task_4.Views
             if (_viewModel.IsCompactMode)
                 ApplyCompactMode(true);
 
-            SyncVisualizerTimerState();
+            ApplyEqualizerExpandedState(_viewModel.Equalizer.IsExpanded, animate: false);
+            UpdateWindowChromeState();
+            SyncVisualizerRenderLoop();
 
             // Регистрируем с handledEventsToo=true, т.к. WPF Slider при IsMoveToPointEnabled=True
             // перехватывает PreviewMouseLeftButtonDown и выставляет e.Handled = true ещё до instance-обработчиков.
@@ -85,11 +95,21 @@ namespace Task_4.Views
                 handledEventsToo: true);
         }
 
+        private void Window_SourceInitialized(object sender, EventArgs e)
+        {
+            NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
+            UpdateWindowChromeState();
+        }
+
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             UpdateMarqueeAnimation();
             await _viewModel.InitializeAsync();
-            SyncVisualizerTimerState();
+            NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
+            ApplyEqualizerExpandedState(_viewModel.Equalizer.IsExpanded, animate: false);
+            UpdateWindowChromeState();
+            UpdateMarqueeAnimation();
+            SyncVisualizerRenderLoop();
         }
 
         private void Window_StateChanged(object sender, EventArgs e)
@@ -104,16 +124,20 @@ namespace Task_4.Views
                 return;
             }
 
-            SyncVisualizerTimerState();
+            UpdateWindowChromeState();
+            SyncVisualizerRenderLoop();
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
-            _visualizerTimer.Stop();
-            _visualizerTimer.Tick -= VisualizerTimer_Tick;
+            DetachVisualizerRenderLoop();
+            StopCoverArtBreathingGlow();
+            _equalizerAnimationStoryboard?.Stop(this);
+            _equalizerAnimationStoryboard = null;
             _sleepTimer.Stop();
             _sleepTimer.Tick -= SleepTimer_Tick;
             _viewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            _viewModel.Equalizer.PropertyChanged -= Equalizer_PropertyChanged;
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
             _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
@@ -132,6 +156,53 @@ namespace Task_4.Views
             }
 
             _viewModel.Shutdown();
+        }
+
+        private void BtnMinimize_Click(object sender, RoutedEventArgs e)
+        {
+            WindowState = WindowState.Minimized;
+        }
+
+        private void BtnMaximizeRestore_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isCompactApplied)
+                return;
+
+            WindowState = WindowState == WindowState.Maximized
+                ? WindowState.Normal
+                : WindowState.Maximized;
+        }
+
+        private void BtnClose_Click(object sender, RoutedEventArgs e)
+        {
+            Close();
+        }
+
+        private void UpdateWindowChromeState()
+        {
+            bool isMaximized = WindowState == WindowState.Maximized;
+
+            if (WindowChromeRootBorder != null)
+            {
+                WindowChromeRootBorder.Padding = isMaximized
+                    ? NativeWindowThemeHelper.GetMaximizedWindowPadding(this)
+                    : new Thickness(0);
+                WindowChromeRootBorder.BorderThickness = isMaximized
+                    ? new Thickness(0)
+                    : new Thickness(1);
+            }
+
+            if (MaximizeGlyph != null && RestoreGlyph != null)
+            {
+                MaximizeGlyph.Visibility = isMaximized ? Visibility.Collapsed : Visibility.Visible;
+                RestoreGlyph.Visibility = isMaximized ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            if (BtnMaximizeRestore != null)
+            {
+                BtnMaximizeRestore.ToolTip = isMaximized ? "Восстановить" : "Развернуть";
+                BtnMaximizeRestore.IsEnabled = !_isCompactApplied;
+            }
         }
 
         private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -454,6 +525,16 @@ namespace Task_4.Views
             if (canvasWidth <= 0 || textWidth <= 0)
                 return;
 
+            // Короткое название трека держим ровно и статично без прокрутки и маски краёв.
+            if (textWidth <= canvasWidth + MarqueeOverflowTolerance)
+            {
+                TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
+                Canvas.SetLeft(TxbTrekInfo, MarqueeStaticLeftOffset);
+                MarqueeCanvas.OpacityMask = null;
+                return;
+            }
+
+            MarqueeCanvas.OpacityMask = MarqueeEdgeFadeMask;
             double distance = canvasWidth + textWidth;
             double durationSeconds = Math.Max(MinMarqueeDurationSeconds, distance / MarqueeSpeedPixelsPerSecond);
 
@@ -466,6 +547,116 @@ namespace Task_4.Views
             };
 
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, animation);
+        }
+
+        private static Brush CreateMarqueeEdgeFadeMask()
+        {
+            var mask = new LinearGradientBrush
+            {
+                StartPoint = new Point(0, 0.5),
+                EndPoint = new Point(1, 0.5)
+            };
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 0.0));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(255, 255, 255, 255), 0.08));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(255, 255, 255, 255), 0.92));
+            mask.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), 1.0));
+            mask.Freeze();
+            return mask;
+        }
+
+        private void Equalizer_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(EqualizerViewModel.IsExpanded))
+                ApplyEqualizerExpandedState(_viewModel.Equalizer.IsExpanded, animate: true);
+        }
+
+        private void ApplyEqualizerExpandedState(bool isExpanded, bool animate)
+        {
+            if (EqualizerBody == null || EqualizerBodyScale == null || EqualizerChevronRotate == null)
+                return;
+
+            if (_equalizerAnimationStoryboard != null)
+            {
+                _equalizerAnimationStoryboard.Stop(this);
+                _equalizerAnimationStoryboard = null;
+            }
+
+            if (!animate)
+            {
+                EqualizerBodyScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                EqualizerBody.BeginAnimation(UIElement.OpacityProperty, null);
+                EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+
+                EqualizerBody.Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed;
+                EqualizerBodyScale.ScaleY = isExpanded ? 1.0 : 0.0;
+                EqualizerBody.Opacity = isExpanded ? 1.0 : 0.0;
+                EqualizerChevronRotate.Angle = isExpanded ? 90.0 : 0.0;
+                return;
+            }
+
+            if (isExpanded)
+            {
+                EqualizerBody.Visibility = Visibility.Visible;
+
+                var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                var duration = TimeSpan.FromMilliseconds(EqualizerExpandDurationMs);
+                var storyboard = new Storyboard();
+
+                var scaleAnim = new DoubleAnimation(1.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(scaleAnim, EqualizerBodyScale);
+                Storyboard.SetTargetProperty(scaleAnim, new PropertyPath(ScaleTransform.ScaleYProperty));
+                storyboard.Children.Add(scaleAnim);
+
+                var opacityAnim = new DoubleAnimation(1.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(opacityAnim, EqualizerBody);
+                Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(UIElement.OpacityProperty));
+                storyboard.Children.Add(opacityAnim);
+
+                var chevronAnim = new DoubleAnimation(90.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(chevronAnim, EqualizerChevronRotate);
+                Storyboard.SetTargetProperty(chevronAnim, new PropertyPath(RotateTransform.AngleProperty));
+                storyboard.Children.Add(chevronAnim);
+
+                _equalizerAnimationStoryboard = storyboard;
+                storyboard.Begin(this, isControllable: true);
+            }
+            else
+            {
+                if (EqualizerBody.Visibility == Visibility.Collapsed)
+                {
+                    EqualizerChevronRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                    EqualizerChevronRotate.Angle = 0.0;
+                    return;
+                }
+
+                var ease = new CubicEase { EasingMode = EasingMode.EaseInOut };
+                var duration = TimeSpan.FromMilliseconds(EqualizerCollapseDurationMs);
+                var storyboard = new Storyboard();
+
+                var scaleAnim = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(scaleAnim, EqualizerBodyScale);
+                Storyboard.SetTargetProperty(scaleAnim, new PropertyPath(ScaleTransform.ScaleYProperty));
+                storyboard.Children.Add(scaleAnim);
+
+                var opacityAnim = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(opacityAnim, EqualizerBody);
+                Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(UIElement.OpacityProperty));
+                storyboard.Children.Add(opacityAnim);
+
+                var chevronAnim = new DoubleAnimation(0.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(chevronAnim, EqualizerChevronRotate);
+                Storyboard.SetTargetProperty(chevronAnim, new PropertyPath(RotateTransform.AngleProperty));
+                storyboard.Children.Add(chevronAnim);
+
+                storyboard.Completed += (_, __) =>
+                {
+                    if (!_viewModel.Equalizer.IsExpanded)
+                        EqualizerBody.Visibility = Visibility.Collapsed;
+                };
+
+                _equalizerAnimationStoryboard = storyboard;
+                storyboard.Begin(this, isControllable: true);
+            }
         }
 
         private void FocusPlaylistSearch()
@@ -576,7 +767,7 @@ namespace Task_4.Views
                 Hide();
 
             _viewModel.SetWindowHiddenToTray(true);
-            SyncVisualizerTimerState();
+            SyncVisualizerRenderLoop();
         }
 
         private void RestoreWindowFromTray()
@@ -594,7 +785,8 @@ namespace Task_4.Views
 
             _viewModel.SetWindowHiddenToTray(false);
             Activate();
-            SyncVisualizerTimerState();
+            UpdateWindowChromeState();
+            SyncVisualizerRenderLoop();
         }
 
         private void TxbPlaylistSearch_KeyDown(object sender, KeyEventArgs e)
@@ -780,16 +972,29 @@ namespace Task_4.Views
         private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(MainViewModel.Theme))
+            {
                 ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
+                NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
+            }
             else if (e.PropertyName == nameof(MainViewModel.IsCompactMode))
+            {
                 ApplyCompactMode(_viewModel.IsCompactMode);
+            }
             else if (e.PropertyName == nameof(MainViewModel.IsPlaying) ||
                      e.PropertyName == nameof(MainViewModel.PlaybackState) ||
                      e.PropertyName == nameof(MainViewModel.VisualizerMode))
-                SyncVisualizerTimerState();
+            {
+                SyncVisualizerRenderLoop();
+            }
+            else if (e.PropertyName == nameof(MainViewModel.TrackInfoText))
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateMarqueeAnimation));
+            }
             else if (e.PropertyName == nameof(MainViewModel.SleepTimerMode) ||
                      e.PropertyName == nameof(MainViewModel.IsSleepTimerCountdown))
+            {
                 SyncSleepTimerState();
+            }
         }
 
         private void VisualizerBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -799,46 +1004,174 @@ namespace Task_4.Views
             e.Handled = true;
         }
 
-        private void VisualizerTimer_Tick(object sender, EventArgs e)
+        private void CompositionTarget_Rendering(object sender, EventArgs e)
         {
             if (WindowState == WindowState.Minimized ||
                 _viewModel.IsWindowHiddenToTray ||
                 _viewModel.VisualizerMode == VisualizerMode.Off)
             {
-                _visualizerTimer.Stop();
+                DetachVisualizerRenderLoop();
+                SyncCoverArtFallbackGlow();
                 return;
             }
 
+            double now = _renderStopwatch.Elapsed.TotalSeconds;
+            double dt = _lastRenderTimestampSeconds > 0.0
+                ? now - _lastRenderTimestampSeconds
+                : (1.0 / 60.0);
+
+            if (dt < 0.001)
+                return;
+
+            _lastRenderTimestampSeconds = now;
+
             AudioSpectrumSnapshot snapshot = _viewModel.CaptureVisualizerSnapshot();
-            bool hasEnergy = SpectrumVisualizer.UpdateFrame(snapshot, _viewModel.IsPlaying);
+            bool hasEnergy = SpectrumVisualizer.UpdateFrame(snapshot, _viewModel.IsPlaying, dt);
+            UpdateReactiveCoverArtGlow(SpectrumVisualizer.CurrentBassEnergy, _viewModel.IsPlaying);
+
             if (!_viewModel.IsPlaying && !hasEnergy)
-                _visualizerTimer.Stop();
+            {
+                ResetCoverArtGlowImmediate();
+                DetachVisualizerRenderLoop();
+            }
         }
 
-        private void SyncVisualizerTimerState()
+        private void SyncVisualizerRenderLoop()
         {
             if (WindowState == WindowState.Minimized || _viewModel.IsWindowHiddenToTray)
             {
-                _visualizerTimer.Stop();
+                DetachVisualizerRenderLoop();
+                StopCoverArtBreathingGlow();
                 return;
             }
 
             if (_viewModel.VisualizerMode == VisualizerMode.Off)
             {
-                _visualizerTimer.Stop();
+                DetachVisualizerRenderLoop();
                 SpectrumVisualizer.Reset();
+                SyncCoverArtFallbackGlow();
                 return;
             }
 
+            StopCoverArtBreathingGlow();
+
             if (_viewModel.IsPlaying || SpectrumVisualizer.HasActiveEnergy)
             {
-                if (!_visualizerTimer.IsEnabled)
-                    _visualizerTimer.Start();
+                AttachVisualizerRenderLoop();
             }
             else
             {
-                _visualizerTimer.Stop();
+                DetachVisualizerRenderLoop();
+                ResetCoverArtGlowImmediate();
             }
+        }
+
+        private void AttachVisualizerRenderLoop()
+        {
+            if (_isRenderingHooked)
+                return;
+
+            _renderStopwatch.Restart();
+            _lastRenderTimestampSeconds = 0.0;
+            CompositionTarget.Rendering += CompositionTarget_Rendering;
+            _isRenderingHooked = true;
+        }
+
+        private void DetachVisualizerRenderLoop()
+        {
+            if (!_isRenderingHooked)
+                return;
+
+            CompositionTarget.Rendering -= CompositionTarget_Rendering;
+            _renderStopwatch.Stop();
+            _lastRenderTimestampSeconds = 0.0;
+            _isRenderingHooked = false;
+        }
+
+        private void UpdateReactiveCoverArtGlow(float bassEnergy, bool isPlaying)
+        {
+            if (CoverArtGlowEffect == null)
+                return;
+
+            if (!isPlaying && bassEnergy <= 0.002f)
+            {
+                ResetCoverArtGlowImmediate();
+                return;
+            }
+
+            double clampedBass = Math.Max(0.0, Math.Min(1.0, bassEnergy));
+            double baseOpacity = isPlaying ? 0.22 : 0.0;
+            CoverArtGlowEffect.Opacity = Math.Min(0.85, baseOpacity + clampedBass * 0.63);
+            CoverArtGlowEffect.BlurRadius = isPlaying
+                ? 6.0 + clampedBass * 14.0
+                : clampedBass * 14.0;
+        }
+
+        private void SyncCoverArtFallbackGlow()
+        {
+            if (CoverArtGlowEffect == null)
+                return;
+
+            if (_viewModel.IsPlaying &&
+                _viewModel.VisualizerMode == VisualizerMode.Off &&
+                WindowState != WindowState.Minimized &&
+                !_viewModel.IsWindowHiddenToTray)
+            {
+                if (_isCoverBreathingActive)
+                    return;
+
+                var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+                var duration = TimeSpan.FromSeconds(1.4);
+                var storyboard = new Storyboard
+                {
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever
+                };
+
+                var opacityAnim = new DoubleAnimation(0.24, 0.56, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(opacityAnim, CoverArtGlowEffect);
+                Storyboard.SetTargetProperty(opacityAnim, new PropertyPath(DropShadowEffect.OpacityProperty));
+                storyboard.Children.Add(opacityAnim);
+
+                var blurAnim = new DoubleAnimation(7.0, 14.0, duration) { EasingFunction = ease };
+                Storyboard.SetTarget(blurAnim, CoverArtGlowEffect);
+                Storyboard.SetTargetProperty(blurAnim, new PropertyPath(DropShadowEffect.BlurRadiusProperty));
+                storyboard.Children.Add(blurAnim);
+
+                _coverBreathingStoryboard = storyboard;
+                _isCoverBreathingActive = true;
+                storyboard.Begin(this, isControllable: true);
+            }
+            else
+            {
+                StopCoverArtBreathingGlow();
+                ResetCoverArtGlowImmediate();
+            }
+        }
+
+        private void StopCoverArtBreathingGlow()
+        {
+            if (!_isCoverBreathingActive)
+                return;
+
+            _coverBreathingStoryboard?.Stop(this);
+            _coverBreathingStoryboard = null;
+            _isCoverBreathingActive = false;
+
+            if (CoverArtGlowEffect != null)
+            {
+                CoverArtGlowEffect.BeginAnimation(DropShadowEffect.OpacityProperty, null);
+                CoverArtGlowEffect.BeginAnimation(DropShadowEffect.BlurRadiusProperty, null);
+            }
+        }
+
+        private void ResetCoverArtGlowImmediate()
+        {
+            if (CoverArtGlowEffect == null)
+                return;
+
+            CoverArtGlowEffect.Opacity = 0.0;
+            CoverArtGlowEffect.BlurRadius = 0.0;
         }
 
         private void ApplyCompactMode(bool isCompact)
@@ -883,6 +1216,8 @@ namespace Task_4.Views
                 Height = Math.Max(NormalMinHeight, _expandedWindowHeight);
                 _isCompactApplied = false;
             }
+
+            UpdateWindowChromeState();
         }
 
         private void ViewModel_WindowBoundsRestored(object sender, WindowBounds bounds)

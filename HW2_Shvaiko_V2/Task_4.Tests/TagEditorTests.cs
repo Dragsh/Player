@@ -434,7 +434,8 @@ namespace Task_4.Tests
                     var txbError = (TextBlock)editorWindow.FindName("TxbValidationError");
                     var btnSave = (Button)editorWindow.FindName("BtnSaveTags");
 
-                    Assert.AreEqual(Color.FromRgb(0x13, 0x17, 0x20), ((SolidColorBrush)editorWindow.Background).Color);
+                    var darkDict = new ResourceDictionary { Source = ThemeManager.GetThemeUri(AppTheme.Dark) };
+                    Assert.AreEqual(((SolidColorBrush)darkDict["WindowBackgroundBrush"]).Color, ((SolidColorBrush)editorWindow.Background).Color);
                     Assert.AreEqual("Demo Title", txbTitle.Text);
                     Assert.AreEqual("Demo Artist", txbArtist.Text);
                     Assert.AreEqual("Demo Album", txbAlbum.Text);

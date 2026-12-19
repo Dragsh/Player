@@ -1,58 +1,76 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- Современная тёмная тема Winamp (графит + неоновый изумруд/циан OLED) -->
-    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FF131720"/>
-    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#FF191F2C"/>
-    <SolidColorBrush x:Key="HeaderBorderBrush" Color="#FF283246"/>
-    <SolidColorBrush x:Key="PanelBackgroundBrush" Color="#FF1B212E"/>
-    <SolidColorBrush x:Key="SurfaceBackgroundBrush" Color="#FF161B26"/>
-    <SolidColorBrush x:Key="ListBackgroundBrush" Color="#FF10141C"/>
-    <SolidColorBrush x:Key="CoverPlaceholderBackgroundBrush" Color="#FF232B3B"/>
-    <SolidColorBrush x:Key="CoverBorderBrush" Color="#FF374359"/>
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+                    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                    mc:Ignorable="po">
+    <!-- Современная тёмная тема Winamp (глубокий графит + неоновый изумруд/циан OLED + глубина слоёв) -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#FF0D1118"/>
+    <SolidColorBrush x:Key="WindowBorderBrush" Color="#FF2A364B"/>
+    <SolidColorBrush x:Key="HeaderBackgroundBrush" Color="#FF131924"/>
+    <SolidColorBrush x:Key="HeaderBorderBrush" Color="#FF263248"/>
+    <LinearGradientBrush x:Key="PanelBackgroundBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#FF1D2535" Offset="0.0"/>
+        <GradientStop Color="#FF161D2A" Offset="1.0"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="SurfaceBackgroundBrush" Color="#FF141B27"/>
+    <SolidColorBrush x:Key="ListBackgroundBrush" Color="#FF0E131C"/>
+    <SolidColorBrush x:Key="CoverPlaceholderBackgroundBrush" Color="#FF1E2738"/>
+    <SolidColorBrush x:Key="CoverBorderBrush" Color="#FF384760"/>
+    <SolidColorBrush x:Key="CoverPlayingBorderBrush" Color="#FF38BDF8"/>
+    <SolidColorBrush x:Key="CardHighlightBrush" Color="#18FFFFFF"/>
 
-    <SolidColorBrush x:Key="DisplayBackgroundBrush" Color="#FF080C10"/>
-    <SolidColorBrush x:Key="DisplayBorderBrush" Color="#FF2B435E"/>
-    <SolidColorBrush x:Key="DisplayTimeForegroundBrush" Color="#FF00FF7F"/>
-    <SolidColorBrush x:Key="DisplayMarqueeForegroundBrush" Color="#FF34E89E"/>
+    <SolidColorBrush x:Key="VersionBadgeBackgroundBrush" Color="#FF1B2435"/>
+    <SolidColorBrush x:Key="VersionBadgeBorderBrush" Color="#FF2E3D56"/>
+    <SolidColorBrush x:Key="WindowCaptionButtonHoverBrush" Color="#FF243045"/>
+    <SolidColorBrush x:Key="WindowCaptionButtonPressedBrush" Color="#FF1C273A"/>
+    <SolidColorBrush x:Key="WindowCloseButtonHoverBrush" Color="#FFE81123"/>
+    <SolidColorBrush x:Key="WindowCloseButtonPressedBrush" Color="#FFB80E1C"/>
+    <SolidColorBrush x:Key="WindowCloseButtonHoverForegroundBrush" Color="#FFFFFFFF"/>
 
-    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFE2E8F0"/>
-    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FF9FB0C7"/>
-    <SolidColorBrush x:Key="MutedTextBrush" Color="#FF7C8B9F"/>
-    <SolidColorBrush x:Key="SubtleHintTextBrush" Color="#FF6D7C91"/>
-    <SolidColorBrush x:Key="PlaceholderTextBrush" Color="#FF5F6E82"/>
+    <SolidColorBrush x:Key="DisplayBackgroundBrush" Color="#FF060A0E"/>
+    <SolidColorBrush x:Key="DisplayBorderBrush" Color="#FF27425E"/>
+    <SolidColorBrush x:Key="DisplayTimeForegroundBrush" Color="#FF00FF85"/>
+    <SolidColorBrush x:Key="DisplayMarqueeForegroundBrush" Color="#FF38F0A5"/>
+
+    <SolidColorBrush x:Key="PrimaryTextBrush" Color="#FFE8EEF5"/>
+    <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FFA6B8CE"/>
+    <SolidColorBrush x:Key="MutedTextBrush" Color="#FF8293A8"/>
+    <SolidColorBrush x:Key="SubtleHintTextBrush" Color="#FF708196"/>
+    <SolidColorBrush x:Key="PlaceholderTextBrush" Color="#FF627287"/>
 
     <SolidColorBrush x:Key="AccentBrush" Color="#FF0EA5E9"/>
     <SolidColorBrush x:Key="AccentHoverBrush" Color="#FF38BDF8"/>
     <SolidColorBrush x:Key="AccentPressedBrush" Color="#FF0284C7"/>
     <SolidColorBrush x:Key="AccentForegroundBrush" Color="#FF061019"/>
 
-    <SolidColorBrush x:Key="PanelBorderBrush" Color="#FF2C3648"/>
-    <SolidColorBrush x:Key="PlaylistBorderBrush" Color="#FF2C3648"/>
-    <SolidColorBrush x:Key="SeparatorBrush" Color="#FF2A3446"/>
+    <SolidColorBrush x:Key="PanelBorderBrush" Color="#FF2E3B52"/>
+    <SolidColorBrush x:Key="PlaylistBorderBrush" Color="#FF2E3B52"/>
+    <SolidColorBrush x:Key="SeparatorBrush" Color="#FF263246"/>
 
     <SolidColorBrush x:Key="IconButtonBackgroundBrush" Color="#00FFFFFF"/>
     <SolidColorBrush x:Key="IconButtonBorderBrush" Color="#00FFFFFF"/>
-    <SolidColorBrush x:Key="IconButtonHoverBackgroundBrush" Color="#FF273247"/>
+    <SolidColorBrush x:Key="IconButtonHoverBackgroundBrush" Color="#FF28344B"/>
     <SolidColorBrush x:Key="IconButtonHoverBorderBrush" Color="#FF38BDF8"/>
-    <SolidColorBrush x:Key="IconButtonForegroundBrush" Color="#FFE2E8F0"/>
+    <SolidColorBrush x:Key="IconButtonForegroundBrush" Color="#FFE8EEF5"/>
 
-    <SolidColorBrush x:Key="ActionButtonBackgroundBrush" Color="#FF232B3B"/>
-    <SolidColorBrush x:Key="ActionButtonBorderBrush" Color="#FF374359"/>
-    <SolidColorBrush x:Key="ActionButtonForegroundBrush" Color="#FFE2E8F0"/>
-    <SolidColorBrush x:Key="ActionButtonHoverBackgroundBrush" Color="#FF2F3A4F"/>
+    <SolidColorBrush x:Key="ActionButtonBackgroundBrush" Color="#FF222B3C"/>
+    <SolidColorBrush x:Key="ActionButtonBorderBrush" Color="#FF394860"/>
+    <SolidColorBrush x:Key="ActionButtonForegroundBrush" Color="#FFE8EEF5"/>
+    <SolidColorBrush x:Key="ActionButtonHoverBackgroundBrush" Color="#FF2E3B52"/>
     <SolidColorBrush x:Key="ActionButtonHoverBorderBrush" Color="#FF38BDF8"/>
-    <SolidColorBrush x:Key="ButtonPressedBackgroundBrush" Color="#FF1C2C42"/>
+    <SolidColorBrush x:Key="ButtonPressedBackgroundBrush" Color="#FF1A2B42"/>
 
-    <SolidColorBrush x:Key="ActiveToggleBackgroundBrush" Color="#FF1D3A57"/>
+    <SolidColorBrush x:Key="ActiveToggleBackgroundBrush" Color="#FF1B3B5A"/>
     <SolidColorBrush x:Key="ActiveToggleBorderBrush" Color="#FF38BDF8"/>
     <SolidColorBrush x:Key="MuteActiveBackgroundBrush" Color="#FF4A1D26"/>
     <SolidColorBrush x:Key="MuteActiveBorderBrush" Color="#FFEF4444"/>
-    <SolidColorBrush x:Key="MuteIconBrush" Color="#FFE2E8F0"/>
+    <SolidColorBrush x:Key="MuteIconBrush" Color="#FFE8EEF5"/>
 
     <SolidColorBrush x:Key="SliderAccentBrush" Color="#FF00E5FF"/>
-    <SolidColorBrush x:Key="SliderTrackBrush" Color="#FF2B3548"/>
+    <SolidColorBrush x:Key="SliderTrackBrush" Color="#FF2B374C"/>
     <SolidColorBrush x:Key="SliderFillBrush" Color="#FF00E5FF"/>
-    <SolidColorBrush x:Key="SliderThumbBrush" Color="#FFE2E8F0"/>
+    <SolidColorBrush x:Key="SliderThumbBrush" Color="#FFE8EEF5"/>
     <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="#FF00E5FF"/>
     <SolidColorBrush x:Key="SliderThumbHoverBrush" Color="#FFFFFFFF"/>
 
@@ -61,31 +79,46 @@
     <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FF475569"/>
     <SolidColorBrush x:Key="ScrollBarThumbPressedBrush" Color="#FF64748B"/>
 
-    <SolidColorBrush x:Key="CheckBoxBackgroundBrush" Color="#FF10141C"/>
+    <SolidColorBrush x:Key="CheckBoxBackgroundBrush" Color="#FF0E131C"/>
     <SolidColorBrush x:Key="CheckBoxBorderBrush" Color="#FF475569"/>
     <SolidColorBrush x:Key="CheckBoxCheckBrush" Color="#FF061019"/>
 
-    <SolidColorBrush x:Key="TrackPlayingForegroundBrush" Color="#FF34E89E"/>
+    <SolidColorBrush x:Key="TrackPlayingForegroundBrush" Color="#FF38F0A5"/>
 
-    <SolidColorBrush x:Key="CounterBackgroundBrush" Color="#FF080C10"/>
-    <SolidColorBrush x:Key="CounterForegroundBrush" Color="#FF00FF7F"/>
+    <SolidColorBrush x:Key="CounterBackgroundBrush" Color="#FF060A0E"/>
+    <SolidColorBrush x:Key="CounterForegroundBrush" Color="#FF00FF85"/>
 
-    <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#FF1B212E"/>
+    <SolidColorBrush x:Key="PopupBackgroundBrush" Color="#FF192130"/>
     <SolidColorBrush x:Key="PopupBorderBrush" Color="#FF38BDF8"/>
-    <SolidColorBrush x:Key="ContextMenuBackgroundBrush" Color="#FF1B212E"/>
-    <SolidColorBrush x:Key="ContextMenuBorderBrush" Color="#FF374359"/>
+    <SolidColorBrush x:Key="ContextMenuBackgroundBrush" Color="#FF192130"/>
+    <SolidColorBrush x:Key="ContextMenuBorderBrush" Color="#FF384760"/>
 
-    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FF10141C"/>
-    <SolidColorBrush x:Key="InputForegroundBrush" Color="#FFE2E8F0"/>
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#FF374359"/>
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FF0E131C"/>
+    <SolidColorBrush x:Key="InputForegroundBrush" Color="#FFE8EEF5"/>
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#FF384760"/>
 
-    <!-- Тёмная OLED-тема FFT-визуализатора (глубокий тёмный фон + неоновый градиент) -->
-    <SolidColorBrush x:Key="VisualizerBackgroundBrush" Color="#FF080C10"/>
-    <SolidColorBrush x:Key="VisualizerGridBrush" Color="#3432C875"/>
+    <!-- Эффекты глубины и свечения (замораживаемые Freezable-ресурсы + параметры для реактивной обложки) -->
+    <Color x:Key="CardDropShadowColor">#FF000000</Color>
+    <sys:Double x:Key="CardDropShadowOpacity">0.40</sys:Double>
+    <Color x:Key="DisplayTimeGlowColor">#FF00FF85</Color>
+    <sys:Double x:Key="DisplayTimeGlowOpacity">0.55</sys:Double>
+    <Color x:Key="TrackPlayingGlowColor">#FF34E89E</Color>
+    <sys:Double x:Key="TrackPlayingGlowOpacity">0.48</sys:Double>
+    <Color x:Key="CoverReactiveGlowColor">#FF00E5FF</Color>
+    <DropShadowEffect x:Key="CardDropShadowEffect" po:Freeze="True" Color="#FF000000" BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.40"/>
+    <DropShadowEffect x:Key="DisplayTimeGlowEffect" po:Freeze="True" Color="#FF00FF85" BlurRadius="10" ShadowDepth="0" Opacity="0.55"/>
+    <DropShadowEffect x:Key="TrackPlayingGlowEffect" po:Freeze="True" Color="#FF34E89E" BlurRadius="8" ShadowDepth="0" Opacity="0.48"/>
+    <DropShadowEffect x:Key="PlayButtonGlowEffect" po:Freeze="True" Color="#FF00E5FF" BlurRadius="12" ShadowDepth="0" Opacity="0.55"/>
+
+    <!-- Тёмная OLED-тема FFT-визуализатора (глубокий тёмный фон + неоновый градиент и bloom) -->
+    <SolidColorBrush x:Key="VisualizerBackgroundBrush" Color="#FF060A0E"/>
+    <SolidColorBrush x:Key="VisualizerGridBrush" Color="#3832C875"/>
     <SolidColorBrush x:Key="VisualizerPeakCapBrush" Color="#FFE8FFF0"/>
     <SolidColorBrush x:Key="VisualizerLabelBrush" Color="#FF68D391"/>
-    <SolidColorBrush x:Key="VisualizerSegmentMaskBrush" Color="#96080C10"/>
-    <SolidColorBrush x:Key="VisualizerMeterTrackBrush" Color="#701E293B"/>
+    <SolidColorBrush x:Key="VisualizerSegmentMaskBrush" Color="#96060A0E"/>
+    <SolidColorBrush x:Key="VisualizerMeterTrackBrush" Color="#741E293B"/>
+    <SolidColorBrush x:Key="VisualizerSpectrumGlowBrush" Color="#4800E676"/>
+    <SolidColorBrush x:Key="VisualizerFireSpectrumGlowBrush" Color="#52FF6D00"/>
     <LinearGradientBrush x:Key="VisualizerSpectrumBarBrush" StartPoint="0,1" EndPoint="0,0">
         <GradientStop Color="#FF00E676" Offset="0.0"/>
         <GradientStop Color="#FF76FF03" Offset="0.45"/>
@@ -111,12 +144,12 @@
         <GradientStop Color="#FFFFF59D" Offset="1.0"/>
     </LinearGradientBrush>
     <SolidColorBrush x:Key="VisualizerWaveTraceBrush" Color="#FF32EE78"/>
-    <SolidColorBrush x:Key="VisualizerWaveGlowBrush" Color="#5000E676"/>
+    <SolidColorBrush x:Key="VisualizerWaveGlowBrush" Color="#5C00E676"/>
     <SolidColorBrush x:Key="VisualizerFireWaveTraceBrush" Color="#FFFFC837"/>
-    <SolidColorBrush x:Key="VisualizerFireWaveGlowBrush" Color="#55FF5500"/>
+    <SolidColorBrush x:Key="VisualizerFireWaveGlowBrush" Color="#60FF5500"/>
 
     <SolidColorBrush x:Key="ListSelectionBackgroundBrush" Color="#FF1E3A5F"/>
     <SolidColorBrush x:Key="ListSelectionBorderBrush" Color="#FF38BDF8"/>
     <SolidColorBrush x:Key="ListInactiveSelectionBackgroundBrush" Color="#FF1F2B3D"/>
-    <SolidColorBrush x:Key="ListHoverBackgroundBrush" Color="#FF1A2230"/>
+    <SolidColorBrush x:Key="ListHoverBackgroundBrush" Color="#FF1A2333"/>
 </ResourceDictionary>

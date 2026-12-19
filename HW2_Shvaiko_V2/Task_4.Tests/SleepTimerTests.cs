@@ -221,7 +221,8 @@ namespace Task_4.Tests
                     var error = (TextBlock)promptWindow.FindName("TxbPromptError");
                     var btnOk = (Button)promptWindow.FindName("BtnPromptOk");
 
-                    Assert.AreEqual(Color.FromRgb(0x13, 0x17, 0x20), ((SolidColorBrush)promptWindow.Background).Color);
+                    var darkDict = new ResourceDictionary { Source = ThemeManager.GetThemeUri(AppTheme.Dark) };
+                    Assert.AreEqual(((SolidColorBrush)darkDict["WindowBackgroundBrush"]).Color, ((SolidColorBrush)promptWindow.Background).Color);
                     Assert.AreEqual("25", input.Text);
                     Assert.AreEqual(Visibility.Collapsed, error.Visibility);
                     Assert.IsTrue(btnOk.IsEnabled);

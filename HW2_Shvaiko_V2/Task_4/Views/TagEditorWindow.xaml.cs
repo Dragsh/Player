@@ -18,8 +18,14 @@ namespace Task_4.Views
             InitializeComponent();
             DataContext = _viewModel;
             _viewModel.CloseRequested += ViewModel_CloseRequested;
+            SourceInitialized += TagEditorWindow_SourceInitialized;
             Loaded += TagEditorWindow_Loaded;
             Closed += TagEditorWindow_Closed;
+        }
+
+        private void TagEditorWindow_SourceInitialized(object sender, EventArgs e)
+        {
+            NativeWindowThemeHelper.ApplyWindowTheme(this, ThemeManager.CurrentTheme == Models.AppTheme.Dark);
         }
 
         private void TagEditorWindow_Loaded(object sender, RoutedEventArgs e)
@@ -44,6 +50,7 @@ namespace Task_4.Views
         private void TagEditorWindow_Closed(object sender, EventArgs e)
         {
             _viewModel.CloseRequested -= ViewModel_CloseRequested;
+            SourceInitialized -= TagEditorWindow_SourceInitialized;
             Loaded -= TagEditorWindow_Loaded;
             Closed -= TagEditorWindow_Closed;
         }

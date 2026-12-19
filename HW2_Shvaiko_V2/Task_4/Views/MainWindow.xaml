@@ -18,9 +18,17 @@
         ShowInTaskbar="True"
         Icon="/Task_4;component/Images/songplaylist.ico"
         Loaded="Window_Loaded"
+        SourceInitialized="Window_SourceInitialized"
         Closing="Window_Closing"
         StateChanged="Window_StateChanged"
         PreviewKeyDown="Window_PreviewKeyDown">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="36"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="0"
+                      CornerRadius="0"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
     <Window.InputBindings>
         <KeyBinding Key="A" Modifiers="Control" Command="{Binding SelectAllCommand}"/>
         <KeyBinding Key="Delete" Command="{Binding RemoveSelectedTrackCommand}"/>
@@ -38,7 +46,11 @@
         <KeyBinding Key="Left" Modifiers="Control" Command="{Binding SeekBackwardCommand}"/>
     </Window.InputBindings>
 
-    <Grid x:Name="GridMain">
+    <Border x:Name="WindowChromeRootBorder"
+            Background="{DynamicResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource WindowBorderBrush}"
+            BorderThickness="1">
+        <Grid x:Name="GridMain">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -47,15 +59,15 @@
         </Grid.RowDefinitions>
 
         <!-- Верхняя секция (остаётся видимой в компактном режиме Window Shade) -->
-        <StackPanel Grid.Row="0" Orientation="Vertical" Margin="6,5,6,3">
+        <StackPanel Grid.Row="0" Orientation="Vertical">
 
-            <!-- Компактная шапка внутри окна: бренд + переключатель темы + режимы -->
-            <Border Background="{DynamicResource HeaderBackgroundBrush}"
+            <!-- Бесшовная полноширинная кастомная шапка окна (WindowChrome) -->
+            <Border x:Name="HeaderChromeBar"
+                    Height="36"
+                    Background="{DynamicResource HeaderBackgroundBrush}"
                     BorderBrush="{DynamicResource HeaderBorderBrush}"
-                    BorderThickness="1"
-                    CornerRadius="7"
-                    Padding="7,2"
-                    Margin="0,0,0,4">
+                    BorderThickness="0,0,0,1"
+                    Padding="10,0,0,0">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -64,19 +76,44 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="16" Height="16" CornerRadius="4" Background="{DynamicResource AccentBrush}" Margin="0,0,6,0">
-                            <Path Data="M 4.5,11.5 L 6.5,4.5 L 8.5,10 L 10.2,6.2 L 11.8,11.5"
+                        <Border Width="18" Height="18" CornerRadius="4.5" Background="{DynamicResource AccentBrush}" Margin="0,0,7,0">
+                            <Path Data="M 4.5,12.5 L 6.8,4.8 L 9.0,10.8 L 11.0,6.4 L 13.0,12.5"
                                   Stroke="{DynamicResource AccentForegroundBrush}"
-                                  StrokeThickness="1.3"
+                                  StrokeThickness="1.45"
                                   StrokeStartLineCap="Round"
                                   StrokeEndLineCap="Round"
                                   StrokeLineJoin="Round"/>
                         </Border>
                         <TextBlock Text="SIMPLE WINAMP"
-                                   FontSize="10.5"
+                                   FontSize="11"
                                    FontWeight="Bold"
-                                   Foreground="{DynamicResource SecondaryTextBrush}"
+                                   Foreground="{DynamicResource PrimaryTextBrush}"
                                    VerticalAlignment="Center"/>
+                        <Border x:Name="VersionBadgeBorder"
+                                Background="{DynamicResource VersionBadgeBackgroundBrush}"
+                                BorderBrush="{DynamicResource VersionBadgeBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4"
+                                Padding="5,1"
+                                Margin="7,0,0,0"
+                                VerticalAlignment="Center">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AppVersion}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock x:Name="TxbVersionBadge"
+                                       Text="{Binding AppVersion, StringFormat=v{0}}"
+                                       FontFamily="Consolas, Segoe UI"
+                                       FontSize="9.5"
+                                       Foreground="{DynamicResource MutedTextBrush}"
+                                       VerticalAlignment="Center"/>
+                        </Border>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -84,6 +121,7 @@
                                 Content="{Binding ThemeButtonGlyph}"
                                 FontSize="12"
                                 Style="{StaticResource HeaderIconButtonStyle}"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
                                 Margin="0,0,2,0"
                                 Command="{Binding ToggleThemeCommand}"
                                 ToolTip="{Binding ThemeButtonToolTip}"/>
@@ -92,6 +130,7 @@
                                 Content="{Binding CompactModeButtonGlyph}"
                                 FontSize="11.5"
                                 Style="{StaticResource HeaderIconButtonStyle}"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
                                 Margin="0,0,2,0"
                                 Command="{Binding ToggleCompactModeCommand}"
                                 ToolTip="{Binding CompactModeButtonToolTip}"/>
@@ -101,6 +140,7 @@
                                 MinWidth="26"
                                 Height="24"
                                 Margin="0,0,2,0"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
                                 Click="BtnSleepTimer_Click"
                                 ToolTip="{Binding SleepTimerToolTip}">
                             <Button.Style>
@@ -165,6 +205,7 @@
 
                         <Button x:Name="BtnTrayOptions"
                                 Style="{StaticResource HeaderIconButtonStyle}"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
                                 Click="BtnTrayOptions_Click"
                                 ToolTip="{Binding TrayOptionsToolTip}">
                             <Viewbox Width="13" Height="13" Stretch="Uniform">
@@ -238,16 +279,72 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
+
+                        <Border Width="1"
+                                Height="16"
+                                Margin="5,0,3,0"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource SeparatorBrush}"/>
+
+                        <Button x:Name="BtnMinimize"
+                                Style="{StaticResource WindowCaptionButtonStyle}"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Click="BtnMinimize_Click"
+                                ToolTip="Свернуть">
+                            <Path Data="M 0,5 L 10,5"
+                                  Width="10" Height="10"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.2"
+                                  SnapsToDevicePixels="True"/>
+                        </Button>
+
+                        <Button x:Name="BtnMaximizeRestore"
+                                Style="{StaticResource WindowCaptionButtonStyle}"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Click="BtnMaximizeRestore_Click"
+                                ToolTip="Развернуть">
+                            <Grid Width="10" Height="10">
+                                <Path x:Name="MaximizeGlyph"
+                                      Data="M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.15"
+                                      SnapsToDevicePixels="True"/>
+                                <Path x:Name="RestoreGlyph"
+                                      Data="M 0.5,2.5 H 7.5 V 9.5 H 0.5 Z M 2.5,2.5 V 0.5 H 9.5 V 7.5 H 7.5"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.15"
+                                      SnapsToDevicePixels="True"
+                                      Visibility="Collapsed"/>
+                            </Grid>
+                        </Button>
+
+                        <Button x:Name="BtnClose"
+                                Style="{StaticResource WindowCloseButtonStyle}"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Click="BtnClose_Click"
+                                ToolTip="Закрыть">
+                            <Path Data="M 1,1 L 9,9 M 9,1 L 1,9"
+                                  Width="10" Height="10"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.25"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  SnapsToDevicePixels="True"/>
+                        </Button>
                     </StackPanel>
                 </Grid>
             </Border>
+
+            <!-- Основная верхняя секция управления -->
+            <StackPanel Orientation="Vertical" Margin="6,5,6,3">
 
             <!-- Карточка «Сейчас играет» -->
             <Border Background="{DynamicResource PanelBackgroundBrush}"
                     BorderBrush="{DynamicResource PanelBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
-                    Padding="6,5">
+                    Padding="6,5"
+                    Effect="{DynamicResource CardDropShadowEffect}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -255,20 +352,37 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Миниатюра обложки + всплывающая карточка тегов -->
+                    <!-- Миниатюра обложки с аудио-реактивной подсветкой + всплывающая карточка тегов -->
                     <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,6,0">
                         <Button x:Name="BtnCoverArt"
                                 Style="{StaticResource IconButtonStyle}"
                                 Padding="1"
                                 ToolTip="{Binding CurrentTrackDetailsToolTip}"
                                 Click="BtnCoverArt_Click">
-                            <Border Width="52"
+                            <Border x:Name="CoverArtBorder"
+                                    Width="52"
                                     Height="52"
-                                    BorderBrush="{DynamicResource CoverBorderBrush}"
-                                    BorderThickness="1"
+                                    BorderThickness="1.2"
                                     CornerRadius="6"
                                     Background="{DynamicResource CoverPlaceholderBackgroundBrush}"
                                     ClipToBounds="True">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource CoverBorderBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource CoverPlayingBorderBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Border.Effect>
+                                    <DropShadowEffect x:Name="CoverArtGlowEffect"
+                                                      Color="{DynamicResource CoverReactiveGlowColor}"
+                                                      BlurRadius="0"
+                                                      ShadowDepth="0"
+                                                      Opacity="0"/>
+                                </Border.Effect>
                                 <Grid>
                                     <Path Data="M 10,16.5 A 2.5,2.5 0 1 1 5,16.5 A 2.5,2.5 0 1 1 10,16.5 M 10,16.5 L 10,5 L 18,3 L 18,14.5 M 18,14.5 A 2.5,2.5 0 1 1 13,14.5 A 2.5,2.5 0 1 1 18,14.5"
                                           Width="22"
@@ -434,6 +548,7 @@
                                        FontSize="18"
                                        FontWeight="Bold"
                                        Foreground="{DynamicResource DisplayTimeForegroundBrush}"
+                                       Effect="{DynamicResource DisplayTimeGlowEffect}"
                                        VerticalAlignment="Center"
                                        HorizontalAlignment="Center"
                                        TextAlignment="Center">
@@ -602,14 +717,14 @@
                 </Grid>
             </Border>
 
-            <!-- Визуализатор спектра FFT / осциллографа / стереоуровня L/R (адаптирован под обе темы) -->
+            <!-- Визуализатор спектра FFT / осциллографа / пикового VU-метра L/R (60+ FPS DrawingVisual) -->
             <Border x:Name="VisualizerBorder"
-                    Margin="0,4,0,2"
+                    Margin="0,5,0,3"
                     Background="{DynamicResource VisualizerBackgroundBrush}"
                     BorderBrush="{DynamicResource DisplayBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="6"
-                    Height="36"
+                    Height="48"
                     ClipToBounds="True"
                     Cursor="Hand"
                     ToolTip="{Binding VisualizerModeToolTip}"
@@ -639,6 +754,8 @@
                                                  LevelMeterBrush="{DynamicResource VisualizerLevelMeterBrush}"
                                                  FireSpectrumBarBrush="{DynamicResource VisualizerFireSpectrumBarBrush}"
                                                  FireLevelMeterBrush="{DynamicResource VisualizerFireLevelMeterBrush}"
+                                                 SpectrumGlowBrush="{DynamicResource VisualizerSpectrumGlowBrush}"
+                                                 FireSpectrumGlowBrush="{DynamicResource VisualizerFireSpectrumGlowBrush}"
                                                  WaveTraceBrush="{DynamicResource VisualizerWaveTraceBrush}"
                                                  WaveGlowBrush="{DynamicResource VisualizerWaveGlowBrush}"
                                                  FireWaveTraceBrush="{DynamicResource VisualizerFireWaveTraceBrush}"
@@ -667,7 +784,8 @@
                     BorderBrush="{DynamicResource PanelBorderBrush}"
                     BorderThickness="1"
                     CornerRadius="8"
-                    Padding="6,3">
+                    Padding="6,3"
+                    Effect="{DynamicResource CardDropShadowEffect}">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
@@ -682,8 +800,17 @@
                                   Width="14" Height="14" Stretch="Uniform"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                         </Button>
-                        <!-- Play (акцентная) -->
-                        <Button x:Name="BtnPlay" Style="{StaticResource PrimaryPlayButtonStyle}" Width="32" Height="32" Margin="0,0,2,0" Command="{Binding PlayCommand}" ToolTip="Воспроизвести (Пробел)">
+                        <!-- Play (акцентная с подсветкой при воспроизведении) -->
+                        <Button x:Name="BtnPlay" Width="32" Height="32" Margin="0,0,2,0" Command="{Binding PlayCommand}" ToolTip="Воспроизвести (Пробел)">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryPlayButtonStyle}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                            <Setter Property="Effect" Value="{DynamicResource PlayButtonGlowEffect}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
                             <Path Data="M 6,4 L 17,10 L 6,16 Z"
                                   Width="14" Height="14" Stretch="Uniform" Margin="1.5,0,0,0"
                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
@@ -709,18 +836,12 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Shuffle -->
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Перемешать плейлист (S)">
-                            <Path Data="M 16,3 L 21,3 L 21,8 M 4,20 L 21,3 M 21,16 L 21,21 L 16,21 M 15,15 L 21,21 M 4,4 L 9,9"
-                                  Width="14" Height="14" Stretch="Uniform"
-                                  Stroke="{DynamicResource SecondaryTextBrush}"
-                                  StrokeThickness="1.8"
-                                  StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round"
-                                  StrokeLineJoin="Round"
-                                  Margin="0,0,4,0"/>
-                            <CheckBox x:Name="CheckBoxShaffl" VerticalAlignment="Center" IsChecked="{Binding IsShuffle, Mode=TwoWay}"/>
-                        </StackPanel>
+                        <!-- Shuffle (компактная кнопка-тоггл в едином стиле с Repeat, без чекбокса) -->
+                        <CheckBox x:Name="CheckBoxShaffl"
+                                  Style="{StaticResource ShuffleToggleCheckBoxStyle}"
+                                  Margin="0,0,5,0"
+                                  IsChecked="{Binding IsShuffle, Mode=TwoWay}"
+                                  ToolTip="Перемешать плейлист (S)"/>
 
                         <!-- Repeat -->
                         <Button x:Name="BtnRepeatMode"
@@ -790,16 +911,18 @@
                     </StackPanel>
                 </Grid>
             </Border>
+            </StackPanel>
         </StackPanel>
 
-        <!-- Встроенный многополосный эквалайзер -->
+        <!-- Встроенный многополосный эквалайзер с плавной XAML-анимацией раскрытия -->
         <Border x:Name="EqualizerPanel"
                 Grid.Row="1"
                 Margin="6,2,6,3"
                 Background="{DynamicResource PanelBackgroundBrush}"
                 BorderBrush="{DynamicResource PanelBorderBrush}"
                 BorderThickness="1"
-                CornerRadius="8">
+                CornerRadius="8"
+                Effect="{DynamicResource CardDropShadowEffect}">
             <StackPanel Orientation="Vertical">
                 <Border Background="{DynamicResource SurfaceBackgroundBrush}"
                         CornerRadius="7,7,0,0"
@@ -820,11 +943,23 @@
                                 Padding="4,2"
                                 ToolTip="Развернуть / свернуть эквалайзер">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="{Binding Equalizer.ExpandToggleGlyph}"
-                                           FontSize="9"
-                                           Foreground="{DynamicResource SecondaryTextBrush}"
-                                           VerticalAlignment="Center"
-                                           Margin="0,0,5,0"/>
+                                <Path x:Name="EqualizerChevronPath"
+                                      Data="M 1,0.5 L 5.5,4.5 L 1,8.5"
+                                      Width="7"
+                                      Height="9"
+                                      Stretch="Uniform"
+                                      Stroke="{DynamicResource SecondaryTextBrush}"
+                                      StrokeThickness="1.6"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      RenderTransformOrigin="0.5,0.5"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,6,0">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="EqualizerChevronRotate" Angle="0"/>
+                                    </Path.RenderTransform>
+                                </Path>
                                 <TextBlock Text="Эквалайзер"
                                            FontSize="11.5"
                                            FontWeight="SemiBold"
@@ -861,7 +996,11 @@
                         BorderBrush="{DynamicResource PanelBorderBrush}"
                         BorderThickness="0,1,0,0"
                         Padding="8,6,8,6"
-                        Visibility="{Binding Equalizer.IsExpanded, Converter={StaticResource BoolToVis}}">
+                        Opacity="0"
+                        Visibility="Collapsed">
+                    <Border.LayoutTransform>
+                        <ScaleTransform x:Name="EqualizerBodyScale" ScaleX="1" ScaleY="0"/>
+                    </Border.LayoutTransform>
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -1130,7 +1269,8 @@
                 BorderThickness="1"
                 CornerRadius="8"
                 Margin="6,2,6,6"
-                Padding="5,4">
+                Padding="5,4"
+                Effect="{DynamicResource CardDropShadowEffect}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -1235,5 +1375,6 @@
                 </Button>
             </Grid>
         </Border>
-    </Grid>
+        </Grid>
+    </Border>
 </Window>

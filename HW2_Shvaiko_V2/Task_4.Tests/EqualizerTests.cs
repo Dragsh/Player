@@ -564,9 +564,9 @@ namespace Task_4.Tests
                         Assert.IsTrue(sliders.All(s => Math.Abs(s.Value) < 0.001));
                         Assert.AreEqual(EqualizerPresets.FlatPresetName, vm.Equalizer.SelectedPresetName);
 
-                        // Сворачиваем обратно — высота окна прежняя.
+                        // Сворачиваем обратно — плавная анимация завершается в Collapsed, высота окна прежняя.
                         toggleButton.Command.Execute(null);
-                        FlushDispatcher();
+                        WaitUntil(() => eqBody.Visibility == Visibility.Collapsed, TimeSpan.FromSeconds(1));
                         Assert.AreEqual(Visibility.Collapsed, eqBody.Visibility);
                         Assert.AreEqual(heightBeforeExpand, window.ActualHeight, 0.5);
                     }
@@ -671,6 +671,16 @@ namespace Task_4.Tests
                 }),
                 frame);
             Dispatcher.PushFrame(frame);
+        }
+
+        private static void WaitUntil(Func<bool> predicate, TimeSpan timeout)
+        {
+            DateTime deadline = DateTime.UtcNow + timeout;
+            while (!predicate() && DateTime.UtcNow < deadline)
+            {
+                FlushDispatcher();
+                Thread.Sleep(15);
+            }
         }
 
         private static async Task AssertThrowsAsync<TException>(Func<Task> action) where TException : Exception
