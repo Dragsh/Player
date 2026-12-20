@@ -343,38 +343,49 @@ namespace Task_4.Tests
                     Assert.IsTrue(visTopLeft.Y < progressTopLeft.Y,
                         $"Визуализатор (Y={visTopLeft.Y:F1}) должен находиться выше SbProgress (Y={progressTopLeft.Y:F1}).");
 
-                    // В компактном режиме (Window Shade) визуализатор остаётся видимым.
+                    // В компактном режиме (Window Shade) активен мини-визуализатор ShadeSpectrumVisualizer.
+                    var shadeVisualizerBorder = (Border)window.FindName("ShadeVisualizerBorder");
+                    var shadeVisualizerControl = (SpectrumVisualizerControl)window.FindName("ShadeSpectrumVisualizer");
+                    Assert.IsNotNull(shadeVisualizerBorder);
+                    Assert.IsNotNull(shadeVisualizerControl);
+
                     btnCompact.Command.Execute(null);
                     FlushDispatcher();
                     window.UpdateLayout();
 
                     Assert.IsTrue(vm.IsCompactMode);
-                    Assert.AreEqual(Visibility.Visible, visualizerBorder.Visibility);
-                    Assert.IsTrue(visualizerControl.ActualHeight > 20.0);
+                    Assert.AreEqual(WindowViewMode.Shade, vm.WindowMode);
+                    Assert.AreEqual(Visibility.Visible, shadeVisualizerBorder.Visibility);
+                    Assert.IsTrue(shadeVisualizerControl.IsVisible);
+                    Assert.IsTrue(shadeVisualizerControl.ActualHeight >= 16.0);
 
                     // Клик по области визуализатора переключает режимы по кругу: SpectrumAndLevel -> Oscilloscope -> LevelOnly -> Off -> SpectrumAndLevel.
                     Assert.AreEqual(VisualizerMode.SpectrumAndLevel, vm.VisualizerMode);
-                    Assert.AreEqual(VisualizerMode.SpectrumAndLevel, visualizerControl.Mode);
+                    Assert.AreEqual(VisualizerMode.SpectrumAndLevel, shadeVisualizerControl.Mode);
 
-                    RaiseLeftClick(visualizerBorder);
+                    RaiseLeftClick(shadeVisualizerBorder);
                     FlushDispatcher();
                     Assert.AreEqual(VisualizerMode.Oscilloscope, vm.VisualizerMode);
                     Assert.AreEqual(VisualizerMode.Oscilloscope, visualizerControl.Mode);
+                    Assert.AreEqual(VisualizerMode.Oscilloscope, shadeVisualizerControl.Mode);
 
-                    RaiseLeftClick(visualizerBorder);
+                    RaiseLeftClick(shadeVisualizerBorder);
                     FlushDispatcher();
                     Assert.AreEqual(VisualizerMode.LevelOnly, vm.VisualizerMode);
                     Assert.AreEqual(VisualizerMode.LevelOnly, visualizerControl.Mode);
+                    Assert.AreEqual(VisualizerMode.LevelOnly, shadeVisualizerControl.Mode);
 
-                    RaiseLeftClick(visualizerBorder);
+                    RaiseLeftClick(shadeVisualizerBorder);
                     FlushDispatcher();
                     Assert.AreEqual(VisualizerMode.Off, vm.VisualizerMode);
                     Assert.AreEqual(VisualizerMode.Off, visualizerControl.Mode);
+                    Assert.AreEqual(VisualizerMode.Off, shadeVisualizerControl.Mode);
 
-                    RaiseLeftClick(visualizerBorder);
+                    RaiseLeftClick(shadeVisualizerBorder);
                     FlushDispatcher();
                     Assert.AreEqual(VisualizerMode.SpectrumAndLevel, vm.VisualizerMode);
                     Assert.AreEqual(VisualizerMode.SpectrumAndLevel, visualizerControl.Mode);
+                    Assert.AreEqual(VisualizerMode.SpectrumAndLevel, shadeVisualizerControl.Mode);
                 }
                 finally
                 {

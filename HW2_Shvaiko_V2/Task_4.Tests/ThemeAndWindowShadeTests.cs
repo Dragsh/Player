@@ -99,31 +99,42 @@ namespace Task_4.Tests
             Assert.AreEqual(AppTheme.Light, vm.Theme);
             Assert.IsFalse(vm.IsDarkTheme);
             Assert.IsFalse(vm.IsCompactMode);
+            Assert.AreEqual(WindowViewMode.Normal, vm.WindowMode);
             Assert.AreEqual(Resources.ThemeButtonToolTipLight, vm.ThemeButtonToolTip);
-            Assert.AreEqual(Resources.CompactModeToolTipCollapse, vm.CompactModeButtonToolTip);
+            StringAssert.Contains(vm.CompactModeButtonToolTip, "Полный");
 
             await vm.InitializeAsync();
 
             Assert.AreEqual(AppTheme.Dark, vm.Theme);
             Assert.IsTrue(vm.IsDarkTheme);
             Assert.IsTrue(vm.IsCompactMode);
+            Assert.AreEqual(WindowViewMode.Shade, vm.WindowMode);
             Assert.AreEqual(Resources.ThemeButtonToolTipDark, vm.ThemeButtonToolTip);
-            Assert.AreEqual(Resources.CompactModeToolTipExpand, vm.CompactModeButtonToolTip);
+            StringAssert.Contains(vm.CompactModeButtonToolTip, "Шторка");
 
             vm.ToggleThemeCommand.Execute(null);
             Assert.AreEqual(AppTheme.Light, vm.Theme);
             Assert.IsFalse(vm.IsDarkTheme);
 
+            // Цикл из Shade -> CompactArtwork -> Normal -> Shade.
             vm.ToggleCompactModeCommand.Execute(null);
+            Assert.AreEqual(WindowViewMode.CompactArtwork, vm.WindowMode);
+            Assert.IsTrue(vm.IsCompactMode);
+            StringAssert.Contains(vm.CompactModeButtonToolTip, "Мини-плеер");
+
+            vm.ToggleCompactModeCommand.Execute(null);
+            Assert.AreEqual(WindowViewMode.Normal, vm.WindowMode);
             Assert.IsFalse(vm.IsCompactMode);
 
             vm.ToggleThemeCommand.Execute(null);
             vm.ToggleCompactModeCommand.Execute(null);
+            Assert.AreEqual(WindowViewMode.Shade, vm.WindowMode);
             vm.Shutdown();
 
             Assert.AreEqual(1, sessionStorage.SavedCalls.Count);
             Assert.AreEqual(AppTheme.Dark, sessionStorage.SavedCalls[0].State.Theme);
             Assert.IsTrue(sessionStorage.SavedCalls[0].State.IsCompactMode);
+            Assert.AreEqual(WindowViewMode.Shade, sessionStorage.SavedCalls[0].State.WindowMode);
 
             // Раннее ручное переключение темы/мини-режима до завершения async-загрузки не перезаписывается.
             var gate = new TaskCompletionSource<SessionStateLoadResult>();
@@ -244,30 +255,53 @@ namespace Task_4.Tests
                             ((SolidColorBrush)lightDict["VisualizerBackgroundBrush"]).Color,
                             ((SolidColorBrush)darkDict["VisualizerBackgroundBrush"]).Color);
 
-                        // Включаем компактный режим (Window Shade) -> скрываются EQ, плейлист и нижняя панель, высота сжимается.
+                        // Включаем компактный режим (Window Shade) -> GridMain скрывается, показывается узкая полоска ShadeModeBar (~36-38 px).
+                        var gridMain = (FrameworkElement)window.FindName("GridMain");
+                        var shadeBar = (FrameworkElement)window.FindName("ShadeModeBar");
+                        var compactCard = (FrameworkElement)window.FindName("CompactArtworkCard");
+                        Assert.IsNotNull(gridMain);
+                        Assert.IsNotNull(shadeBar);
+                        Assert.IsNotNull(compactCard);
+
                         btnCompact.Command.Execute(null);
                         FlushDispatcher();
                         window.UpdateLayout();
 
                         Assert.IsTrue(vm.IsCompactMode);
-                        Assert.AreEqual(Visibility.Collapsed, eqPanel.Visibility);
-                        Assert.AreEqual(Visibility.Collapsed, playlistGroup.Visibility);
-                        Assert.AreEqual(Visibility.Collapsed, statusBar.Visibility);
-                        Assert.IsTrue(window.ActualHeight < 300.0,
-                            $"Ожидалась компактная высота окна < 300 px, получено {window.ActualHeight:F1} px.");
+                        Assert.AreEqual(WindowViewMode.Shade, vm.WindowMode);
+                        Assert.AreEqual(Visibility.Collapsed, gridMain.Visibility);
+                        Assert.AreEqual(Visibility.Visible, shadeBar.Visibility);
+                        Assert.IsFalse(eqPanel.IsVisible);
+                        Assert.IsFalse(playlistGroup.IsVisible);
+                        Assert.IsFalse(statusBar.IsVisible);
+                        Assert.IsTrue(window.ActualHeight <= 44.0,
+                            $"Ожидалась высота шторки <= 44 px, получено {window.ActualHeight:F1} px.");
 
-                        // Разворачиваем обратно -> восстанавливается прежняя полная высота и видимость панелей.
+                        // Второй клик -> мини-плеер с обложкой (CompactArtwork ~260x260).
+                        btnCompact.Command.Execute(null);
+                        FlushDispatcher();
+                        window.UpdateLayout();
+
+                        Assert.AreEqual(WindowViewMode.CompactArtwork, vm.WindowMode);
+                        Assert.AreEqual(Visibility.Visible, compactCard.Visibility);
+                        Assert.AreEqual(Visibility.Collapsed, shadeBar.Visibility);
+
+                        // Третий клик -> возвращаемся в обычный режим, восстанавливаются прежняя полная высота и видимость панелей.
                         btnCompact.Command.Execute(null);
                         FlushDispatcher();
                         window.UpdateLayout();
 
                         Assert.IsFalse(vm.IsCompactMode);
+                        Assert.AreEqual(WindowViewMode.Normal, vm.WindowMode);
+                        Assert.AreEqual(Visibility.Visible, gridMain.Visibility);
+                        Assert.AreEqual(Visibility.Collapsed, shadeBar.Visibility);
+                        Assert.AreEqual(Visibility.Collapsed, compactCard.Visibility);
                         Assert.AreEqual(Visibility.Visible, eqPanel.Visibility);
                         Assert.AreEqual(Visibility.Visible, playlistGroup.Visibility);
                         Assert.AreEqual(Visibility.Visible, statusBar.Visibility);
                         Assert.AreEqual(heightBeforeCompact, window.ActualHeight, 2.0);
 
-                        // Снова сворачиваем в Window Shade и закрываем -> сохраняется IsCompactMode=true, Dark и полная высота!
+                        // Снова сворачиваем в Window Shade и закрываем -> сохраняется IsCompactMode=true (WindowMode=Shade), Dark и полная высота!
                         btnCompact.Command.Execute(null);
                         FlushDispatcher();
                         window.UpdateLayout();

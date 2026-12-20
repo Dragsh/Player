@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -25,8 +26,10 @@ namespace Task_4.Views
         private const double MinMarqueeDurationSeconds = 6.0;
         private const double MarqueeOverflowTolerance = 2.0;
         private const double MarqueeStaticLeftOffset = 6.0;
+        private const double NormalMinWidth = 400.0;
         private const double NormalMinHeight = 400.0;
-        private const double CompactMinHeight = 120.0;
+        private const double ShadeWindowHeight = 38.0;
+        private const double CompactArtworkWindowSize = 262.0;
         private const int EqualizerExpandDurationMs = 220;
         private const int EqualizerCollapseDurationMs = 200;
         private const string InternalTrackDragFormat = "Task_4.InternalTrackDrag";
@@ -42,8 +45,10 @@ namespace Task_4.Views
         private double _lastRenderTimestampSeconds;
         private bool _isSyncingSelection;
         private bool _restorePlaylistFocusOnNextSync;
-        private double _expandedWindowHeight = 450.0;
-        private bool _isCompactApplied;
+        private double _expandedWindowWidth = 420.0;
+        private double _expandedWindowHeight = 510.0;
+        private WindowViewMode _appliedWindowMode = WindowViewMode.Normal;
+        private bool _allowRealClose;
         private WindowState _lastNonMinimizedWindowState = WindowState.Normal;
         private Point _playlistDragStartPoint;
         private TrackItem _playlistDragCandidate;
@@ -75,6 +80,7 @@ namespace Task_4.Views
 
             ThemeManager.ApplyTheme(_viewModel.Theme, Resources);
             ThemeManager.ApplyDynamicAccent(_viewModel.EffectiveDynamicAccentSeedColor, animate: false, fallbackDictionary: Resources);
+            Topmost = _viewModel.AlwaysOnTop;
 
             if (_viewModel.SelectedTrackCount > 0)
                 SyncListBoxSelectionFromViewModel();
@@ -82,8 +88,8 @@ namespace Task_4.Views
             if (_viewModel.WindowBounds != null)
                 ApplyRestoredWindowBounds(_viewModel.WindowBounds);
 
-            if (_viewModel.IsCompactMode)
-                ApplyCompactMode(true);
+            if (_viewModel.WindowMode != WindowViewMode.Normal)
+                ApplyWindowMode(_viewModel.WindowMode);
 
             ApplyEqualizerExpandedState(_viewModel.Equalizer.IsExpanded, animate: false);
             UpdateWindowChromeState();
@@ -95,23 +101,34 @@ namespace Task_4.Views
                 UIElement.PreviewMouseLeftButtonDownEvent,
                 new MouseButtonEventHandler(SbProgress_PreviewMouseLeftButtonDown),
                 handledEventsToo: true);
+
+            SbCompactProgress.AddHandler(
+                UIElement.PreviewMouseLeftButtonDownEvent,
+                new MouseButtonEventHandler(SbProgress_PreviewMouseLeftButtonDown),
+                handledEventsToo: true);
         }
 
         private void Window_SourceInitialized(object sender, EventArgs e)
         {
             NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            _viewModel.AttachSystemMediaTransportControls(hwnd);
             UpdateWindowChromeState();
         }
 
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             UpdateMarqueeAnimation();
+            UpdateShadeMarqueeAnimation();
             await _viewModel.InitializeAsync();
             NativeWindowThemeHelper.ApplyWindowTheme(this, _viewModel.Theme == AppTheme.Dark);
             ThemeManager.ApplyDynamicAccent(_viewModel.EffectiveDynamicAccentSeedColor, animate: false, fallbackDictionary: Resources);
+            Topmost = _viewModel.AlwaysOnTop;
+            ApplyWindowMode(_viewModel.WindowMode);
             ApplyEqualizerExpandedState(_viewModel.Equalizer.IsExpanded, animate: false);
             UpdateWindowChromeState();
             UpdateMarqueeAnimation();
+            UpdateShadeMarqueeAnimation();
             SyncVisualizerRenderLoop();
         }
 
@@ -133,6 +150,16 @@ namespace Task_4.Views
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            if (!_allowRealClose &&
+                _viewModel.CloseToTray &&
+                _viewModel.IsTrayAvailable &&
+                !_viewModel.IsWindowHiddenToTray)
+            {
+                e.Cancel = true;
+                HideWindowToTray();
+                return;
+            }
+
             DetachVisualizerRenderLoop();
             StopCoverArtBreathingGlow();
             _equalizerAnimationVersion++;
@@ -152,6 +179,7 @@ namespace Task_4.Views
             _viewModel.ExitRequested -= ViewModel_ExitRequested;
             TrackDetailsPopup.IsOpen = false;
             TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
+            TxbShadeTrackInfo?.BeginAnimation(Canvas.LeftProperty, null);
 
             if (!_viewModel.IsWindowHiddenToTray || _viewModel.WindowBounds == null)
             {
@@ -170,7 +198,7 @@ namespace Task_4.Views
 
         private void BtnMaximizeRestore_Click(object sender, RoutedEventArgs e)
         {
-            if (_isCompactApplied)
+            if (_appliedWindowMode != WindowViewMode.Normal)
                 return;
 
             WindowState = WindowState == WindowState.Maximized
@@ -181,6 +209,30 @@ namespace Task_4.Views
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
             Close();
+        }
+
+        private void ModeButton_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+        {
+            if (sender is FrameworkElement element && element.ContextMenu != null)
+                element.ContextMenu.DataContext = _viewModel;
+        }
+
+        private void CompactArtworkCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left)
+                return;
+
+            DependencyObject source = e.OriginalSource as DependencyObject;
+            if (FindAncestor<ButtonBase>(source) != null || FindAncestor<Slider>(source) != null)
+                return;
+
+            try
+            {
+                DragMove();
+            }
+            catch (InvalidOperationException)
+            {
+            }
         }
 
         private void UpdateWindowChromeState()
@@ -206,7 +258,7 @@ namespace Task_4.Views
             if (BtnMaximizeRestore != null)
             {
                 BtnMaximizeRestore.ToolTip = isMaximized ? "Восстановить" : "Развернуть";
-                BtnMaximizeRestore.IsEnabled = !_isCompactApplied;
+                BtnMaximizeRestore.IsEnabled = _appliedWindowMode == WindowViewMode.Normal;
             }
         }
 
@@ -332,6 +384,7 @@ namespace Task_4.Views
             Slider slider = FindAncestor<Slider>(source);
             return slider != null &&
                    !ReferenceEquals(slider, SbProgress) &&
+                   !ReferenceEquals(slider, SbCompactProgress) &&
                    slider.Orientation == Orientation.Horizontal;
         }
 
@@ -415,7 +468,8 @@ namespace Task_4.Views
             if (!_viewModel.HasLoadedMedia)
                 return;
 
-            var track = SbProgress.Template?.FindName("PART_Track", SbProgress) as Track;
+            Slider slider = sender as Slider ?? SbProgress;
+            var track = slider.Template?.FindName("PART_Track", slider) as Track;
             if (track?.Thumb != null && IsDescendantOf(e.OriginalSource as DependencyObject, track.Thumb))
                 return;
 
@@ -423,26 +477,26 @@ namespace Task_4.Views
             if (e.Handled)
             {
                 // При IsMoveToPointEnabled=True базовый Slider.OnPreviewMouseLeftButtonDown уже точно
-                // вычислил и записал новую позицию в SbProgress.Value. Повторный вызов Track.ValueFromPoint
+                // вычислил и записал новую позицию в slider.Value. Повторный вызов Track.ValueFromPoint
                 // до прохода Arrange сложил бы смещение повторно (Value + delta от старого ThumbCenterOffset).
-                targetSeconds = SbProgress.Value;
+                targetSeconds = slider.Value;
             }
-            else if (TryCalculateExactTrackValue(track, e, out double calculated))
+            else if (TryCalculateExactTrackValue(slider, track, e, out double calculated))
             {
                 targetSeconds = calculated;
             }
             else
             {
-                targetSeconds = SbProgress.Value;
+                targetSeconds = slider.Value;
             }
 
             _viewModel.SeekTo(targetSeconds);
             e.Handled = true;
         }
 
-        private bool TryCalculateExactTrackValue(Track track, MouseButtonEventArgs e, out double value)
+        private static bool TryCalculateExactTrackValue(Slider slider, Track track, MouseButtonEventArgs e, out double value)
         {
-            value = SbProgress.Value;
+            value = slider.Value;
             if (track == null || track.ActualWidth <= 0)
                 return false;
 
@@ -456,7 +510,7 @@ namespace Task_4.Views
             if (ratio < 0) ratio = 0;
             if (ratio > 1) ratio = 1;
 
-            value = SbProgress.Minimum + ratio * (SbProgress.Maximum - SbProgress.Minimum);
+            value = slider.Minimum + ratio * (slider.Maximum - slider.Minimum);
             return !double.IsNaN(value) && !double.IsInfinity(value);
         }
 
@@ -484,7 +538,8 @@ namespace Task_4.Views
                 e.Key == Key.Home ||
                 e.Key == Key.End)
             {
-                _viewModel.SeekTo(SbProgress.Value);
+                Slider slider = sender as Slider ?? SbProgress;
+                _viewModel.SeekTo(slider.Value);
             }
         }
 
@@ -522,10 +577,28 @@ namespace Task_4.Views
             UpdateMarqueeAnimation();
         }
 
+        private void ShadeMarquee_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateShadeMarqueeAnimation();
+        }
+
         private void UpdateMarqueeAnimation()
         {
-            double canvasWidth = MarqueeCanvas.ActualWidth;
-            double textWidth = TxbTrekInfo.ActualWidth;
+            UpdateMarqueeForElement(MarqueeCanvas, TxbTrekInfo);
+        }
+
+        private void UpdateShadeMarqueeAnimation()
+        {
+            UpdateMarqueeForElement(ShadeMarqueeCanvas, TxbShadeTrackInfo);
+        }
+
+        private static void UpdateMarqueeForElement(Canvas canvas, TextBlock textBlock)
+        {
+            if (canvas == null || textBlock == null)
+                return;
+
+            double canvasWidth = canvas.ActualWidth;
+            double textWidth = textBlock.ActualWidth;
 
             if (canvasWidth <= 0 || textWidth <= 0)
                 return;
@@ -533,13 +606,13 @@ namespace Task_4.Views
             // Короткое название трека держим ровно и статично без прокрутки и маски краёв.
             if (textWidth <= canvasWidth + MarqueeOverflowTolerance)
             {
-                TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, null);
-                Canvas.SetLeft(TxbTrekInfo, MarqueeStaticLeftOffset);
-                MarqueeCanvas.OpacityMask = null;
+                textBlock.BeginAnimation(Canvas.LeftProperty, null);
+                Canvas.SetLeft(textBlock, MarqueeStaticLeftOffset);
+                canvas.OpacityMask = null;
                 return;
             }
 
-            MarqueeCanvas.OpacityMask = MarqueeEdgeFadeMask;
+            canvas.OpacityMask = MarqueeEdgeFadeMask;
             double distance = canvasWidth + textWidth;
             double durationSeconds = Math.Max(MinMarqueeDurationSeconds, distance / MarqueeSpeedPixelsPerSecond);
 
@@ -551,7 +624,7 @@ namespace Task_4.Views
                 RepeatBehavior = RepeatBehavior.Forever
             };
 
-            TxbTrekInfo.BeginAnimation(Canvas.LeftProperty, animation);
+            textBlock.BeginAnimation(Canvas.LeftProperty, animation);
         }
 
         private static Brush CreateMarqueeEdgeFadeMask()
@@ -691,8 +764,8 @@ namespace Task_4.Views
 
         private void FocusPlaylistSearch()
         {
-            if (_viewModel.IsCompactMode)
-                _viewModel.IsCompactMode = false;
+            if (_viewModel.WindowMode != WindowViewMode.Normal)
+                _viewModel.WindowMode = WindowViewMode.Normal;
 
             TxbPlaylistSearch.Focus();
             TxbPlaylistSearch.SelectAll();
@@ -776,6 +849,7 @@ namespace Task_4.Views
 
         private void ViewModel_ExitRequested(object sender, EventArgs e)
         {
+            _allowRealClose = true;
             Close();
         }
 
@@ -1010,9 +1084,13 @@ namespace Task_4.Views
             {
                 ThemeManager.ApplyDynamicAccent(_viewModel.EffectiveDynamicAccentSeedColor, animate: true, fallbackDictionary: Resources);
             }
-            else if (e.PropertyName == nameof(MainViewModel.IsCompactMode))
+            else if (e.PropertyName == nameof(MainViewModel.WindowMode))
             {
-                ApplyCompactMode(_viewModel.IsCompactMode);
+                ApplyWindowMode(_viewModel.WindowMode);
+            }
+            else if (e.PropertyName == nameof(MainViewModel.AlwaysOnTop))
+            {
+                Topmost = _viewModel.AlwaysOnTop;
             }
             else if (e.PropertyName == nameof(MainViewModel.IsPlaying) ||
                      e.PropertyName == nameof(MainViewModel.PlaybackState) ||
@@ -1022,7 +1100,11 @@ namespace Task_4.Views
             }
             else if (e.PropertyName == nameof(MainViewModel.TrackInfoText))
             {
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateMarqueeAnimation));
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    UpdateMarqueeAnimation();
+                    UpdateShadeMarqueeAnimation();
+                }));
             }
             else if (e.PropertyName == nameof(MainViewModel.SleepTimerMode) ||
                      e.PropertyName == nameof(MainViewModel.IsSleepTimerCountdown))
@@ -1042,7 +1124,8 @@ namespace Task_4.Views
         {
             if (WindowState == WindowState.Minimized ||
                 _viewModel.IsWindowHiddenToTray ||
-                _viewModel.VisualizerMode == VisualizerMode.Off)
+                _appliedWindowMode == WindowViewMode.CompactArtwork ||
+                (_appliedWindowMode == WindowViewMode.Normal && _viewModel.VisualizerMode == VisualizerMode.Off))
             {
                 DetachVisualizerRenderLoop();
                 SyncCoverArtFallbackGlow();
@@ -1060,8 +1143,17 @@ namespace Task_4.Views
             _lastRenderTimestampSeconds = now;
 
             AudioSpectrumSnapshot snapshot = _viewModel.CaptureVisualizerSnapshot();
-            bool hasEnergy = SpectrumVisualizer.UpdateFrame(snapshot, _viewModel.IsPlaying, dt);
-            UpdateReactiveCoverArtGlow(SpectrumVisualizer.CurrentBassEnergy, _viewModel.IsPlaying);
+            bool hasEnergy;
+            if (_appliedWindowMode == WindowViewMode.Shade)
+            {
+                hasEnergy = ShadeSpectrumVisualizer != null &&
+                            ShadeSpectrumVisualizer.UpdateFrame(snapshot, _viewModel.IsPlaying, dt);
+            }
+            else
+            {
+                hasEnergy = SpectrumVisualizer.UpdateFrame(snapshot, _viewModel.IsPlaying, dt);
+                UpdateReactiveCoverArtGlow(SpectrumVisualizer.CurrentBassEnergy, _viewModel.IsPlaying);
+            }
 
             if (!_viewModel.IsPlaying && !hasEnergy)
             {
@@ -1076,6 +1168,30 @@ namespace Task_4.Views
             {
                 DetachVisualizerRenderLoop();
                 StopCoverArtBreathingGlow();
+                return;
+            }
+
+            if (_appliedWindowMode == WindowViewMode.CompactArtwork)
+            {
+                DetachVisualizerRenderLoop();
+                StopCoverArtBreathingGlow();
+                SpectrumVisualizer?.Reset();
+                ShadeSpectrumVisualizer?.Reset();
+                return;
+            }
+
+            if (_appliedWindowMode == WindowViewMode.Shade)
+            {
+                StopCoverArtBreathingGlow();
+                if (_viewModel.IsPlaying || (ShadeSpectrumVisualizer != null && ShadeSpectrumVisualizer.HasActiveEnergy))
+                {
+                    AttachVisualizerRenderLoop();
+                }
+                else
+                {
+                    DetachVisualizerRenderLoop();
+                }
+
                 return;
             }
 
@@ -1205,50 +1321,87 @@ namespace Task_4.Views
             CoverArtGlowEffect.BlurRadius = 0.0;
         }
 
-        private void ApplyCompactMode(bool isCompact)
+        private void ApplyWindowMode(WindowViewMode mode)
         {
-            if (_isCompactApplied == isCompact)
+            if (_appliedWindowMode == mode)
                 return;
 
-            if (isCompact)
+            if (_appliedWindowMode == WindowViewMode.Normal)
             {
                 bool wasMaximized = WindowState == WindowState.Maximized;
+                double currentWidth = wasMaximized
+                    ? RestoreBounds.Width
+                    : (!double.IsNaN(ActualWidth) && ActualWidth >= NormalMinWidth ? ActualWidth : Width);
                 double currentHeight = wasMaximized
                     ? RestoreBounds.Height
-                    : (!double.IsNaN(Height) && Height >= NormalMinHeight ? Height : ActualHeight);
+                    : (!double.IsNaN(ActualHeight) && ActualHeight >= NormalMinHeight ? ActualHeight : Height);
 
                 if (wasMaximized)
                     WindowState = WindowState.Normal;
 
+                if (!double.IsNaN(currentWidth) && currentWidth >= NormalMinWidth)
+                    _expandedWindowWidth = currentWidth;
                 if (!double.IsNaN(currentHeight) && currentHeight >= NormalMinHeight)
                     _expandedWindowHeight = currentHeight;
-
-                EqualizerPanel.Visibility = Visibility.Collapsed;
-                PlaylistGroupBox.Visibility = Visibility.Collapsed;
-                BottomStatusBar.Visibility = Visibility.Collapsed;
-                PlaylistRow.Height = GridLength.Auto;
-
-                MinHeight = CompactMinHeight;
-                ResizeMode = ResizeMode.CanMinimize;
-                SizeToContent = SizeToContent.Height;
-                _isCompactApplied = true;
             }
-            else
+
+            TrackDetailsPopup.IsOpen = false;
+            SizeToContent = SizeToContent.Manual;
+
+            switch (mode)
             {
-                SizeToContent = SizeToContent.Manual;
-                ResizeMode = ResizeMode.CanResize;
-                MinHeight = NormalMinHeight;
-                PlaylistRow.Height = new GridLength(1, GridUnitType.Star);
+                case WindowViewMode.Shade:
+                    GridMain.Visibility = Visibility.Collapsed;
+                    CompactArtworkCard.Visibility = Visibility.Collapsed;
+                    ShadeModeBar.Visibility = Visibility.Visible;
 
-                EqualizerPanel.Visibility = Visibility.Visible;
-                PlaylistGroupBox.Visibility = Visibility.Visible;
-                BottomStatusBar.Visibility = Visibility.Visible;
+                    ResizeMode = ResizeMode.CanMinimize;
+                    MinWidth = NormalMinWidth;
+                    MaxWidth = double.PositiveInfinity;
+                    MinHeight = ShadeWindowHeight;
+                    MaxHeight = ShadeWindowHeight;
+                    Width = Math.Max(NormalMinWidth, _expandedWindowWidth);
+                    Height = ShadeWindowHeight;
+                    break;
 
-                Height = Math.Max(NormalMinHeight, _expandedWindowHeight);
-                _isCompactApplied = false;
+                case WindowViewMode.CompactArtwork:
+                    GridMain.Visibility = Visibility.Collapsed;
+                    ShadeModeBar.Visibility = Visibility.Collapsed;
+                    CompactArtworkCard.Visibility = Visibility.Visible;
+
+                    ResizeMode = ResizeMode.CanMinimize;
+                    MinWidth = CompactArtworkWindowSize;
+                    MaxWidth = CompactArtworkWindowSize;
+                    MinHeight = CompactArtworkWindowSize;
+                    MaxHeight = CompactArtworkWindowSize;
+                    Width = CompactArtworkWindowSize;
+                    Height = CompactArtworkWindowSize;
+                    break;
+
+                case WindowViewMode.Normal:
+                default:
+                    ShadeModeBar.Visibility = Visibility.Collapsed;
+                    CompactArtworkCard.Visibility = Visibility.Collapsed;
+                    GridMain.Visibility = Visibility.Visible;
+
+                    MinWidth = NormalMinWidth;
+                    MaxWidth = double.PositiveInfinity;
+                    MinHeight = NormalMinHeight;
+                    MaxHeight = double.PositiveInfinity;
+                    ResizeMode = ResizeMode.CanResize;
+                    Width = Math.Max(NormalMinWidth, _expandedWindowWidth);
+                    Height = Math.Max(NormalMinHeight, _expandedWindowHeight);
+                    break;
             }
 
+            _appliedWindowMode = mode;
             UpdateWindowChromeState();
+            SyncVisualizerRenderLoop();
+
+            if (mode == WindowViewMode.Shade)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateShadeMarqueeAnimation));
+            else if (mode == WindowViewMode.Normal)
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(UpdateMarqueeAnimation));
         }
 
         private void ViewModel_WindowBoundsRestored(object sender, WindowBounds bounds)
@@ -1271,16 +1424,25 @@ namespace Task_4.Views
                 bounds,
                 virtualScreen,
                 SystemParameters.WorkArea,
-                MinWidth,
+                NormalMinWidth,
                 NormalMinHeight);
 
             if (constrained == null)
                 return;
 
+            _expandedWindowWidth = Math.Max(NormalMinWidth, constrained.Width);
             _expandedWindowHeight = Math.Max(NormalMinHeight, constrained.Height);
-            Width = constrained.Width;
-            if (!_isCompactApplied)
-                Height = constrained.Height;
+
+            if (_appliedWindowMode == WindowViewMode.Normal)
+            {
+                Width = _expandedWindowWidth;
+                Height = _expandedWindowHeight;
+            }
+            else if (_appliedWindowMode == WindowViewMode.Shade)
+            {
+                Width = _expandedWindowWidth;
+            }
+
             Left = constrained.Left;
             Top = constrained.Top;
         }
@@ -1289,20 +1451,25 @@ namespace Task_4.Views
         {
             if (WindowState == WindowState.Normal)
             {
-                double width = ActualWidth > 0 ? ActualWidth : Width;
-                double height = _isCompactApplied
-                    ? Math.Max(NormalMinHeight, _expandedWindowHeight)
-                    : (ActualHeight > 0 ? ActualHeight : Height);
+                double width = _appliedWindowMode == WindowViewMode.Normal
+                    ? (ActualWidth > 0 ? ActualWidth : Width)
+                    : Math.Max(NormalMinWidth, _expandedWindowWidth);
+                double height = _appliedWindowMode == WindowViewMode.Normal
+                    ? (ActualHeight > 0 ? ActualHeight : Height)
+                    : Math.Max(NormalMinHeight, _expandedWindowHeight);
                 return new WindowBounds(Left, Top, width, height).Normalize();
             }
 
             Rect restore = RestoreBounds;
             if (!restore.IsEmpty && restore.Width > 0 && restore.Height > 0)
             {
-                double height = _isCompactApplied
-                    ? Math.Max(NormalMinHeight, _expandedWindowHeight)
-                    : restore.Height;
-                return new WindowBounds(restore.Left, restore.Top, restore.Width, height).Normalize();
+                double width = _appliedWindowMode == WindowViewMode.Normal
+                    ? restore.Width
+                    : Math.Max(NormalMinWidth, _expandedWindowWidth);
+                double height = _appliedWindowMode == WindowViewMode.Normal
+                    ? restore.Height
+                    : Math.Max(NormalMinHeight, _expandedWindowHeight);
+                return new WindowBounds(restore.Left, restore.Top, width, height).Normalize();
             }
 
             return null;

@@ -10,14 +10,17 @@ namespace Task_4.Services
     {
         event EventHandler RestoreWindowRequested;
         event EventHandler ToggleWindowVisibilityRequested;
+        event EventHandler ToggleWindowActivationRequested;
         event EventHandler PlayPauseRequested;
         event EventHandler PreviousTrackRequested;
         event EventHandler NextTrackRequested;
         event EventHandler StopRequested;
         event EventHandler ToggleMuteRequested;
         event EventHandler ToggleMinimizeToTrayRequested;
+        event EventHandler ToggleCloseToTrayRequested;
         event EventHandler ToggleTrackNotificationsRequested;
         event EventHandler ToggleGlobalHotkeysRequested;
+        event EventHandler<WindowViewMode> WindowModeRequested;
         event EventHandler ExitRequested;
 
         void UpdateState(TrayIconState state);

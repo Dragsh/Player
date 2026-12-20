@@ -46,10 +46,33 @@
         <KeyBinding Key="Left" Modifiers="Control" Command="{Binding SeekBackwardCommand}"/>
     </Window.InputBindings>
 
+    <Window.Resources>
+        <ContextMenu x:Key="WindowModeSelectMenu">
+            <MenuItem x:Name="MenuModeNormal"
+                      Header="Обычный режим"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsNormalMode, Mode=OneWay}"
+                      Command="{Binding SetWindowModeCommand}"
+                      CommandParameter="Normal"/>
+            <MenuItem x:Name="MenuModeShade"
+                      Header="Шторка (Winamp Shade)"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsShadeMode, Mode=OneWay}"
+                      Command="{Binding SetWindowModeCommand}"
+                      CommandParameter="Shade"/>
+            <MenuItem x:Name="MenuModeCompactArtwork"
+                      Header="Мини-плеер (обложка)"
+                      IsCheckable="True"
+                      IsChecked="{Binding IsCompactArtworkMode, Mode=OneWay}"
+                      Command="{Binding SetWindowModeCommand}"
+                      CommandParameter="CompactArtwork"/>
+        </ContextMenu>
+    </Window.Resources>
     <Border x:Name="WindowChromeRootBorder"
             Background="{DynamicResource WindowBackgroundBrush}"
             BorderBrush="{DynamicResource WindowBorderBrush}"
             BorderThickness="1">
+        <Grid x:Name="WindowModeHost">
         <Grid x:Name="GridMain">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -133,6 +156,8 @@
                                 WindowChrome.IsHitTestVisibleInChrome="True"
                                 Margin="0,0,2,0"
                                 Command="{Binding ToggleCompactModeCommand}"
+                                ContextMenu="{StaticResource WindowModeSelectMenu}"
+                                ContextMenuOpening="ModeButton_ContextMenuOpening"
                                 ToolTip="{Binding CompactModeButtonToolTip}"/>
 
                         <Button x:Name="BtnSleepTimer"
@@ -234,11 +259,19 @@
                                               Header="Сворачивать в трей при минимизации"
                                               IsCheckable="True"
                                               IsChecked="{Binding MinimizeToTray, Mode=TwoWay}"/>
+                                    <MenuItem x:Name="MenuCloseToTray"
+                                              Header="Сворачивать в трей при закрытии окна (×)"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding CloseToTray, Mode=TwoWay}"/>
                                     <MenuItem x:Name="MenuTrackNotifications"
                                               Header="Уведомления о смене трека"
                                               IsCheckable="True"
                                               IsChecked="{Binding ShowTrackNotifications, Mode=TwoWay}"/>
                                     <Separator/>
+                                    <MenuItem x:Name="MenuAlwaysOnTop"
+                                              Header="Поверх всех окон"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding AlwaysOnTop, Mode=TwoWay}"/>
                                     <MenuItem x:Name="MenuDynamicAccent"
                                               Header="Динамический акцент из обложки"
                                               ToolTip="Автоматически подбирать акцентный цвет интерфейса из обложки текущего трека с гарантией контраста WCAG AA"
@@ -1381,6 +1414,501 @@
                 </Button>
             </Grid>
         </Border>
+        </Grid>
+
+        <!-- Режим 2: Классическая «шторка» Winamp (Shade Mode, ~36 px, перетаскиваемая полоса) -->
+        <Border x:Name="ShadeModeBar"
+                Height="36"
+                Background="{DynamicResource HeaderBackgroundBrush}"
+                Padding="6,0,0,0"
+                Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Мини-спектр FFT -->
+                <Border x:Name="ShadeVisualizerBorder"
+                        Grid.Column="0"
+                        Width="56"
+                        Height="22"
+                        Margin="0,0,6,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource VisualizerBackgroundBrush}"
+                        BorderBrush="{DynamicResource DisplayBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        ClipToBounds="True"
+                        Cursor="Hand"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        MouseLeftButtonUp="VisualizerBorder_MouseLeftButtonUp"
+                        ToolTip="Мини-спектр FFT (клик — сменить режим)">
+                    <local:SpectrumVisualizerControl x:Name="ShadeSpectrumVisualizer"
+                                                     Mode="{Binding VisualizerMode}"
+                                                     VisualStyle="{Binding VisualizerStyle}"
+                                                     VisualizerBackground="{DynamicResource VisualizerBackgroundBrush}"
+                                                     GridLineBrush="{DynamicResource VisualizerGridBrush}"
+                                                     PeakCapBrush="{DynamicResource VisualizerPeakCapBrush}"
+                                                     LabelForeground="{DynamicResource VisualizerLabelBrush}"
+                                                     SegmentMaskBrush="{DynamicResource VisualizerSegmentMaskBrush}"
+                                                     MeterTrackBrush="{DynamicResource VisualizerMeterTrackBrush}"
+                                                     SpectrumBarBrush="{DynamicResource VisualizerSpectrumBarBrush}"
+                                                     LevelMeterBrush="{DynamicResource VisualizerLevelMeterBrush}"
+                                                     FireSpectrumBarBrush="{DynamicResource VisualizerFireSpectrumBarBrush}"
+                                                     FireLevelMeterBrush="{DynamicResource VisualizerFireLevelMeterBrush}"
+                                                     SpectrumGlowBrush="{DynamicResource VisualizerSpectrumGlowBrush}"
+                                                     FireSpectrumGlowBrush="{DynamicResource VisualizerFireSpectrumGlowBrush}"
+                                                     WaveTraceBrush="{DynamicResource VisualizerWaveTraceBrush}"
+                                                     WaveGlowBrush="{DynamicResource VisualizerWaveGlowBrush}"
+                                                     FireWaveTraceBrush="{DynamicResource VisualizerFireWaveTraceBrush}"
+                                                     FireWaveGlowBrush="{DynamicResource VisualizerFireWaveGlowBrush}"/>
+                </Border>
+
+                <!-- Бегущая строка (перетаскиваемая область WindowChrome) -->
+                <Border Grid.Column="1"
+                        Height="22"
+                        Margin="0,0,6,0"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource DisplayBackgroundBrush}"
+                        BorderBrush="{DynamicResource DisplayBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        ToolTip="{Binding CurrentTrackDetailsToolTip}">
+                    <Canvas x:Name="ShadeMarqueeCanvas"
+                            Background="Transparent"
+                            Height="20"
+                            ClipToBounds="True"
+                            SizeChanged="ShadeMarquee_SizeChanged">
+                        <TextBlock x:Name="TxbShadeTrackInfo"
+                                   Canvas.Top="2"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource DisplayMarqueeForegroundBrush}"
+                                   Text="{Binding TrackInfoText}"
+                                   SizeChanged="ShadeMarquee_SizeChanged"/>
+                    </Canvas>
+                </Border>
+
+                <!-- Транспорт + Pin + Режим + Закрыть -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnShadePrev"
+                            Style="{StaticResource HeaderIconButtonStyle}"
+                            MinWidth="24" Width="24" Height="24" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding PreviousCommand}"
+                            ToolTip="Предыдущий трек">
+                        <Path Data="M 4,4 L 6,4 L 6,16 L 4,16 Z M 16,4 L 7,10 L 16,16 Z"
+                              Width="11" Height="11" Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <Button x:Name="BtnShadePlayPause"
+                            Style="{StaticResource PrimaryPlayButtonStyle}"
+                            Width="25" Height="25" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding TogglePlayPauseCommand}"
+                            ToolTip="Воспроизвести / Пауза (Пробел)">
+                        <Grid Width="11" Height="11">
+                            <Path Data="M 5,3 L 16,10 L 5,17 Z"
+                                  Stretch="Uniform" Margin="1,0,0,0"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <Path Data="M 4,3 L 8,3 L 8,17 L 4,17 Z M 12,3 L 16,3 L 16,17 L 12,17 Z"
+                                  Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Grid>
+                    </Button>
+
+                    <Button x:Name="BtnShadeNext"
+                            Style="{StaticResource HeaderIconButtonStyle}"
+                            MinWidth="24" Width="24" Height="24" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding NextCommand}"
+                            ToolTip="Следующий трек">
+                        <Path Data="M 4,4 L 13,10 L 4,16 Z M 14,4 L 16,4 L 16,16 L 14,16 Z"
+                              Width="11" Height="11" Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <Border Width="1" Height="16" Margin="3,0" VerticalAlignment="Center" Background="{DynamicResource SeparatorBrush}"/>
+
+                    <Button x:Name="BtnShadePin"
+                            MinWidth="24" Width="24" Height="24" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding ToggleAlwaysOnTopCommand}"
+                            ToolTip="{Binding AlwaysOnTopToolTip}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource HeaderIconButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AlwaysOnTop}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource ActiveToggleBackgroundBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ActiveToggleBorderBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="M 9,2 L 15,2 L 14,7 L 17,10 L 17,11.5 L 12.6,11.5 L 12.6,17 L 11.4,17 L 11.4,11.5 L 7,11.5 L 7,10 L 10,7 Z"
+                              Width="11" Height="11" Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <Button x:Name="BtnShadeMode"
+                            Content="{Binding CompactModeButtonGlyph}"
+                            FontSize="11.5"
+                            Style="{StaticResource HeaderIconButtonStyle}"
+                            MinWidth="24" Width="24" Height="24" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding ToggleCompactModeCommand}"
+                            ContextMenu="{StaticResource WindowModeSelectMenu}"
+                            ContextMenuOpening="ModeButton_ContextMenuOpening"
+                            ToolTip="{Binding CompactModeButtonToolTip}"/>
+
+                    <Button x:Name="BtnShadeClose"
+                            Style="{StaticResource WindowCloseButtonStyle}"
+                            Width="30" Height="36"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="BtnClose_Click"
+                            ToolTip="Закрыть">
+                        <Path Data="M 1,1 L 9,9 M 9,1 L 1,9"
+                              Width="10" Height="10"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.25"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              SnapsToDevicePixels="True"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Режим 3: Компактный мини-плеер (Compact / Artwork Mode, квадратная карточка 260×260) -->
+        <Grid x:Name="CompactArtworkCard"
+              Width="260"
+              Height="260"
+              Background="{DynamicResource CoverPlaceholderBackgroundBrush}"
+              ClipToBounds="True"
+              Visibility="Collapsed"
+              MouseLeftButtonDown="CompactArtworkCard_MouseLeftButtonDown">
+            <!-- Фоновая заглушка ноты при отсутствии обложки -->
+            <Grid>
+                <Grid.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                        <GradientStop Color="#FF1E293B" Offset="0.0"/>
+                        <GradientStop Color="#FF0F172A" Offset="1.0"/>
+                    </LinearGradientBrush>
+                </Grid.Background>
+                <Path Data="M 10,16.5 A 2.5,2.5 0 1 1 5,16.5 A 2.5,2.5 0 1 1 10,16.5 M 10,16.5 L 10,5 L 18,3 L 18,14.5 M 18,14.5 A 2.5,2.5 0 1 1 13,14.5 A 2.5,2.5 0 1 1 18,14.5"
+                      Width="74"
+                      Height="74"
+                      Stretch="Uniform"
+                      Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="1.35"
+                      StrokeLineJoin="Round"
+                      Opacity="0.45"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Margin="0,-24,0,0">
+                    <Path.Style>
+                        <Style TargetType="Path">
+                            <Setter Property="Visibility" Value="Visible"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Path.Style>
+                </Path>
+                <Image x:Name="ImgCompactCoverArt"
+                       Source="{Binding CurrentCoverArt}"
+                       Stretch="UniformToFill">
+                    <Image.Style>
+                        <Style TargetType="Image">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasCoverArt}" Value="True">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Image.Style>
+                </Image>
+            </Grid>
+
+            <!-- Верхние компактные полупрозрачные кнопки (Pin / Режим / Закрыть) -->
+            <Border x:Name="CompactTopControlsBar"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,7,7,0"
+                    Padding="3,2"
+                    CornerRadius="6"
+                    Background="#990B1018">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Opacity" Value="0.68"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=CompactArtworkCard}" Value="True">
+                                <Setter Property="Opacity" Value="1.0"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="BtnCompactPin"
+                            MinWidth="24" Width="24" Height="24" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding ToggleAlwaysOnTopCommand}"
+                            ToolTip="{Binding AlwaysOnTopToolTip}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource HeaderIconButtonStyle}">
+                                <Setter Property="Foreground" Value="#FFF8FAFC"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding AlwaysOnTop}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="M 9,2 L 15,2 L 14,7 L 17,10 L 17,11.5 L 12.6,11.5 L 12.6,17 L 11.4,17 L 11.4,11.5 L 7,11.5 L 7,10 L 10,7 Z"
+                              Width="11" Height="11" Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+
+                    <Button x:Name="BtnCompactMode"
+                            Content="{Binding CompactModeButtonGlyph}"
+                            FontSize="11.5"
+                            Foreground="#FFF8FAFC"
+                            Style="{StaticResource HeaderIconButtonStyle}"
+                            MinWidth="24" Width="24" Height="24" Padding="2" Margin="0,0,2,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{Binding ToggleCompactModeCommand}"
+                            ContextMenu="{StaticResource WindowModeSelectMenu}"
+                            ContextMenuOpening="ModeButton_ContextMenuOpening"
+                            ToolTip="{Binding CompactModeButtonToolTip}"/>
+
+                    <Button x:Name="BtnCompactClose"
+                            Style="{StaticResource HeaderIconButtonStyle}"
+                            Foreground="#FFF8FAFC"
+                            MinWidth="24" Width="24" Height="24" Padding="2"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="BtnClose_Click"
+                            ToolTip="Закрыть">
+                        <Path Data="M 1,1 L 9,9 M 9,1 L 1,9"
+                              Width="9" Height="9"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.35"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <!-- Нижняя полупрозрачная градиентная панель управления поверх обложки -->
+            <Border x:Name="CompactOverlayPanel"
+                    VerticalAlignment="Bottom"
+                    Padding="10,24,10,9">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00080C12" Offset="0.0"/>
+                        <GradientStop Color="#B8080C12" Offset="0.32"/>
+                        <GradientStop Color="#EA080C12" Offset="1.0"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Opacity" Value="0.84"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=CompactArtworkCard}" Value="True">
+                                <Setter Property="Opacity" Value="1.0"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel Orientation="Vertical">
+                    <TextBlock x:Name="TxbCompactTitle"
+                               Text="{Binding CurrentTrackTitle, FallbackValue='Simple Winamp'}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               Foreground="#FFF8FAFC"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding CurrentTrackDetailsToolTip}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasCurrentTrack}" Value="False">
+                                        <Setter Property="Text" Value="{Binding TrackInfoText}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+
+                    <TextBlock x:Name="TxbCompactArtist"
+                               Text="{Binding CurrentTrackArtist}"
+                               FontSize="10.5"
+                               Foreground="#FFCBD5E1"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="0,1,0,4"
+                               Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}"/>
+
+                    <Slider x:Name="SbCompactProgress"
+                            IsEnabled="{Binding HasLoadedMedia}"
+                            Thumb.DragStarted="SliderProgres_DragStarted"
+                            Thumb.DragCompleted="SliderProgres_DragCompleted"
+                            PreviewKeyUp="SbProgress_PreviewKeyUp"
+                            Cursor="Hand"
+                            IsMoveToPointEnabled="True"
+                            Minimum="0"
+                            Maximum="{Binding ProgressMaximum}"
+                            Value="{Binding ProgressValue, Mode=TwoWay}"
+                            Margin="0,0,0,5"
+                            WindowChrome.IsHitTestVisibleInChrome="True"
+                            ToolTip="Перемотка по времени"/>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="46"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="46"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding CurrentTimeText}"
+                                   FontFamily="Consolas, Segoe UI"
+                                   FontSize="10.5"
+                                   Foreground="#FFE2E8F0"
+                                   VerticalAlignment="Center"/>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Button x:Name="BtnCompactPrev"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    Foreground="#FFF8FAFC"
+                                    Width="28" Height="28" Margin="0,0,6,0"
+                                    WindowChrome.IsHitTestVisibleInChrome="True"
+                                    Command="{Binding PreviousCommand}"
+                                    ToolTip="Предыдущий трек">
+                                <Path Data="M 4,4 L 6,4 L 6,16 L 4,16 Z M 16,4 L 7,10 L 16,16 Z"
+                                      Width="12" Height="12" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </Button>
+
+                            <Button x:Name="BtnCompactPlayPause"
+                                    Style="{StaticResource PrimaryPlayButtonStyle}"
+                                    Width="34" Height="34" Margin="0,0,6,0"
+                                    WindowChrome.IsHitTestVisibleInChrome="True"
+                                    Command="{Binding TogglePlayPauseCommand}"
+                                    ToolTip="Воспроизвести / Пауза (Пробел)">
+                                <Grid Width="13" Height="13">
+                                    <Path Data="M 5,3 L 16,10 L 5,17 Z"
+                                          Stretch="Uniform" Margin="1.5,0,0,0"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <Path Data="M 4,3 L 8,3 L 8,17 L 4,17 Z M 12,3 L 16,3 L 16,17 L 12,17 Z"
+                                          Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                </Grid>
+                            </Button>
+
+                            <Button x:Name="BtnCompactNext"
+                                    Style="{StaticResource IconButtonStyle}"
+                                    Foreground="#FFF8FAFC"
+                                    Width="28" Height="28"
+                                    WindowChrome.IsHitTestVisibleInChrome="True"
+                                    Command="{Binding NextCommand}"
+                                    ToolTip="Следующий трек">
+                                <Path Data="M 4,4 L 13,10 L 4,16 Z M 14,4 L 16,4 L 16,16 L 14,16 Z"
+                                      Width="12" Height="12" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                            </Button>
+                        </StackPanel>
+
+                        <Button Grid.Column="2"
+                                HorizontalAlignment="Right"
+                                Style="{StaticResource IconButtonStyle}"
+                                Foreground="#FFE2E8F0"
+                                Width="24" Height="24" Padding="3"
+                                WindowChrome.IsHitTestVisibleInChrome="True"
+                                Command="{Binding ToggleMuteCommand}"
+                                ToolTip="{Binding MuteButtonToolTip}">
+                            <Viewbox Width="13" Height="13" Stretch="Uniform">
+                                <Canvas Width="16" Height="16">
+                                    <Path Data="M 1.5,5.5 L 4.8,5.5 L 8.8,2.2 L 8.8,13.8 L 4.8,10.5 L 1.5,10.5 Z"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                    <Path Data="M 10.8,5.4 Q 12.8,8 10.8,10.6 M 12.6,3.4 Q 15.3,8 12.6,12.6"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.4"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round">
+                                        <Path.Style>
+                                            <Style TargetType="Path">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Path.Style>
+                                    </Path>
+                                    <Path Data="M 10.8,5.3 L 14.8,10.7 M 14.8,5.3 L 10.8,10.7"
+                                          Stroke="#FFEF4444"
+                                          StrokeThickness="1.6"
+                                          StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round"
+                                          Visibility="{Binding IsMuted, Converter={StaticResource BoolToVis}}"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
         </Grid>
     </Border>
 </Window>

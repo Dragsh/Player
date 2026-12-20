@@ -30,7 +30,7 @@ namespace Task_4.ViewModels
         private const string DefaultKhz = "00,0";
         private const string DefaultTimeText = "00:00";
         private const int MaxMissingPreviewItems = 5;
-        private const int CoverArtDecodePixelWidth = 160;
+        private const int CoverArtDecodePixelWidth = 320;
 
         private readonly PlayList _playList;
         private readonly PlaybackSession _session;
@@ -44,6 +44,7 @@ namespace Task_4.ViewModels
         private readonly IAppVersionProvider _versionProvider;
         private readonly ITrayIconService _trayIcon;
         private readonly IGlobalHotkeyService _globalHotkeys;
+        private readonly ISystemMediaTransportControlsService _smtc;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly BatchObservableCollection<TrackItem> _filteredTracks = new BatchObservableCollection<TrackItem>();
@@ -54,6 +55,8 @@ namespace Task_4.ViewModels
         private TrackItem _seekTrack;
         private WindowBounds _windowBounds;
         private ImageSource _currentCoverArt;
+        private byte[] _currentCoverArtBytes;
+        private string _currentCoverArtKey = string.Empty;
         private bool _hasCurrentTrack;
         private string _currentTrackTitle = string.Empty;
         private string _currentTrackArtist = string.Empty;
@@ -85,9 +88,11 @@ namespace Task_4.ViewModels
         private bool _hasUserModifiedTheme;
         private bool _hasUserModifiedDynamicAccent;
         private bool _hasUserModifiedCompactMode;
+        private bool _hasUserModifiedAlwaysOnTop;
         private bool _hasUserModifiedVisualizerMode;
         private bool _hasUserModifiedVisualizerStyle;
         private bool _hasUserModifiedMinimizeToTray;
+        private bool _hasUserModifiedCloseToTray;
         private bool _hasUserModifiedShowTrackNotifications;
         private bool _hasUserModifiedFadeDuration;
         private bool _hasUserModifiedCrossfadeDuration;
@@ -100,10 +105,12 @@ namespace Task_4.ViewModels
         private AppTheme _theme = AppTheme.Light;
         private bool _dynamicAccentEnabled;
         private Color? _currentCoverAccentSeedColor;
-        private bool _isCompactMode;
+        private WindowViewMode _windowMode = WindowViewMode.Normal;
+        private bool _alwaysOnTop;
         private VisualizerMode _visualizerMode = VisualizerMode.SpectrumAndLevel;
         private VisualizerStyle _visualizerStyle = VisualizerStyle.Classic;
         private bool _minimizeToTray;
+        private bool _closeToTray;
         private bool _showTrackNotifications = true;
         private bool _globalHotkeysEnabled;
         private GlobalHotkeyRegistrationResult _globalHotkeysRegistrationResult = GlobalHotkeyRegistrationResult.Disabled;
@@ -472,23 +479,82 @@ namespace Task_4.ViewModels
             ? Resources.ThemeButtonToolTipDark
             : Resources.ThemeButtonToolTipLight;
 
-        public bool IsCompactMode
+        public WindowViewMode WindowMode
         {
-            get => _isCompactMode;
+            get => _windowMode;
             set
             {
+                WindowViewMode normalized = Enum.IsDefined(typeof(WindowViewMode), value)
+                    ? value
+                    : WindowViewMode.Normal;
                 _hasUserModifiedCompactMode = true;
-                if (_isCompactMode == value) return;
-                _isCompactMode = value;
+                if (_windowMode == normalized) return;
+                _windowMode = normalized;
                 NotifyCompactModeChanged();
+                UpdateTrayIconState();
             }
         }
 
-        public string CompactModeButtonGlyph => _isCompactMode ? "⊞" : "⊟";
+        public bool IsNormalMode => _windowMode == WindowViewMode.Normal;
 
-        public string CompactModeButtonToolTip => _isCompactMode
-            ? Resources.CompactModeToolTipExpand
-            : Resources.CompactModeToolTipCollapse;
+        public bool IsShadeMode => _windowMode == WindowViewMode.Shade;
+
+        public bool IsCompactArtworkMode => _windowMode == WindowViewMode.CompactArtwork;
+
+        public bool IsCompactMode
+        {
+            get => _windowMode != WindowViewMode.Normal;
+            set => WindowMode = value ? WindowViewMode.Shade : WindowViewMode.Normal;
+        }
+
+        public string CompactModeButtonGlyph
+        {
+            get
+            {
+                switch (_windowMode)
+                {
+                    case WindowViewMode.Shade:
+                        return "◫";
+                    case WindowViewMode.CompactArtwork:
+                        return "⊞";
+                    default:
+                        return "⊟";
+                }
+            }
+        }
+
+        public string CompactModeButtonToolTip
+        {
+            get
+            {
+                switch (_windowMode)
+                {
+                    case WindowViewMode.Shade:
+                        return "Режим: Шторка (ЛКМ / Ctrl+M — мини-плеер с обложкой, ПКМ — выбор режима)";
+                    case WindowViewMode.CompactArtwork:
+                        return "Режим: Мини-плеер с обложкой (ЛКМ / Ctrl+M — полный режим, ПКМ — выбор режима)";
+                    default:
+                        return "Режим: Полный (ЛКМ / Ctrl+M — шторка Winamp, ПКМ — выбор режима)";
+                }
+            }
+        }
+
+        public bool AlwaysOnTop
+        {
+            get => _alwaysOnTop;
+            set
+            {
+                _hasUserModifiedAlwaysOnTop = true;
+                if (_alwaysOnTop == value) return;
+                _alwaysOnTop = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(AlwaysOnTopToolTip));
+            }
+        }
+
+        public string AlwaysOnTopToolTip => _alwaysOnTop
+            ? "Поверх всех окон: Вкл (клик — открепить)"
+            : "Закрепить поверх всех окон";
 
         public VisualizerMode VisualizerMode
         {
@@ -558,6 +624,19 @@ namespace Task_4.ViewModels
                 _hasUserModifiedMinimizeToTray = true;
                 if (_minimizeToTray == value) return;
                 _minimizeToTray = value;
+                OnPropertyChanged();
+                UpdateTrayIconState();
+            }
+        }
+
+        public bool CloseToTray
+        {
+            get => _closeToTray;
+            set
+            {
+                _hasUserModifiedCloseToTray = true;
+                if (_closeToTray == value) return;
+                _closeToTray = value;
                 OnPropertyChanged();
                 UpdateTrayIconState();
             }
@@ -810,6 +889,8 @@ namespace Task_4.ViewModels
         public ICommand ToggleMuteCommand { get; }
         public ICommand ToggleThemeCommand { get; }
         public ICommand ToggleCompactModeCommand { get; }
+        public ICommand SetWindowModeCommand { get; }
+        public ICommand ToggleAlwaysOnTopCommand { get; }
         public ICommand CycleVisualizerModeCommand { get; }
         public ICommand SetVisualizerModeCommand { get; }
         public ICommand SetVisualizerStyleCommand { get; }
@@ -859,7 +940,8 @@ namespace Task_4.ViewModels
             IErrorLogService errorLog = null,
             IAppVersionProvider versionProvider = null,
             ITrayIconService trayIcon = null,
-            IGlobalHotkeyService globalHotkeys = null)
+            IGlobalHotkeyService globalHotkeys = null,
+            ISystemMediaTransportControlsService smtcService = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _playList = _session.PlayList;
@@ -873,6 +955,7 @@ namespace Task_4.ViewModels
             _versionProvider = versionProvider ?? new AssemblyAppVersionProvider();
             _trayIcon = trayIcon;
             _globalHotkeys = globalHotkeys;
+            _smtc = smtcService;
 
             AppVersion = AssemblyAppVersionProvider.NormalizeVersionString(_versionProvider.DisplayVersion);
             WindowTitle = string.IsNullOrEmpty(AppVersion)
@@ -932,7 +1015,9 @@ namespace Task_4.ViewModels
             ToggleShuffleCommand = new RelayCommand(() => IsShuffle = !IsShuffle);
             ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
             ToggleThemeCommand = new RelayCommand(() => Theme = IsDarkTheme ? AppTheme.Light : AppTheme.Dark);
-            ToggleCompactModeCommand = new RelayCommand(() => IsCompactMode = !IsCompactMode);
+            ToggleCompactModeCommand = new RelayCommand(CycleWindowMode);
+            SetWindowModeCommand = new RelayCommand(SetWindowModeFromParameter);
+            ToggleAlwaysOnTopCommand = new RelayCommand(() => AlwaysOnTop = !AlwaysOnTop);
             CycleVisualizerModeCommand = new RelayCommand(CycleVisualizerMode);
             SetVisualizerModeCommand = new RelayCommand(SetVisualizerModeFromParameter);
             SetVisualizerStyleCommand = new RelayCommand(SetVisualizerStyleFromParameter);
@@ -976,20 +1061,34 @@ namespace Task_4.ViewModels
             {
                 _trayIcon.RestoreWindowRequested += TrayIcon_RestoreWindowRequested;
                 _trayIcon.ToggleWindowVisibilityRequested += TrayIcon_ToggleWindowVisibilityRequested;
+                _trayIcon.ToggleWindowActivationRequested += TrayIcon_ToggleWindowActivationRequested;
                 _trayIcon.PlayPauseRequested += TrayIcon_PlayPauseRequested;
                 _trayIcon.PreviousTrackRequested += TrayIcon_PreviousTrackRequested;
                 _trayIcon.NextTrackRequested += TrayIcon_NextTrackRequested;
                 _trayIcon.StopRequested += TrayIcon_StopRequested;
                 _trayIcon.ToggleMuteRequested += TrayIcon_ToggleMuteRequested;
                 _trayIcon.ToggleMinimizeToTrayRequested += TrayIcon_ToggleMinimizeToTrayRequested;
+                _trayIcon.ToggleCloseToTrayRequested += TrayIcon_ToggleCloseToTrayRequested;
                 _trayIcon.ToggleTrackNotificationsRequested += TrayIcon_ToggleTrackNotificationsRequested;
                 _trayIcon.ToggleGlobalHotkeysRequested += TrayIcon_ToggleGlobalHotkeysRequested;
+                _trayIcon.WindowModeRequested += TrayIcon_WindowModeRequested;
                 _trayIcon.ExitRequested += TrayIcon_ExitRequested;
                 UpdateTrayIconState();
             }
 
             if (_globalHotkeys != null)
                 _globalHotkeys.HotkeyPressed += GlobalHotkeys_HotkeyPressed;
+
+            if (_smtc != null)
+            {
+                _smtc.PlayRequested += Smtc_PlayRequested;
+                _smtc.PauseRequested += Smtc_PauseRequested;
+                _smtc.StopRequested += Smtc_StopRequested;
+                _smtc.NextRequested += Smtc_NextRequested;
+                _smtc.PreviousRequested += Smtc_PreviousRequested;
+                _smtc.SeekRequested += Smtc_SeekRequested;
+                UpdateSmtcMediaState();
+            }
         }
 
         public async Task InitializeAsync()
@@ -1147,10 +1246,23 @@ namespace Task_4.ViewModels
                 WindowBoundsRestored?.Invoke(this, restoredBounds);
             }
 
-            if (!_hasUserModifiedCompactMode && _isCompactMode != state.IsCompactMode)
+            if (!_hasUserModifiedCompactMode)
             {
-                _isCompactMode = state.IsCompactMode;
-                NotifyCompactModeChanged();
+                WindowViewMode loadedMode = Enum.IsDefined(typeof(WindowViewMode), state.WindowMode)
+                    ? state.WindowMode
+                    : WindowViewMode.Normal;
+                if (_windowMode != loadedMode)
+                {
+                    _windowMode = loadedMode;
+                    NotifyCompactModeChanged();
+                }
+            }
+
+            if (!_hasUserModifiedAlwaysOnTop && _alwaysOnTop != state.AlwaysOnTop)
+            {
+                _alwaysOnTop = state.AlwaysOnTop;
+                OnPropertyChanged(nameof(AlwaysOnTop));
+                OnPropertyChanged(nameof(AlwaysOnTopToolTip));
             }
 
             if (!_hasUserModifiedVisualizerMode && _visualizerMode != state.VisualizerMode)
@@ -1173,6 +1285,12 @@ namespace Task_4.ViewModels
             {
                 _minimizeToTray = state.MinimizeToTray;
                 OnPropertyChanged(nameof(MinimizeToTray));
+            }
+
+            if (!_hasUserModifiedCloseToTray && _closeToTray != state.CloseToTray)
+            {
+                _closeToTray = state.CloseToTray;
+                OnPropertyChanged(nameof(CloseToTray));
             }
 
             if (!_hasUserModifiedShowTrackNotifications && _showTrackNotifications != state.ShowTrackNotifications)
@@ -1283,8 +1401,41 @@ namespace Task_4.ViewModels
             OnPropertyChanged(nameof(ThemeButtonToolTip));
         }
 
+        private void CycleWindowMode()
+        {
+            switch (_windowMode)
+            {
+                case WindowViewMode.Normal:
+                    WindowMode = WindowViewMode.Shade;
+                    break;
+                case WindowViewMode.Shade:
+                    WindowMode = WindowViewMode.CompactArtwork;
+                    break;
+                case WindowViewMode.CompactArtwork:
+                default:
+                    WindowMode = WindowViewMode.Normal;
+                    break;
+            }
+        }
+
+        private void SetWindowModeFromParameter(object parameter)
+        {
+            if (parameter is WindowViewMode mode)
+            {
+                WindowMode = mode;
+                return;
+            }
+
+            if (parameter is string text && Enum.TryParse(text, ignoreCase: true, out WindowViewMode parsed))
+                WindowMode = parsed;
+        }
+
         private void NotifyCompactModeChanged()
         {
+            OnPropertyChanged(nameof(WindowMode));
+            OnPropertyChanged(nameof(IsNormalMode));
+            OnPropertyChanged(nameof(IsShadeMode));
+            OnPropertyChanged(nameof(IsCompactArtworkMode));
             OnPropertyChanged(nameof(IsCompactMode));
             OnPropertyChanged(nameof(CompactModeButtonGlyph));
             OnPropertyChanged(nameof(CompactModeButtonToolTip));
@@ -1626,10 +1777,12 @@ namespace Task_4.ViewModels
                 WindowBounds = _windowBounds?.Normalize(),
                 Theme = Theme,
                 DynamicAccentEnabled = DynamicAccentEnabled,
-                IsCompactMode = IsCompactMode,
+                WindowMode = WindowMode,
+                AlwaysOnTop = AlwaysOnTop,
                 VisualizerMode = VisualizerMode,
                 VisualizerStyle = VisualizerStyle,
                 MinimizeToTray = MinimizeToTray,
+                CloseToTray = CloseToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = FadeDurationMs,
                 CrossfadeDurationSeconds = CrossfadeDurationSeconds,
@@ -1681,9 +1834,11 @@ namespace Task_4.ViewModels
             _hasUserModifiedTheme ||
             _hasUserModifiedDynamicAccent ||
             _hasUserModifiedCompactMode ||
+            _hasUserModifiedAlwaysOnTop ||
             _hasUserModifiedVisualizerMode ||
             _hasUserModifiedVisualizerStyle ||
             _hasUserModifiedMinimizeToTray ||
+            _hasUserModifiedCloseToTray ||
             _hasUserModifiedShowTrackNotifications ||
             _hasUserModifiedFadeDuration ||
             _hasUserModifiedCrossfadeDuration ||
@@ -1790,14 +1945,17 @@ namespace Task_4.ViewModels
             {
                 _trayIcon.RestoreWindowRequested -= TrayIcon_RestoreWindowRequested;
                 _trayIcon.ToggleWindowVisibilityRequested -= TrayIcon_ToggleWindowVisibilityRequested;
+                _trayIcon.ToggleWindowActivationRequested -= TrayIcon_ToggleWindowActivationRequested;
                 _trayIcon.PlayPauseRequested -= TrayIcon_PlayPauseRequested;
                 _trayIcon.PreviousTrackRequested -= TrayIcon_PreviousTrackRequested;
                 _trayIcon.NextTrackRequested -= TrayIcon_NextTrackRequested;
                 _trayIcon.StopRequested -= TrayIcon_StopRequested;
                 _trayIcon.ToggleMuteRequested -= TrayIcon_ToggleMuteRequested;
                 _trayIcon.ToggleMinimizeToTrayRequested -= TrayIcon_ToggleMinimizeToTrayRequested;
+                _trayIcon.ToggleCloseToTrayRequested -= TrayIcon_ToggleCloseToTrayRequested;
                 _trayIcon.ToggleTrackNotificationsRequested -= TrayIcon_ToggleTrackNotificationsRequested;
                 _trayIcon.ToggleGlobalHotkeysRequested -= TrayIcon_ToggleGlobalHotkeysRequested;
+                _trayIcon.WindowModeRequested -= TrayIcon_WindowModeRequested;
                 _trayIcon.ExitRequested -= TrayIcon_ExitRequested;
                 _trayIcon.Dispose();
             }
@@ -1806,6 +1964,17 @@ namespace Task_4.ViewModels
             {
                 _globalHotkeys.HotkeyPressed -= GlobalHotkeys_HotkeyPressed;
                 _globalHotkeys.Dispose();
+            }
+
+            if (_smtc != null)
+            {
+                _smtc.PlayRequested -= Smtc_PlayRequested;
+                _smtc.PauseRequested -= Smtc_PauseRequested;
+                _smtc.StopRequested -= Smtc_StopRequested;
+                _smtc.NextRequested -= Smtc_NextRequested;
+                _smtc.PreviousRequested -= Smtc_PreviousRequested;
+                _smtc.SeekRequested -= Smtc_SeekRequested;
+                _smtc.Dispose();
             }
 
             _lifetimeCts.Dispose();
@@ -1952,6 +2121,7 @@ namespace Task_4.ViewModels
             }
 
             _audioPlayer.Position = TimeSpan.FromSeconds(clamped);
+            UpdateSmtcTimeline(TimeSpan.FromSeconds(clamped), TimeSpan.FromSeconds(max), forceUpdate: true);
         }
 
         public void SeekBy(double deltaSeconds)
@@ -1988,6 +2158,24 @@ namespace Task_4.ViewModels
         {
             _hasUserModifiedWindowBounds = true;
             _windowBounds = bounds?.Normalize();
+        }
+
+        /// <summary>
+        /// Привязывает сервис Windows SMTC к HWND главного окна после его создания.
+        /// </summary>
+        public bool AttachSystemMediaTransportControls(IntPtr windowHandle)
+        {
+            if (_disposed || _smtc == null)
+                return false;
+
+            bool attached = _smtc.AttachWindow(windowHandle);
+            if (attached)
+            {
+                UpdateSmtcMediaState();
+                UpdateSmtcTimeline(forceUpdate: true);
+            }
+
+            return attached;
         }
 
         /// <summary>
@@ -2716,11 +2904,17 @@ namespace Task_4.ViewModels
             ApplyCurrentTrackMetadata(track, track.Album, track.Year, track.Genre);
 
             if (ReferenceEquals(_coverArtTrack, track) && _currentCoverArt != null)
+            {
+                UpdateSmtcMediaState();
                 return;
+            }
 
             CurrentCoverArt = null;
+            _currentCoverArtBytes = null;
+            _currentCoverArtKey = string.Empty;
             CurrentCoverAccentSeedColor = null;
             _coverArtTrack = track;
+            UpdateSmtcMediaState();
             _ = LoadCurrentTrackDetailsAsync(track);
         }
 
@@ -2753,15 +2947,28 @@ namespace Task_4.ViewModels
                 {
                     BitmapSource decodedCover = TryDecodeCoverArt(details.CoverArtBytes, track.Path);
                     CurrentCoverArt = decodedCover;
-                    CurrentCoverAccentSeedColor = decodedCover != null
-                        ? CoverColorExtractor.ExtractDominantColor(decodedCover)
-                        : null;
+                    if (decodedCover != null)
+                    {
+                        _currentCoverArtBytes = details.CoverArtBytes;
+                        _currentCoverArtKey = $"{track.Path}|{details.CoverArtBytes.Length}";
+                        CurrentCoverAccentSeedColor = CoverColorExtractor.ExtractDominantColor(decodedCover);
+                    }
+                    else
+                    {
+                        _currentCoverArtBytes = null;
+                        _currentCoverArtKey = string.Empty;
+                        CurrentCoverAccentSeedColor = null;
+                    }
                 }
                 else
                 {
                     CurrentCoverArt = null;
+                    _currentCoverArtBytes = null;
+                    _currentCoverArtKey = string.Empty;
                     CurrentCoverAccentSeedColor = null;
                 }
+
+                UpdateSmtcMediaState();
             }
             catch (OperationCanceledException)
             {
@@ -2901,6 +3108,8 @@ namespace Task_4.ViewModels
             CancelPendingCoverArtLoad();
             _coverArtTrack = null;
             CurrentCoverArt = null;
+            _currentCoverArtBytes = null;
+            _currentCoverArtKey = string.Empty;
             CurrentCoverAccentSeedColor = null;
             HasCurrentTrack = false;
             CurrentTrackTitle = string.Empty;
@@ -2918,12 +3127,14 @@ namespace Task_4.ViewModels
             StatusText = Resources.StatusNotPlaying;
             ProgressMaximum = 0;
             ResetProgressDisplay();
+            UpdateSmtcMediaState();
         }
 
         private void ResetProgressDisplay()
         {
             ProgressValue = 0;
             CurrentTimeText = DefaultTimeText;
+            UpdateSmtcTimeline(TimeSpan.Zero, TimeSpan.FromSeconds(ProgressMaximum), forceUpdate: true);
         }
 
         private void NotifyPlaybackStateChanged()
@@ -2935,6 +3146,115 @@ namespace Task_4.ViewModels
             OnPropertyChanged(nameof(EffectiveDynamicAccentSeedColor));
             RaiseCommandsCanExecuteChanged();
             UpdateTrayIconState();
+            UpdateSmtcMediaState();
+            UpdateSmtcTimeline(forceUpdate: true);
+        }
+
+        private void UpdateSmtcMediaState()
+        {
+            if (_disposed || _smtc == null)
+                return;
+
+            TrackItem current = _session.CurrentTrack;
+            if (current == null)
+            {
+                _smtc.UpdateMediaState(new SmtcMediaState(
+                    playbackState: PlaybackState.Stopped,
+                    hasTracks: TotalTracks > 0,
+                    hasCurrentTrack: false,
+                    canGoNext: TotalTracks > 0,
+                    canGoPrevious: TotalTracks > 0,
+                    title: string.Empty,
+                    artist: string.Empty,
+                    albumTitle: string.Empty,
+                    genres: Array.Empty<string>(),
+                    coverArtBytes: null,
+                    coverArtKey: string.Empty));
+                return;
+            }
+
+            string title = !string.IsNullOrWhiteSpace(current.Title) ? current.Title : current.DisplayTitle;
+            string artist = current.Artist ?? string.Empty;
+            string album = !string.IsNullOrWhiteSpace(CurrentTrackAlbum) && CurrentTrackAlbum != Resources.TrackDetailsNotAvailable
+                ? CurrentTrackAlbum
+                : (current.Album ?? string.Empty);
+            string genreSource = !string.IsNullOrWhiteSpace(CurrentTrackGenre) && CurrentTrackGenre != Resources.TrackDetailsNotAvailable
+                ? CurrentTrackGenre
+                : (current.Genre ?? string.Empty);
+            string[] genres = TrackTagEditData.SplitMultiValueTag(genreSource);
+
+            bool hasTrackList = TotalTracks > 0;
+            _smtc.UpdateMediaState(new SmtcMediaState(
+                playbackState: _session.State,
+                hasTracks: hasTrackList,
+                hasCurrentTrack: true,
+                canGoNext: hasTrackList,
+                canGoPrevious: hasTrackList,
+                title: title,
+                artist: artist,
+                albumTitle: album,
+                genres: genres,
+                coverArtBytes: _currentCoverArtBytes,
+                coverArtKey: _currentCoverArtKey));
+        }
+
+        private void UpdateSmtcTimeline(bool forceUpdate)
+        {
+            if (_disposed || _smtc == null)
+                return;
+
+            TimeSpan duration = _audioPlayer.HasMedia && _audioPlayer.Duration > TimeSpan.Zero
+                ? _audioPlayer.Duration
+                : TimeSpan.FromSeconds(ProgressMaximum);
+            TimeSpan position = _audioPlayer.HasMedia
+                ? _audioPlayer.Position
+                : TimeSpan.FromSeconds(ProgressValue);
+
+            UpdateSmtcTimeline(position, duration, forceUpdate);
+        }
+
+        private void UpdateSmtcTimeline(TimeSpan position, TimeSpan duration, bool forceUpdate)
+        {
+            if (_disposed || _smtc == null)
+                return;
+
+            _smtc.UpdateTimeline(new SmtcTimelineState(position, duration, forceUpdate));
+        }
+
+        private void Smtc_PlayRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && PlayCommand.CanExecute(null))
+                PlayCommand.Execute(null);
+        }
+
+        private void Smtc_PauseRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && PauseCommand.CanExecute(null))
+                PauseCommand.Execute(null);
+        }
+
+        private void Smtc_StopRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && StopCommand.CanExecute(null))
+                StopCommand.Execute(null);
+        }
+
+        private void Smtc_NextRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && NextCommand.CanExecute(null))
+                NextCommand.Execute(null);
+        }
+
+        private void Smtc_PreviousRequested(object sender, EventArgs e)
+        {
+            if (!_disposed && PreviousCommand.CanExecute(null))
+                PreviousCommand.Execute(null);
+        }
+
+        private void Smtc_SeekRequested(object sender, TimeSpan position)
+        {
+            if (!_disposed && _audioPlayer.HasMedia)
+                SeekTo(position.TotalSeconds);
         }
 
         private void UpdateTrayIconState()
@@ -2956,7 +3276,9 @@ namespace Task_4.ViewModels
                 isMuted: _isMuted,
                 minimizeToTrayEnabled: _minimizeToTray,
                 trackNotificationsEnabled: _showTrackNotifications,
-                globalHotkeysEnabled: _globalHotkeysEnabled);
+                globalHotkeysEnabled: _globalHotkeysEnabled,
+                closeToTrayEnabled: _closeToTray,
+                windowMode: _windowMode);
 
             _trayIcon.UpdateState(state);
         }
@@ -2999,6 +3321,12 @@ namespace Task_4.ViewModels
                 HideToTrayRequested?.Invoke(this, EventArgs.Empty);
         }
 
+        private void TrayIcon_ToggleWindowActivationRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                ToggleWindowActivationRequested?.Invoke(this, EventArgs.Empty);
+        }
+
         private void TrayIcon_PlayPauseRequested(object sender, EventArgs e)
         {
             if (!_disposed && TogglePlayPauseCommand.CanExecute(null))
@@ -3033,6 +3361,22 @@ namespace Task_4.ViewModels
         {
             if (!_disposed)
                 MinimizeToTray = !MinimizeToTray;
+        }
+
+        private void TrayIcon_ToggleCloseToTrayRequested(object sender, EventArgs e)
+        {
+            if (!_disposed)
+                CloseToTray = !CloseToTray;
+        }
+
+        private void TrayIcon_WindowModeRequested(object sender, WindowViewMode mode)
+        {
+            if (_disposed)
+                return;
+
+            WindowMode = mode;
+            if (_isWindowHiddenToTray)
+                RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void TrayIcon_ToggleTrackNotificationsRequested(object sender, EventArgs e)
@@ -3284,6 +3628,7 @@ namespace Task_4.ViewModels
                         DurationFormatter.Format(e.Duration));
                 }
 
+                UpdateSmtcTimeline(e.Position, e.Duration, forceUpdate: false);
                 TryTriggerAutomaticCrossfade(e.Position, e.Duration);
             }
             else if (!_audioPlayer.HasMedia)
@@ -3389,6 +3734,7 @@ namespace Task_4.ViewModels
             OnPropertyChanged(nameof(PlaylistHeaderText));
             RaiseCommandsCanExecuteChanged();
             UpdateTrayIconState();
+            UpdateSmtcMediaState();
         }
 
         private void RebuildFilteredTracks()

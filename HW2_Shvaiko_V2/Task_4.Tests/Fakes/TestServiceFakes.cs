@@ -497,14 +497,17 @@ namespace Task_4.Tests.Fakes
     {
         public event EventHandler RestoreWindowRequested;
         public event EventHandler ToggleWindowVisibilityRequested;
+        public event EventHandler ToggleWindowActivationRequested;
         public event EventHandler PlayPauseRequested;
         public event EventHandler PreviousTrackRequested;
         public event EventHandler NextTrackRequested;
         public event EventHandler StopRequested;
         public event EventHandler ToggleMuteRequested;
         public event EventHandler ToggleMinimizeToTrayRequested;
+        public event EventHandler ToggleCloseToTrayRequested;
         public event EventHandler ToggleTrackNotificationsRequested;
         public event EventHandler ToggleGlobalHotkeysRequested;
+        public event EventHandler<WindowViewMode> WindowModeRequested;
         public event EventHandler ExitRequested;
 
         public List<TrayIconState> UpdatedStates { get; } = new List<TrayIconState>();
@@ -530,15 +533,65 @@ namespace Task_4.Tests.Fakes
 
         public void RaiseRestoreWindow() => RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleWindowVisibility() => ToggleWindowVisibilityRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleWindowActivation() => ToggleWindowActivationRequested?.Invoke(this, EventArgs.Empty);
         public void RaisePlayPause() => PlayPauseRequested?.Invoke(this, EventArgs.Empty);
         public void RaisePreviousTrack() => PreviousTrackRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseNextTrack() => NextTrackRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseStop() => StopRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleMute() => ToggleMuteRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleMinimizeToTray() => ToggleMinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseToggleCloseToTray() => ToggleCloseToTrayRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleTrackNotifications() => ToggleTrackNotificationsRequested?.Invoke(this, EventArgs.Empty);
         public void RaiseToggleGlobalHotkeys() => ToggleGlobalHotkeysRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseWindowMode(WindowViewMode mode) => WindowModeRequested?.Invoke(this, mode);
         public void RaiseExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal sealed class FakeSmtcService : ISystemMediaTransportControlsService
+    {
+        public event EventHandler PlayRequested;
+        public event EventHandler PauseRequested;
+        public event EventHandler StopRequested;
+        public event EventHandler NextRequested;
+        public event EventHandler PreviousRequested;
+        public event EventHandler<TimeSpan> SeekRequested;
+
+        public bool IsAttached { get; set; }
+        public bool AttachResult { get; set; } = true;
+        public List<IntPtr> AttachedHandles { get; } = new List<IntPtr>();
+        public List<SmtcMediaState> MediaStates { get; } = new List<SmtcMediaState>();
+        public List<SmtcTimelineState> TimelineStates { get; } = new List<SmtcTimelineState>();
+        public SmtcMediaState LastMediaState => MediaStates.Count > 0 ? MediaStates[MediaStates.Count - 1] : null;
+        public SmtcTimelineState? LastTimelineState => TimelineStates.Count > 0 ? (SmtcTimelineState?)TimelineStates[TimelineStates.Count - 1] : null;
+        public int DisposeCalls { get; private set; }
+        public bool IsDisposed => DisposeCalls > 0;
+
+        public bool AttachWindow(IntPtr windowHandle)
+        {
+            AttachedHandles.Add(windowHandle);
+            IsAttached = AttachResult;
+            return AttachResult;
+        }
+
+        public void UpdateMediaState(SmtcMediaState state)
+        {
+            if (state != null)
+                MediaStates.Add(state);
+        }
+
+        public void UpdateTimeline(SmtcTimelineState timeline)
+        {
+            TimelineStates.Add(timeline);
+        }
+
+        public void Dispose() => DisposeCalls++;
+
+        public void RaisePlay() => PlayRequested?.Invoke(this, EventArgs.Empty);
+        public void RaisePause() => PauseRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseStop() => StopRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseNext() => NextRequested?.Invoke(this, EventArgs.Empty);
+        public void RaisePrevious() => PreviousRequested?.Invoke(this, EventArgs.Empty);
+        public void RaiseSeek(TimeSpan position) => SeekRequested?.Invoke(this, position);
     }
 
     internal sealed class FakeGlobalHotkeyService : IGlobalHotkeyService

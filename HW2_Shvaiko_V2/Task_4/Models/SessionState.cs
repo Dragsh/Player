@@ -17,6 +17,9 @@ namespace Task_4.Models
         private bool _hasExplicitRepeatMode;
         private RepeatMode _repeatMode = RepeatMode.Off;
         private bool _isRepeat;
+        private bool _hasExplicitWindowMode;
+        private WindowViewMode _windowMode = WindowViewMode.Normal;
+        private bool _isCompactMode;
 
         public string TrackPath { get; set; } = string.Empty;
 
@@ -66,13 +69,41 @@ namespace Task_4.Models
 
         public bool DynamicAccentEnabled { get; set; }
 
-        public bool IsCompactMode { get; set; }
+        /// <summary>
+        /// Совместимость со старым форматом sessionState.xml (до появления WindowViewMode).
+        /// При чтении legacy-файла без элемента WindowMode значение true преобразуется в WindowViewMode.Shade.
+        /// </summary>
+        public bool IsCompactMode
+        {
+            get => _hasExplicitWindowMode ? _windowMode != WindowViewMode.Normal : _isCompactMode;
+            set
+            {
+                _isCompactMode = value;
+                if (!_hasExplicitWindowMode)
+                    _windowMode = value ? WindowViewMode.Shade : WindowViewMode.Normal;
+            }
+        }
+
+        public WindowViewMode WindowMode
+        {
+            get => _windowMode;
+            set
+            {
+                _windowMode = Enum.IsDefined(typeof(WindowViewMode), value) ? value : WindowViewMode.Normal;
+                _hasExplicitWindowMode = true;
+                _isCompactMode = _windowMode != WindowViewMode.Normal;
+            }
+        }
+
+        public bool AlwaysOnTop { get; set; }
 
         public VisualizerMode VisualizerMode { get; set; } = VisualizerMode.SpectrumAndLevel;
 
         public VisualizerStyle VisualizerStyle { get; set; } = VisualizerStyle.Classic;
 
         public bool MinimizeToTray { get; set; }
+
+        public bool CloseToTray { get; set; }
 
         public bool ShowTrackNotifications { get; set; } = true;
 
@@ -100,10 +131,12 @@ namespace Task_4.Models
                 WindowBounds = null,
                 Theme = AppTheme.Light,
                 DynamicAccentEnabled = false,
-                IsCompactMode = false,
+                WindowMode = WindowViewMode.Normal,
+                AlwaysOnTop = false,
                 VisualizerMode = VisualizerMode.SpectrumAndLevel,
                 VisualizerStyle = VisualizerStyle.Classic,
                 MinimizeToTray = false,
+                CloseToTray = false,
                 ShowTrackNotifications = true,
                 FadeDurationMs = AudioFadePresets.DefaultDurationMs,
                 CrossfadeDurationSeconds = CrossfadePresets.DefaultDurationSeconds,
@@ -130,6 +163,9 @@ namespace Task_4.Models
             AppTheme normalizedTheme = Enum.IsDefined(typeof(AppTheme), Theme)
                 ? Theme
                 : AppTheme.Light;
+            WindowViewMode normalizedWindowMode = Enum.IsDefined(typeof(WindowViewMode), WindowMode)
+                ? WindowMode
+                : WindowViewMode.Normal;
             VisualizerMode normalizedVisualizerMode = Enum.IsDefined(typeof(VisualizerMode), VisualizerMode)
                 ? VisualizerMode
                 : VisualizerMode.SpectrumAndLevel;
@@ -154,10 +190,12 @@ namespace Task_4.Models
                 WindowBounds = WindowBounds?.Normalize(),
                 Theme = normalizedTheme,
                 DynamicAccentEnabled = DynamicAccentEnabled,
-                IsCompactMode = IsCompactMode,
+                WindowMode = normalizedWindowMode,
+                AlwaysOnTop = AlwaysOnTop,
                 VisualizerMode = normalizedVisualizerMode,
                 VisualizerStyle = normalizedVisualizerStyle,
                 MinimizeToTray = MinimizeToTray,
+                CloseToTray = CloseToTray,
                 ShowTrackNotifications = ShowTrackNotifications,
                 FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs),
                 CrossfadeDurationSeconds = CrossfadePresets.NormalizeDurationSeconds(CrossfadeDurationSeconds),

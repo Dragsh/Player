@@ -500,8 +500,16 @@ namespace Task_4.Tests
                         Assert.IsNotNull(repeatIcon);
                         Assert.IsNull(window.FindName("ImgRepeatIcon"));
 
-                        // 3. В компактном режиме ResizeMode == CanMinimize, а выход восстанавливает сохранённые 560 px (а не XAML 450 px).
+                        // 3. В компактном режиме ResizeMode == CanMinimize, а выход в Normal восстанавливает сохранённые 560 px (а не XAML 450 px).
                         Assert.IsTrue(vm.IsCompactMode);
+                        Assert.AreEqual(WindowViewMode.Shade, vm.WindowMode);
+                        Assert.AreEqual(ResizeMode.CanMinimize, window.ResizeMode);
+
+                        // Цикл: Shade -> CompactArtwork -> Normal.
+                        vm.ToggleCompactModeCommand.Execute(null);
+                        FlushDispatcher();
+                        window.UpdateLayout();
+                        Assert.AreEqual(WindowViewMode.CompactArtwork, vm.WindowMode);
                         Assert.AreEqual(ResizeMode.CanMinimize, window.ResizeMode);
 
                         vm.ToggleCompactModeCommand.Execute(null);
@@ -509,8 +517,9 @@ namespace Task_4.Tests
                         window.UpdateLayout();
 
                         Assert.IsFalse(vm.IsCompactMode);
+                        Assert.AreEqual(WindowViewMode.Normal, vm.WindowMode);
                         Assert.AreEqual(ResizeMode.CanResize, window.ResizeMode);
-                        Assert.AreEqual(expandedHeight, window.Height, 1.0, "Выход из Window Shade должен восстанавливать сохранённую высоту окна.");
+                        Assert.AreEqual(expandedHeight, window.Height, 1.0, "Выход из компактного режима должен восстанавливать сохранённую высоту окна.");
                     }
                     finally
                     {

@@ -25,8 +25,13 @@ namespace Task_4.Services
         private readonly ToolStripMenuItem _stopItem;
         private readonly ToolStripMenuItem _muteItem;
         private readonly ToolStripMenuItem _minimizeToTrayItem;
+        private readonly ToolStripMenuItem _closeToTrayItem;
         private readonly ToolStripMenuItem _trackNotificationsItem;
         private readonly ToolStripMenuItem _globalHotkeysItem;
+        private readonly ToolStripMenuItem _windowModeItem;
+        private readonly ToolStripMenuItem _modeNormalItem;
+        private readonly ToolStripMenuItem _modeShadeItem;
+        private readonly ToolStripMenuItem _modeCompactArtworkItem;
         private readonly ToolStripMenuItem _exitItem;
         private readonly Font _boldItemFont;
         private readonly Icon _ownedIcon;
@@ -35,14 +40,17 @@ namespace Task_4.Services
 
         public event EventHandler RestoreWindowRequested;
         public event EventHandler ToggleWindowVisibilityRequested;
+        public event EventHandler ToggleWindowActivationRequested;
         public event EventHandler PlayPauseRequested;
         public event EventHandler PreviousTrackRequested;
         public event EventHandler NextTrackRequested;
         public event EventHandler StopRequested;
         public event EventHandler ToggleMuteRequested;
         public event EventHandler ToggleMinimizeToTrayRequested;
+        public event EventHandler ToggleCloseToTrayRequested;
         public event EventHandler ToggleTrackNotificationsRequested;
         public event EventHandler ToggleGlobalHotkeysRequested;
+        public event EventHandler<WindowViewMode> WindowModeRequested;
         public event EventHandler ExitRequested;
 
         public WinFormsTrayIconService()
@@ -77,16 +85,32 @@ namespace Task_4.Services
             _minimizeToTrayItem = new ToolStripMenuItem(Resources.TrayMenuMinimizeToTray);
             _minimizeToTrayItem.Click += (s, e) => ToggleMinimizeToTrayRequested?.Invoke(this, EventArgs.Empty);
 
+            _closeToTrayItem = new ToolStripMenuItem("Сворачивать в трей при закрытии");
+            _closeToTrayItem.Click += (s, e) => ToggleCloseToTrayRequested?.Invoke(this, EventArgs.Empty);
+
             _trackNotificationsItem = new ToolStripMenuItem(Resources.TrayMenuTrackNotifications);
             _trackNotificationsItem.Click += (s, e) => ToggleTrackNotificationsRequested?.Invoke(this, EventArgs.Empty);
 
             _globalHotkeysItem = new ToolStripMenuItem(Resources.TrayMenuGlobalHotkeys);
             _globalHotkeysItem.Click += (s, e) => ToggleGlobalHotkeysRequested?.Invoke(this, EventArgs.Empty);
 
+            _modeNormalItem = new ToolStripMenuItem("Обычный режим");
+            _modeNormalItem.Click += (s, e) => WindowModeRequested?.Invoke(this, WindowViewMode.Normal);
+            _modeShadeItem = new ToolStripMenuItem("Шторка (Shade)");
+            _modeShadeItem.Click += (s, e) => WindowModeRequested?.Invoke(this, WindowViewMode.Shade);
+            _modeCompactArtworkItem = new ToolStripMenuItem("Мини-плеер (обложка)");
+            _modeCompactArtworkItem.Click += (s, e) => WindowModeRequested?.Invoke(this, WindowViewMode.CompactArtwork);
+
+            _windowModeItem = new ToolStripMenuItem("Режим окна");
+            _windowModeItem.DropDownItems.Add(_modeNormalItem);
+            _windowModeItem.DropDownItems.Add(_modeShadeItem);
+            _windowModeItem.DropDownItems.Add(_modeCompactArtworkItem);
+
             _exitItem = new ToolStripMenuItem(Resources.TrayMenuExit);
             _exitItem.Click += (s, e) => ExitRequested?.Invoke(this, EventArgs.Empty);
 
             _contextMenu.Items.Add(_toggleWindowItem);
+            _contextMenu.Items.Add(_windowModeItem);
             _contextMenu.Items.Add(new ToolStripSeparator());
             _contextMenu.Items.Add(_playPauseItem);
             _contextMenu.Items.Add(_previousItem);
@@ -95,6 +119,7 @@ namespace Task_4.Services
             _contextMenu.Items.Add(_muteItem);
             _contextMenu.Items.Add(new ToolStripSeparator());
             _contextMenu.Items.Add(_minimizeToTrayItem);
+            _contextMenu.Items.Add(_closeToTrayItem);
             _contextMenu.Items.Add(_trackNotificationsItem);
             _contextMenu.Items.Add(_globalHotkeysItem);
             _contextMenu.Items.Add(new ToolStripSeparator());
@@ -144,8 +169,13 @@ namespace Task_4.Services
 
             _muteItem.Checked = state.IsMuted;
             _minimizeToTrayItem.Checked = state.MinimizeToTrayEnabled;
+            _closeToTrayItem.Checked = state.CloseToTrayEnabled;
             _trackNotificationsItem.Checked = state.TrackNotificationsEnabled;
             _globalHotkeysItem.Checked = state.GlobalHotkeysEnabled;
+
+            _modeNormalItem.Checked = state.WindowMode == WindowViewMode.Normal;
+            _modeShadeItem.Checked = state.WindowMode == WindowViewMode.Shade;
+            _modeCompactArtworkItem.Checked = state.WindowMode == WindowViewMode.CompactArtwork;
 
             _notifyIcon.Visible = state.IsVisible;
         }
@@ -198,7 +228,7 @@ namespace Task_4.Services
         private void NotifyIcon_MouseClick(object sender, MouseEventArgs e)
         {
             if (e.Button == MouseButtons.Left)
-                RestoreWindowRequested?.Invoke(this, EventArgs.Empty);
+                ToggleWindowActivationRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void NotifyIcon_MouseDoubleClick(object sender, MouseEventArgs e)

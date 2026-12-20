@@ -22,8 +22,8 @@ using System.Windows;
 // из модели COM, установите атрибут ComVisible для этого типа в значение true.
 [assembly: ComVisible(false)]
 [assembly: InternalsVisibleTo("Task_4.Tests")]
-[assembly: TargetPlatform("Windows7.0")]
-[assembly: SupportedOSPlatform("windows")]
+[assembly: TargetPlatform("Windows10.0.19041.0")]
+[assembly: SupportedOSPlatform("windows10.0.19041.0")]
 
 //Чтобы начать создание локализуемых приложений, задайте
 //<UICulture>CultureYouAreCodingWith</UICulture> в файле .csproj
@@ -49,6 +49,6 @@ using System.Windows;
 // - AssemblyVersion:              0.MINOR.0.0   (стабильна в пределах MINOR)
 // - AssemblyFileVersion:          0.MINOR.PATCH.N (точный номер бета-сборки для свойств .exe)
 // - AssemblyInformationalVersion: 0.MINOR.PATCH-beta.N (отображаемая версия SemVer)
-[assembly: AssemblyVersion("0.18.0.0")]
-[assembly: AssemblyFileVersion("0.18.0.1")]
-[assembly: AssemblyInformationalVersion("0.18.0-beta.1")]
+[assembly: AssemblyVersion("0.19.0.0")]
+[assembly: AssemblyFileVersion("0.19.0.1")]
+[assembly: AssemblyInformationalVersion("0.19.0-beta.1")]

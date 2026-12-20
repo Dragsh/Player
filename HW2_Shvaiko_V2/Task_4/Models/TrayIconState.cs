@@ -24,7 +24,9 @@ namespace Task_4.Models
             bool isMuted,
             bool minimizeToTrayEnabled,
             bool trackNotificationsEnabled,
-            bool globalHotkeysEnabled = false)
+            bool globalHotkeysEnabled = false,
+            bool closeToTrayEnabled = false,
+            WindowViewMode windowMode = WindowViewMode.Normal)
         {
             IsVisible = isVisible;
             ToolTipText = TruncateToolTip(toolTipText);
@@ -36,6 +38,8 @@ namespace Task_4.Models
             MinimizeToTrayEnabled = minimizeToTrayEnabled;
             TrackNotificationsEnabled = trackNotificationsEnabled;
             GlobalHotkeysEnabled = globalHotkeysEnabled;
+            CloseToTrayEnabled = closeToTrayEnabled;
+            WindowMode = Enum.IsDefined(typeof(WindowViewMode), windowMode) ? windowMode : WindowViewMode.Normal;
         }
 
         public bool IsVisible { get; }
@@ -57,6 +61,10 @@ namespace Task_4.Models
         public bool TrackNotificationsEnabled { get; }
 
         public bool GlobalHotkeysEnabled { get; }
+
+        public bool CloseToTrayEnabled { get; }
+
+        public WindowViewMode WindowMode { get; }
 
         public static string TruncateToolTip(string text)
         {

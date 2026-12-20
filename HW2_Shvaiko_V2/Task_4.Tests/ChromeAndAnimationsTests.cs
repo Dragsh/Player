@@ -181,13 +181,19 @@ namespace Task_4.Tests
                             $"Кнопка '{headerBtn.Name}' в шапке должна иметь WindowChrome.IsHitTestVisibleInChrome=True.");
                     }
 
-                    // В Window Shade кнопка Maximize отключается, а при возврате снова активна.
+                    // В Shade и CompactArtwork кнопка Maximize отключена, а при возврате в Normal снова активна.
                     Assert.IsTrue(btnMax.IsEnabled);
                     btnCompact.Command.Execute(null);
                     FlushDispatcher();
+                    Assert.AreEqual(WindowViewMode.Shade, vm.WindowMode);
                     Assert.IsFalse(btnMax.IsEnabled, "В компактном режиме Window Shade кнопка Maximize должна быть отключена.");
                     btnCompact.Command.Execute(null);
                     FlushDispatcher();
+                    Assert.AreEqual(WindowViewMode.CompactArtwork, vm.WindowMode);
+                    Assert.IsFalse(btnMax.IsEnabled, "В мини-плеере с обложкой кнопка Maximize должна быть отключена.");
+                    btnCompact.Command.Execute(null);
+                    FlushDispatcher();
+                    Assert.AreEqual(WindowViewMode.Normal, vm.WindowMode);
                     Assert.IsTrue(btnMax.IsEnabled);
 
                     // 3. Проверяем компенсацию отступов Maximized-окна и DWM-вызов для диалогов.
