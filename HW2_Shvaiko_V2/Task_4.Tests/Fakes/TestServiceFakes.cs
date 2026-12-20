@@ -41,6 +41,7 @@ namespace Task_4.Tests.Fakes
         public event EventHandler MediaEnded;
         public event EventHandler<MediaErrorEventArgs> MediaFailed;
         public event EventHandler<PlaybackPositionEventArgs> PositionChanged;
+        public event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
 
         public double Volume { get; set; } = 50;
         public double Balance { get; set; }
@@ -50,6 +51,7 @@ namespace Task_4.Tests.Fakes
         public TimeSpan Position { get; set; }
         public TimeSpan Duration { get; set; }
         public bool HasMedia { get; set; }
+        public bool IsLiveStream { get; set; }
 
         private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
         public IReadOnlyList<double> EqualizerBandGains => Array.AsReadOnly((double[])_equalizerBandGains.Clone());
@@ -125,9 +127,16 @@ namespace Task_4.Tests.Fakes
 
             LoadedPaths.Add(filePath);
             HasMedia = true;
+            IsLiveStream = TrackItem.IsStreamUrl(filePath);
             Position = TimeSpan.Zero;
 
-            if (AutoOpenDuration.HasValue)
+            if (IsLiveStream)
+            {
+                Duration = TimeSpan.Zero;
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+                PositionChanged?.Invoke(this, new PlaybackPositionEventArgs(Position, Duration));
+            }
+            else if (AutoOpenDuration.HasValue)
             {
                 Duration = AutoOpenDuration.Value;
                 MediaOpened?.Invoke(this, EventArgs.Empty);
@@ -152,9 +161,16 @@ namespace Task_4.Tests.Fakes
             }
 
             HasMedia = true;
+            IsLiveStream = TrackItem.IsStreamUrl(filePath);
             Position = TimeSpan.Zero;
 
-            if (AutoOpenDuration.HasValue)
+            if (IsLiveStream)
+            {
+                Duration = TimeSpan.Zero;
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+                PositionChanged?.Invoke(this, new PlaybackPositionEventArgs(Position, Duration));
+            }
+            else if (AutoOpenDuration.HasValue)
             {
                 Duration = AutoOpenDuration.Value;
                 MediaOpened?.Invoke(this, EventArgs.Empty);
@@ -211,6 +227,11 @@ namespace Task_4.Tests.Fakes
             Position = position;
             Duration = duration;
             PositionChanged?.Invoke(this, new PlaybackPositionEventArgs(position, duration));
+        }
+
+        public void RaiseStreamMetadataChanged(StreamMetadataEventArgs metadata)
+        {
+            StreamMetadataChanged?.Invoke(this, metadata);
         }
     }
 
@@ -285,6 +306,7 @@ namespace Task_4.Tests.Fakes
     internal sealed class FakePlaylistStorageService : IPlaylistStorageService
     {
         public string DefaultPlaylistPath { get; set; } = @"C:\Temp\default_playlist.xml";
+        public string DefaultTabsPath { get; set; } = @"C:\Temp\playlistsState.xml";
 
         public bool IsSupportedPlaylistFile(string filePath) =>
             XmlPlaylistStorageService.IsSupportedPlaylistExtension(filePath);
@@ -295,10 +317,16 @@ namespace Task_4.Tests.Fakes
         public Dictionary<string, IReadOnlyList<string>> MissingPathsByPlaylist { get; } =
             new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
+        public PlaylistTabsSnapshot StoredTabs { get; set; }
+
         public Func<string, CancellationToken, Task<PlaylistLoadResult>> OnLoadAsync { get; set; }
+        public Func<string, CancellationToken, Task<PlaylistTabsLoadResult>> OnLoadTabsAsync { get; set; }
 
         public List<(string Path, IReadOnlyList<TrackItem> Tracks)> SavedCalls { get; } =
             new List<(string, IReadOnlyList<TrackItem>)>();
+
+        public List<(string Path, PlaylistTabsSnapshot Snapshot)> SavedTabsCalls { get; } =
+            new List<(string, PlaylistTabsSnapshot)>();
 
         public List<string> LoadedPaths { get; } = new List<string>();
 
@@ -340,6 +368,95 @@ namespace Task_4.Tests.Fakes
             MissingPathsByPlaylist.TryGetValue(filePath, out missing);
 
             return Task.FromResult(new PlaylistLoadResult(true, tracks, missing));
+        }
+
+        public Task SaveTabsAsync(
+            PlaylistTabsSnapshot snapshot,
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (SaveException != null)
+                return Task.FromException(SaveException);
+
+            string target = string.IsNullOrWhiteSpace(filePath) ? DefaultTabsPath : filePath;
+            var clonedTabs = (snapshot?.Tabs ?? new List<PlaylistTabState>())
+                .Select(t => new PlaylistTabState(t.Id, t.Name, t.Tracks))
+                .ToList();
+            var cloned = new PlaylistTabsSnapshot(snapshot?.ActiveTabId, clonedTabs);
+            SavedTabsCalls.Add((target, cloned));
+            StoredTabs = cloned;
+            return Task.CompletedTask;
+        }
+
+        public async Task<PlaylistTabsLoadResult> LoadTabsAsync(
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (OnLoadTabsAsync != null)
+                return await OnLoadTabsAsync(filePath ?? DefaultTabsPath, cancellationToken);
+
+            if (StoredTabs != null && StoredTabs.Tabs.Count > 0)
+            {
+                return new PlaylistTabsLoadResult(
+                    fileExists: true,
+                    activeTabId: StoredTabs.ActiveTabId,
+                    tabs: StoredTabs.Tabs,
+                    missingTrackPaths: Array.Empty<string>(),
+                    migratedFromLegacyPlaylist: false);
+            }
+
+            PlaylistLoadResult legacy = await LoadAsync(DefaultPlaylistPath, cancellationToken);
+            if (!legacy.FileExists)
+                return PlaylistTabsLoadResult.NotFound();
+
+            var migratedTab = new PlaylistTabState
+            {
+                Id = "default",
+                Name = "Основной",
+                Tracks = legacy.Tracks.ToList()
+            };
+            return new PlaylistTabsLoadResult(
+                fileExists: true,
+                activeTabId: migratedTab.Id,
+                tabs: new[] { migratedTab },
+                missingTrackPaths: legacy.MissingTrackPaths,
+                migratedFromLegacyPlaylist: true);
+        }
+    }
+
+    internal sealed class FakeTrackBookmarkService : ITrackBookmarkService
+    {
+        public string DefaultBookmarksPath { get; set; } = @"C:\Temp\bookmarks.xml";
+
+        public Dictionary<string, TrackBookmark> StoredBookmarks { get; } =
+            new Dictionary<string, TrackBookmark>(StringComparer.OrdinalIgnoreCase);
+
+        public List<(string Path, IReadOnlyList<TrackBookmark> Bookmarks)> SavedCalls { get; } =
+            new List<(string, IReadOnlyList<TrackBookmark>)>();
+
+        public Task<IReadOnlyDictionary<string, TrackBookmark>> LoadAsync(
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            var copy = new Dictionary<string, TrackBookmark>(StoredBookmarks, StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult<IReadOnlyDictionary<string, TrackBookmark>>(copy);
+        }
+
+        public Task SaveAsync(
+            IEnumerable<TrackBookmark> bookmarks,
+            string filePath = null,
+            CancellationToken cancellationToken = default)
+        {
+            List<TrackBookmark> snapshot = (bookmarks ?? Enumerable.Empty<TrackBookmark>()).ToList();
+            SavedCalls.Add((filePath ?? DefaultBookmarksPath, snapshot));
+            StoredBookmarks.Clear();
+            foreach (TrackBookmark b in snapshot)
+            {
+                if (!string.IsNullOrWhiteSpace(b?.FilePath))
+                    StoredBookmarks[b.FilePath] = b;
+            }
+
+            return Task.CompletedTask;
         }
     }
 

@@ -35,6 +35,7 @@ namespace Task_4.Services
         event EventHandler MediaEnded;
         event EventHandler<MediaErrorEventArgs> MediaFailed;
         event EventHandler<PlaybackPositionEventArgs> PositionChanged;
+        event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
 
         /// <summary>
         /// Громкость в диапазоне от 0 до 100.
@@ -69,6 +70,7 @@ namespace Task_4.Services
         TimeSpan Position { get; set; }
         TimeSpan Duration { get; }
         bool HasMedia { get; }
+        bool IsLiveStream { get; }
 
         void SetEqualizerBandGain(int bandIndex, double gainDb);
         void SetEqualizerBandGains(IReadOnlyList<double> gainsDb);

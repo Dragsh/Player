@@ -46,7 +46,7 @@ namespace Task_4.Services
             var dialog = new SaveFileDialog
             {
                 Title = Resources.SavePlaylistDialogTitle,
-                Filter = Resources.SavePlaylistFilesDialogFilter,
+                Filter = Resources.SavePlaylistFilesDialogFilter + "|Плейлист PLS (*.pls)|*.pls",
                 FilterIndex = 1,
                 DefaultExt = ".xml",
                 AddExtension = true,
@@ -61,7 +61,7 @@ namespace Task_4.Services
             var dialog = new OpenFileDialog
             {
                 Title = Resources.OpenPlaylistDialogTitle,
-                Filter = Resources.PlaylistFilesDialogFilter,
+                Filter = Resources.PlaylistFilesDialogFilter.Replace("*.m3u;*.m3u8", "*.m3u;*.m3u8;*.pls") + "|Плейлист PLS (*.pls)|*.pls",
                 FilterIndex = 1
             };
 

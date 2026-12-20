@@ -23,6 +23,8 @@ namespace Task_4.Models
 
         public string TrackPath { get; set; } = string.Empty;
 
+        public string PlayingTabId { get; set; } = string.Empty;
+
         public int TrackIndex { get; set; } = NoTrackIndex;
 
         public double PositionSeconds { get; set; }
@@ -115,11 +117,14 @@ namespace Task_4.Models
 
         public bool GlobalHotkeysEnabled { get; set; }
 
+        public bool AutoBookmarksEnabled { get; set; } = true;
+
         public static SessionState CreateDefault()
         {
             return new SessionState
             {
                 TrackPath = string.Empty,
+                PlayingTabId = string.Empty,
                 TrackIndex = NoTrackIndex,
                 PositionSeconds = 0.0,
                 RestorePaused = false,
@@ -141,7 +146,8 @@ namespace Task_4.Models
                 FadeDurationMs = AudioFadePresets.DefaultDurationMs,
                 CrossfadeDurationSeconds = CrossfadePresets.DefaultDurationSeconds,
                 SleepTimerDefaultAction = SleepTimerAction.Pause,
-                GlobalHotkeysEnabled = false
+                GlobalHotkeysEnabled = false,
+                AutoBookmarksEnabled = true
             };
         }
 
@@ -179,6 +185,7 @@ namespace Task_4.Models
             return new SessionState
             {
                 TrackPath = normalizedPath,
+                PlayingTabId = (PlayingTabId ?? string.Empty).Trim(),
                 TrackIndex = normalizedIndex,
                 PositionSeconds = normalizedPosition,
                 RestorePaused = normalizedRestorePaused,
@@ -200,7 +207,8 @@ namespace Task_4.Models
                 FadeDurationMs = AudioFadePresets.NormalizeDurationMs(FadeDurationMs),
                 CrossfadeDurationSeconds = CrossfadePresets.NormalizeDurationSeconds(CrossfadeDurationSeconds),
                 SleepTimerDefaultAction = normalizedSleepAction,
-                GlobalHotkeysEnabled = GlobalHotkeysEnabled
+                GlobalHotkeysEnabled = GlobalHotkeysEnabled,
+                AutoBookmarksEnabled = AutoBookmarksEnabled
             };
         }
 

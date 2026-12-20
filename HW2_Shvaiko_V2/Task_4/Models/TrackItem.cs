@@ -1,22 +1,31 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Xml.Serialization;
 
 namespace Task_4.Models
 {
     /// <summary>
-    /// Чистая доменная модель аудиодорожки без зависимостей от файловой системы и UI.
+    /// Чистая доменная модель аудиодорожки (локального файла или интернет-радиопотока) без зависимостей от UI.
     /// </summary>
     public class TrackItem : INotifyPropertyChanged
     {
+        public const string LiveDurationLabel = "LIVE";
+
         private int _id;
         private bool _isPlaying;
+        private int _queuePosition;
         private string _artist = string.Empty;
         private string _album = string.Empty;
         private string _title = string.Empty;
         private string _year = string.Empty;
         private string _genre = string.Empty;
+        private string _stationName = string.Empty;
+        private string _duration = "00:00";
+        private string _bitRate = "000";
+        private string _khz = "00,0";
 
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -105,7 +114,98 @@ namespace Task_4.Models
             }
         }
 
+        /// <summary>
+        /// Позиция трека в очереди «Играть следующим» (0 — не в очереди, 1..N — порядок воспроизведения).
+        /// </summary>
+        [XmlIgnore]
+        public int QueuePosition
+        {
+            get => _queuePosition;
+            set
+            {
+                int normalized = value > 0 ? value : 0;
+                if (_queuePosition == normalized) return;
+                _queuePosition = normalized;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsQueued));
+                OnPropertyChanged(nameof(QueueBadgeText));
+            }
+        }
+
+        [XmlIgnore]
+        public bool IsQueued => _queuePosition > 0;
+
+        [XmlIgnore]
+        public string QueueBadgeText => _queuePosition > 0 ? $"#{_queuePosition}" : string.Empty;
+
+        [XmlIgnore]
+        public bool IsStream => IsStreamUrl(Path);
+
+        [XmlIgnore]
+        public string DisplayDuration => IsStream ? LiveDurationLabel : Duration;
+
+        [XmlIgnore]
+        public string FileFormatTag
+        {
+            get
+            {
+                if (IsStream)
+                    return "STREAM";
+
+                if (string.IsNullOrWhiteSpace(Path))
+                    return string.Empty;
+
+                try
+                {
+                    string ext = System.IO.Path.GetExtension(Path);
+                    return string.IsNullOrEmpty(ext) ? string.Empty : ext.TrimStart('.').ToUpperInvariant();
+                }
+                catch (ArgumentException)
+                {
+                    return string.Empty;
+                }
+            }
+        }
+
+        [XmlIgnore]
+        public int NumericBitRate
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(_bitRate))
+                    return 0;
+
+                return int.TryParse(_bitRate.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) && value > 0
+                    ? value
+                    : 0;
+            }
+        }
+
         public string Path { get; set; }
+
+        public string StationName
+        {
+            get => _stationName;
+            set
+            {
+                string next = value ?? string.Empty;
+                if (string.Equals(_stationName, next, StringComparison.Ordinal)) return;
+                _stationName = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public static bool IsStreamUrl(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return false;
+
+            string trimmed = path.Trim();
+            return Uri.TryCreate(trimmed, UriKind.Absolute, out Uri uri) &&
+                   (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+        }
 
         public string Artist
         {
@@ -176,9 +276,46 @@ namespace Task_4.Models
             }
         }
 
-        public string Duration { get; set; }
-        public string BitRate { get; set; }
-        public string Khz { get; set; }
+        public string Duration
+        {
+            get => _duration;
+            set
+            {
+                string next = string.IsNullOrWhiteSpace(value) ? "00:00" : value;
+                if (string.Equals(_duration, next, StringComparison.Ordinal)) return;
+                _duration = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(DisplayDuration));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public string BitRate
+        {
+            get => _bitRate;
+            set
+            {
+                string next = string.IsNullOrWhiteSpace(value) ? "000" : value;
+                if (string.Equals(_bitRate, next, StringComparison.Ordinal)) return;
+                _bitRate = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(NumericBitRate));
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
+
+        public string Khz
+        {
+            get => _khz;
+            set
+            {
+                string next = string.IsNullOrWhiteSpace(value) ? "00,0" : value;
+                if (string.Equals(_khz, next, StringComparison.Ordinal)) return;
+                _khz = next;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ToolTipText));
+            }
+        }
 
         public TrackItem() { }
 
@@ -191,7 +328,8 @@ namespace Task_4.Models
             string bitRate,
             string khz,
             string year = "",
-            string genre = "")
+            string genre = "",
+            string stationName = "")
         {
             _isPlaying = false;
             Path = path ?? string.Empty;
@@ -200,9 +338,12 @@ namespace Task_4.Models
             Title = title ?? string.Empty;
             Year = year ?? string.Empty;
             Genre = genre ?? string.Empty;
-            Duration = string.IsNullOrWhiteSpace(duration) ? "00:00" : duration;
-            BitRate = string.IsNullOrWhiteSpace(bitRate) ? "000" : bitRate;
-            Khz = string.IsNullOrWhiteSpace(khz) ? "00,0" : khz;
+            StationName = stationName ?? string.Empty;
+            _duration = string.IsNullOrWhiteSpace(duration)
+                ? (IsStream ? LiveDurationLabel : "00:00")
+                : duration;
+            _bitRate = string.IsNullOrWhiteSpace(bitRate) ? "000" : bitRate;
+            _khz = string.IsNullOrWhiteSpace(khz) ? "00,0" : khz;
         }
 
         /// <summary>
@@ -210,15 +351,26 @@ namespace Task_4.Models
         /// </summary>
         public void NormalizeMetadata()
         {
-            Path = Path ?? string.Empty;
+            Path = (Path ?? string.Empty).Trim();
             Artist = Artist ?? string.Empty;
             Album = Album ?? string.Empty;
+            StationName = (StationName ?? string.Empty).Trim();
             Title = string.IsNullOrWhiteSpace(Title)
                 ? GetFileNameFallback(Path)
                 : Title;
             Year = (Year ?? string.Empty).Trim();
             Genre = (Genre ?? string.Empty).Trim();
-            Duration = string.IsNullOrWhiteSpace(Duration) ? "00:00" : Duration;
+            if (IsStream)
+            {
+                Duration = LiveDurationLabel;
+                if (string.IsNullOrWhiteSpace(StationName))
+                    StationName = Title;
+            }
+            else
+            {
+                Duration = string.IsNullOrWhiteSpace(Duration) ? "00:00" : Duration;
+            }
+
             BitRate = string.IsNullOrWhiteSpace(BitRate) ? "000" : BitRate;
             Khz = string.IsNullOrWhiteSpace(Khz) ? "00,0" : Khz;
         }
@@ -248,6 +400,15 @@ namespace Task_4.Models
             if (string.IsNullOrWhiteSpace(filePath))
                 return string.Empty;
 
+            if (IsStreamUrl(filePath) && Uri.TryCreate(filePath.Trim(), UriKind.Absolute, out Uri uri))
+            {
+                string host = uri.Host;
+                string seg = uri.AbsolutePath?.Trim('/');
+                if (!string.IsNullOrWhiteSpace(seg))
+                    return $"{host}/{seg}";
+                return !string.IsNullOrWhiteSpace(host) ? host : filePath.Trim();
+            }
+
             try
             {
                 return System.IO.Path.GetFileNameWithoutExtension(filePath) ?? string.Empty;
@@ -259,19 +420,21 @@ namespace Task_4.Models
         }
 
         /// <summary>
-        /// Возвращает копию трека для сериализации с нейтральным состоянием IsPlaying = false.
+        /// Возвращает копию трека для сериализации с нейтральным состоянием IsPlaying = false и без QueuePosition.
         /// </summary>
         public TrackItem CloneForPersistence() => new TrackItem
         {
             Id = Id,
             IsPlaying = false,
+            QueuePosition = 0,
             Path = Path ?? string.Empty,
             Artist = Artist ?? string.Empty,
             Album = Album ?? string.Empty,
             Title = Title ?? string.Empty,
             Year = Year ?? string.Empty,
             Genre = Genre ?? string.Empty,
-            Duration = Duration ?? "00:00",
+            StationName = StationName ?? string.Empty,
+            Duration = IsStream ? LiveDurationLabel : (Duration ?? "00:00"),
             BitRate = BitRate ?? "000",
             Khz = Khz ?? "00,0"
         };

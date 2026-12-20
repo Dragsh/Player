@@ -39,10 +39,12 @@ namespace Task_4.Services
                         continue;
 
                     int durationSeconds = -1;
-                    if (DurationFormatter.TryParse(track.Duration, out TimeSpan parsed) && parsed > TimeSpan.Zero)
+                    if (!track.IsStream && DurationFormatter.TryParse(track.Duration, out TimeSpan parsed) && parsed > TimeSpan.Zero)
                         durationSeconds = (int)Math.Round(parsed.TotalSeconds, MidpointRounding.AwayFromZero);
 
-                    string displayTitle = SanitizeSingleLine(track.DisplayTitle);
+                    string displayTitle = SanitizeSingleLine(track.IsStream && !string.IsNullOrWhiteSpace(track.StationName)
+                        ? track.StationName
+                        : track.DisplayTitle);
                     if (string.IsNullOrEmpty(displayTitle))
                         displayTitle = SanitizeSingleLine(TryGetFileNameWithoutExtension(track.Path));
 
@@ -100,13 +102,23 @@ namespace Task_4.Services
                         continue;
                     }
 
-                    string artist = hasPendingExtInf ? pendingArtist : string.Empty;
-                    string title = hasPendingExtInf && !string.IsNullOrWhiteSpace(pendingTitle)
-                        ? pendingTitle
-                        : TryGetFileNameWithoutExtension(resolvedPath);
-                    string duration = hasPendingExtInf && !string.IsNullOrWhiteSpace(pendingDuration)
-                        ? pendingDuration
-                        : "00:00";
+                    bool isStream = TrackItem.IsStreamUrl(resolvedPath);
+                    string artist = !isStream && hasPendingExtInf ? pendingArtist : string.Empty;
+                    string rawStreamStation = isStream && hasPendingExtInf
+                        ? (!string.IsNullOrWhiteSpace(pendingArtist) && !string.IsNullOrWhiteSpace(pendingTitle)
+                            ? $"{pendingArtist} - {pendingTitle}"
+                            : (!string.IsNullOrWhiteSpace(pendingTitle) ? pendingTitle : pendingArtist))
+                        : string.Empty;
+                    string title = isStream
+                        ? rawStreamStation
+                        : (hasPendingExtInf && !string.IsNullOrWhiteSpace(pendingTitle)
+                            ? pendingTitle
+                            : TryGetFileNameWithoutExtension(resolvedPath));
+                    string duration = isStream
+                        ? TrackItem.LiveDurationLabel
+                        : (hasPendingExtInf && !string.IsNullOrWhiteSpace(pendingDuration)
+                            ? pendingDuration
+                            : "00:00");
 
                     var item = new TrackItem(
                         path: resolvedPath,
@@ -115,7 +127,8 @@ namespace Task_4.Services
                         title: title,
                         duration: duration,
                         bitRate: "000",
-                        khz: "00,0");
+                        khz: "00,0",
+                        stationName: rawStreamStation);
                     item.NormalizeMetadata();
                     tracks.Add(item);
 
@@ -249,7 +262,7 @@ namespace Task_4.Services
 
         private static string MakePortablePath(string playlistDirectory, string trackPath)
         {
-            if (string.IsNullOrWhiteSpace(playlistDirectory) || string.IsNullOrWhiteSpace(trackPath))
+            if (string.IsNullOrWhiteSpace(playlistDirectory) || string.IsNullOrWhiteSpace(trackPath) || TrackItem.IsStreamUrl(trackPath))
                 return trackPath ?? string.Empty;
 
             try

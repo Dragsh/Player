@@ -47,7 +47,8 @@ namespace Task_4
                     new AssemblyAppVersionProvider(),
                     new WinFormsTrayIconService(),
                     new Win32GlobalHotkeyService(_errorLog),
-                    new WindowsSmtcService(Dispatcher, _errorLog));
+                    new WindowsSmtcService(Dispatcher, _errorLog),
+                    new XmlTrackBookmarkService());
 
                 var window = new MainWindow(_mainViewModel);
                 MainWindow = window;

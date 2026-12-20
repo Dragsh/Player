@@ -29,6 +29,9 @@ namespace Task_4.Services
         public event EventHandler MediaEnded;
         public event EventHandler<MediaErrorEventArgs> MediaFailed;
         public event EventHandler<PlaybackPositionEventArgs> PositionChanged;
+#pragma warning disable CS0067
+        public event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
+#pragma warning restore CS0067
 
         public double Volume
         {
@@ -120,6 +123,8 @@ namespace Task_4.Services
                 : TimeSpan.Zero;
 
         public bool HasMedia => !_disposed && _hasMedia;
+
+        public bool IsLiveStream => false;
 
         public WpfAudioPlayerService()
         {

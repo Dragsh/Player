@@ -34,6 +34,7 @@ namespace Task_4.Services
         private string _loadedFullPath;
 
         private bool _hasMedia;
+        private bool _isLiveStream;
         private bool _userStopped;
         private bool _disposed;
         private int _loadGeneration;
@@ -45,11 +46,13 @@ namespace Task_4.Services
         private double _balance;
         private bool _equalizerEnabled = true;
         private int _fadeDurationMs = AudioFadePresets.DefaultDurationMs;
+        private readonly System.Net.Http.HttpMessageHandler _radioHttpHandler;
 
         public event EventHandler MediaOpened;
         public event EventHandler MediaEnded;
         public event EventHandler<MediaErrorEventArgs> MediaFailed;
         public event EventHandler<PlaybackPositionEventArgs> PositionChanged;
+        public event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
 
         public double Volume
         {
@@ -122,7 +125,7 @@ namespace Task_4.Services
             }
             set
             {
-                if (_disposed || !_hasMedia)
+                if (_disposed || !_hasMedia || _isLiveStream)
                     return;
 
                 CrossfadeDeck deck;
@@ -190,9 +193,12 @@ namespace Task_4.Services
 
         public bool HasMedia => !_disposed && _hasMedia;
 
-        public NAudioPlayerService(Dispatcher dispatcher = null)
+        public bool IsLiveStream => !_disposed && _hasMedia && _isLiveStream;
+
+        public NAudioPlayerService(Dispatcher dispatcher = null, System.Net.Http.HttpMessageHandler radioHttpHandler = null)
         {
             _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
+            _radioHttpHandler = radioHttpHandler;
             _timer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
             {
                 Interval = TimeSpan.FromMilliseconds(200)
@@ -281,6 +287,12 @@ namespace Task_4.Services
             if (_disposed)
             {
                 errorMessage = "Аудиодвижок уже освобождён.";
+                return false;
+            }
+
+            if (_isLiveStream || TrackItem.IsStreamUrl(filePath))
+            {
+                errorMessage = "Кроссфейд недоступен для интернет-радиопотоков.";
                 return false;
             }
 
@@ -405,17 +417,45 @@ namespace Task_4.Services
             else
                 ReleasePlaybackResources();
 
-            _activeGeneration = ++_loadGeneration;
+            int loadGeneration = ++_loadGeneration;
+            _activeGeneration = loadGeneration;
             _fadeOperationId++;
             _isFadingOutToPause = false;
             _isFadingOutToStop = false;
             _userStopped = false;
 
+            bool isStream = TrackItem.IsStreamUrl(fullPath);
             IAudioStreamReader reader = null;
             CrossfadeDeck deck = null;
             try
             {
-                reader = AudioStreamReaderFactory.Open(fullPath);
+                if (isStream)
+                {
+                    var radioReader = new InternetRadioStreamReader(fullPath, _radioHttpHandler);
+                    radioReader.MetadataChanged += (s, meta) => MarshalUiCallback(() =>
+                    {
+                        if (_disposed || _activeGeneration != loadGeneration)
+                            return;
+
+                        StreamMetadataChanged?.Invoke(this, meta);
+                    });
+                    radioReader.StreamFailed += (s, err) => MarshalUiCallback(() =>
+                    {
+                        if (_disposed || _activeGeneration != loadGeneration)
+                            return;
+
+                        _timer.Stop();
+                        _hasMedia = false;
+                        _isLiveStream = false;
+                        MediaFailed?.Invoke(this, new MediaErrorEventArgs(err));
+                    });
+                    reader = radioReader;
+                }
+                else
+                {
+                    reader = AudioStreamReaderFactory.Open(fullPath);
+                }
+
                 var readerLock = new object();
                 ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
                     reader,
@@ -444,6 +484,7 @@ namespace Task_4.Services
                     _equalizer = equalizer;
                     _analyzer = analyzer;
                     _loadedFullPath = fullPath;
+                    _isLiveStream = isStream;
                     _hasMedia = true;
                 }
             }
@@ -648,6 +689,7 @@ namespace Task_4.Services
                 }
 
                 if (!_userStopped && !_isFadingOutToPause && !_isFadingOutToStop &&
+                    !_isLiveStream &&
                     _equalizer != null && _equalizer.EndOfStreamReached)
                 {
                     _timer.Stop();
@@ -672,6 +714,7 @@ namespace Task_4.Services
 
             _timer.Stop();
             _hasMedia = false;
+            _isLiveStream = false;
             _userStopped = true;
             _isFadingOutToPause = false;
             _isFadingOutToStop = false;
@@ -799,6 +842,7 @@ namespace Task_4.Services
 
             _timer.Stop();
             _hasMedia = false;
+            _isLiveStream = false;
             _userStopped = true;
             _isFadingOutToPause = false;
             _isFadingOutToStop = false;
@@ -1021,6 +1065,12 @@ namespace Task_4.Services
             {
                 errorMessage = "Путь к аудиофайлу не указан.";
                 return false;
+            }
+
+            if (TrackItem.IsStreamUrl(filePath))
+            {
+                fullPath = filePath.Trim();
+                return true;
             }
 
             try

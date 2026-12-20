@@ -277,6 +277,11 @@
                                               ToolTip="Автоматически подбирать акцентный цвет интерфейса из обложки текущего трека с гарантией контраста WCAG AA"
                                               IsCheckable="True"
                                               IsChecked="{Binding DynamicAccentEnabled, Mode=TwoWay}"/>
+                                    <MenuItem x:Name="MenuAutoBookmarks"
+                                              Header="Авто-закладки для длинных файлов (> 15 мин)"
+                                              ToolTip="Запоминать и автоматически восстанавливать позицию прослушивания для подкастов, аудиокниг и длинных сетов"
+                                              IsCheckable="True"
+                                              IsChecked="{Binding AutoBookmarksEnabled, Mode=TwoWay}"/>
                                     <Separator/>
                                     <MenuItem x:Name="MenuGlobalHotkeys"
                                               Header="Глобальные горячие клавиши"
@@ -803,7 +808,7 @@
 
             <!-- Полоса перемотки -->
             <Slider x:Name="SbProgress"
-                    IsEnabled="{Binding HasLoadedMedia}"
+                    IsEnabled="{Binding CanSeekCurrentTrack}"
                     Thumb.DragStarted="SliderProgres_DragStarted"
                     Thumb.DragCompleted="SliderProgres_DragCompleted"
                     PreviewKeyUp="SbProgress_PreviewKeyUp"
@@ -1147,11 +1152,131 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
 
-                <Border x:Name="PlaylistToolbar"
+                <!-- Лента вкладок плейлистов над строкой поиска -->
+                <Border x:Name="PlaylistTabsStrip"
                         Grid.Row="0"
+                        Background="{DynamicResource SurfaceBackgroundBrush}"
+                        BorderBrush="{DynamicResource SeparatorBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="4,3">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <ScrollViewer x:Name="PlaylistTabsScrollViewer"
+                                      Grid.Column="0"
+                                      HorizontalScrollBarVisibility="Hidden"
+                                      VerticalScrollBarVisibility="Disabled"
+                                      PreviewMouseWheel="PlaylistTabsScrollViewer_PreviewMouseWheel">
+                            <ItemsControl x:Name="PlaylistTabsControl"
+                                          ItemsSource="{Binding PlaylistTabs}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border x:Name="TabPill"
+                                                CornerRadius="5"
+                                                BorderThickness="1"
+                                                Margin="0,0,4,0"
+                                                Padding="7,2"
+                                                Cursor="Hand"
+                                                ToolTip="{Binding TabToolTip}"
+                                                MouseLeftButtonDown="PlaylistTab_MouseLeftButtonDown"
+                                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource ButtonBackgroundBrush}"/>
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter Property="Background" Value="{DynamicResource ActiveToggleBackgroundBrush}"/>
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Переименовать..."
+                                                              Command="{Binding PlacementTarget.Tag.RenamePlaylistTabCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                              CommandParameter="{Binding}"/>
+                                                    <MenuItem Header="Дублировать"
+                                                              Command="{Binding PlacementTarget.Tag.DuplicatePlaylistTabCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                              CommandParameter="{Binding}"/>
+                                                    <Separator/>
+                                                    <MenuItem Header="Закрыть вкладку"
+                                                              IsEnabled="{Binding CanClose}"
+                                                              Command="{Binding PlacementTarget.Tag.ClosePlaylistTabCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                              CommandParameter="{Binding}"/>
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="▶"
+                                                           FontSize="8.5"
+                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,4,0"
+                                                           Visibility="{Binding IsPlayingTab, Converter={StaticResource BoolToVis}}"/>
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           MaxWidth="115"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Foreground="{DynamicResource PrimaryTextBrush}"
+                                                           VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding TrackCount, StringFormat=' ({0})'}"
+                                                           FontSize="10"
+                                                           Foreground="{DynamicResource SecondaryTextBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="1,0,0,0"/>
+                                                <Button Content="×"
+                                                        FontSize="11.5"
+                                                        FontWeight="Bold"
+                                                        Width="15"
+                                                        Height="15"
+                                                        Padding="0,-2,0,0"
+                                                        Margin="5,0,-2,0"
+                                                        Background="Transparent"
+                                                        BorderBrush="Transparent"
+                                                        Foreground="{DynamicResource SecondaryTextBrush}"
+                                                        Style="{StaticResource EqualizerButtonStyle}"
+                                                        Visibility="{Binding CanClose, Converter={StaticResource BoolToVis}}"
+                                                        Command="{Binding DataContext.ClosePlaylistTabCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip="Закрыть вкладку"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Button x:Name="BtnAddPlaylistTab"
+                                Grid.Column="1"
+                                Content="+"
+                                FontSize="12.5"
+                                FontWeight="Bold"
+                                Width="22"
+                                Height="20"
+                                Padding="0,-2,0,0"
+                                Margin="4,0,0,0"
+                                Style="{StaticResource EqualizerButtonStyle}"
+                                Command="{Binding AddPlaylistTabCommand}"
+                                ToolTip="Создать новую вкладку плейлиста"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="PlaylistToolbar"
+                        Grid.Row="1"
                         Background="{DynamicResource PanelBackgroundBrush}"
                         BorderBrush="{DynamicResource SeparatorBrush}"
                         BorderThickness="0,0,0,1"
@@ -1242,18 +1367,20 @@
                                 Padding="0"
                                 Style="{StaticResource EqualizerButtonStyle}"
                                 Click="BtnPlaylistActions_Click"
-                                ToolTip="Сортировка и удаление дубликатов">
+                                ToolTip="Сортировка, радио и действия с плейлистом">
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="PlaylistActionsMenu">
-                                    <MenuItem x:Name="MenuSortByTitle" Header="Сортировать по названию" Command="{Binding SortByTitleCommand}"/>
-                                    <MenuItem x:Name="MenuSortByArtist" Header="Сортировать по исполнителю" Command="{Binding SortByArtistCommand}"/>
-                                    <MenuItem x:Name="MenuSortByAlbum" Header="Сортировать по альбому" Command="{Binding SortByAlbumCommand}"/>
-                                    <MenuItem x:Name="MenuSortByDuration" Header="Сортировать по длительности" Command="{Binding SortByDurationCommand}"/>
-                                    <MenuItem x:Name="MenuSortByPath" Header="Сортировать по пути файла" Command="{Binding SortByPathCommand}"/>
+                                    <MenuItem x:Name="MenuSortByTitle" Header="{Binding SortByTitleHeader}" IsCheckable="True" IsChecked="{Binding IsSortedByTitle, Mode=OneWay}" Command="{Binding SortByTitleCommand}"/>
+                                    <MenuItem x:Name="MenuSortByArtist" Header="{Binding SortByArtistHeader}" IsCheckable="True" IsChecked="{Binding IsSortedByArtist, Mode=OneWay}" Command="{Binding SortByArtistCommand}"/>
+                                    <MenuItem x:Name="MenuSortByAlbum" Header="{Binding SortByAlbumHeader}" IsCheckable="True" IsChecked="{Binding IsSortedByAlbum, Mode=OneWay}" Command="{Binding SortByAlbumCommand}"/>
+                                    <MenuItem x:Name="MenuSortByDuration" Header="{Binding SortByDurationHeader}" IsCheckable="True" IsChecked="{Binding IsSortedByDuration, Mode=OneWay}" Command="{Binding SortByDurationCommand}"/>
+                                    <MenuItem x:Name="MenuSortByFormatBitrate" Header="{Binding SortByFormatBitrateHeader}" IsCheckable="True" IsChecked="{Binding IsSortedByFormatBitrate, Mode=OneWay}" Command="{Binding SortByFormatBitrateCommand}"/>
+                                    <MenuItem x:Name="MenuSortByPath" Header="{Binding SortByPathHeader}" IsCheckable="True" IsChecked="{Binding IsSortedByPath, Mode=OneWay}" Command="{Binding SortByPathCommand}"/>
                                     <Separator/>
                                     <MenuItem x:Name="MenuReversePlaylist" Header="Обратный порядок" Command="{Binding ReversePlaylistCommand}"/>
                                     <Separator/>
                                     <MenuItem x:Name="MenuRemoveDuplicates" Header="Удалить дубликаты" Command="{Binding RemoveDuplicatesCommand}"/>
+                                    <MenuItem x:Name="MenuAddRadioStreamFromActions" Header="Добавить интернет-радио (URL)..." Command="{Binding AddRadioStreamCommand}"/>
                                     <Separator/>
                                     <MenuItem x:Name="MenuEditSelectedTrackTags" Header="Редактировать теги... (F2)" Command="{Binding EditSelectedTrackTagsCommand}"/>
                                 </ContextMenu>
@@ -1263,7 +1390,7 @@
                 </Border>
 
                 <ListBox x:Name="LbxTreks"
-                         Grid.Row="1"
+                         Grid.Row="2"
                          Background="{DynamicResource ListBackgroundBrush}"
                          Foreground="{DynamicResource PrimaryTextBrush}"
                          BorderThickness="0"
@@ -1282,10 +1409,15 @@
                          PreviewMouseMove="LbxTreks_PreviewMouseMove"
                          PreviewDrop="LbxTreks_OnPreviewDrop"
                          PreviewDragEnter="LbxTreks_OnPreviewDragEnter"
-                         PreviewDragOver="LbxTreks_OnPreviewDragEnter">
+                         PreviewDragOver="LbxTreks_OnPreviewDragOver"
+                         PreviewDragLeave="LbxTreks_OnPreviewDragLeave">
                     <ListBox.ContextMenu>
                         <ContextMenu x:Name="PlaylistItemContextMenu">
                             <MenuItem x:Name="MenuPlaylistPlay" Header="Воспроизвести" Command="{Binding PlaySelectedCommand}"/>
+                            <MenuItem x:Name="MenuPlaylistQueueNext" Header="{Binding QueueSelectedTrackMenuHeader}" Command="{Binding ToggleQueueSelectedTracksCommand}"/>
+                            <MenuItem x:Name="MenuPlaylistClearQueue" Header="{Binding ClearQueueMenuHeader}" Command="{Binding ClearQueueCommand}" Visibility="{Binding HasQueuedTracks, Converter={StaticResource BoolToVis}}"/>
+                            <Separator/>
+                            <MenuItem x:Name="MenuPlaylistResetBookmark" Header="Начать сначала (сбросить закладку)" Command="{Binding ResetSelectedTrackBookmarkCommand}" Visibility="{Binding ShowResetSelectedTrackBookmark, Converter={StaticResource BoolToVis}}"/>
                             <MenuItem x:Name="MenuPlaylistEditTags" Header="Редактировать теги... (F2)" Command="{Binding EditSelectedTrackTagsCommand}"/>
                             <Separator/>
                             <MenuItem x:Name="MenuPlaylistRemove" Header="Удалить из плейлиста" Command="{Binding RemoveSelectedTrackCommand}"/>
@@ -1321,8 +1453,8 @@
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <!-- Добавить файлы (ПКМ — папку) -->
-                <Button x:Name="BtnOpenFiles" Grid.Column="0" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="0,0,2,0" Command="{Binding OpenFilesCommand}" ToolTip="Добавить трек (Ctrl+O; ПКМ — добавить папку)">
+                <!-- Добавить файлы (ПКМ — папку / интернет-радио) -->
+                <Button x:Name="BtnOpenFiles" Grid.Column="0" Style="{StaticResource IconButtonStyle}" Width="28" Height="28" Margin="0,0,2,0" Command="{Binding OpenFilesCommand}" ToolTip="Добавить трек (Ctrl+O; ПКМ — папка или интернет-радио)">
                     <Path Data="M 12,5 L 12,19 M 5,12 L 19,12"
                           Width="14" Height="14" Stretch="Uniform"
                           Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -1330,6 +1462,7 @@
                     <Button.ContextMenu>
                         <ContextMenu>
                             <MenuItem Header="Добавить папку..." Command="{Binding LoadFolderCommand}"/>
+                            <MenuItem x:Name="MenuAddRadioStream" Header="Добавить интернет-радио (URL)..." Command="{Binding AddRadioStreamCommand}"/>
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
@@ -1777,7 +1910,7 @@
                                Visibility="{Binding HasCurrentTrack, Converter={StaticResource BoolToVis}}"/>
 
                     <Slider x:Name="SbCompactProgress"
-                            IsEnabled="{Binding HasLoadedMedia}"
+                            IsEnabled="{Binding CanSeekCurrentTrack}"
                             Thumb.DragStarted="SliderProgres_DragStarted"
                             Thumb.DragCompleted="SliderProgres_DragCompleted"
                             PreviewKeyUp="SbProgress_PreviewKeyUp"

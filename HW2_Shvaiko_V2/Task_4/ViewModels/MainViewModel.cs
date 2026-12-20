@@ -32,7 +32,6 @@ namespace Task_4.ViewModels
         private const int MaxMissingPreviewItems = 5;
         private const int CoverArtDecodePixelWidth = 320;
 
-        private readonly PlayList _playList;
         private readonly PlaybackSession _session;
         private readonly ITrackMetadataService _metadataService;
         private readonly IPlaylistStorageService _playlistStorage;
@@ -45,9 +44,27 @@ namespace Task_4.ViewModels
         private readonly ITrayIconService _trayIcon;
         private readonly IGlobalHotkeyService _globalHotkeys;
         private readonly ISystemMediaTransportControlsService _smtc;
+        private readonly ITrackBookmarkService _bookmarkService;
         private readonly CancellationTokenSource _lifetimeCts = new CancellationTokenSource();
         private readonly List<TrackItem> _selectedTracks = new List<TrackItem>();
         private readonly BatchObservableCollection<TrackItem> _filteredTracks = new BatchObservableCollection<TrackItem>();
+        private readonly ObservableCollection<PlaylistTabViewModel> _playlistTabs = new ObservableCollection<PlaylistTabViewModel>();
+        private readonly Dictionary<string, TrackBookmark> _bookmarks = new Dictionary<string, TrackBookmark>(StringComparer.OrdinalIgnoreCase);
+
+        private PlaylistTabViewModel _activeTab;
+        private PlaylistTabViewModel _playingTab;
+        private PlayList _playList => _activeTab.PlayList;
+        private bool _bookmarksLoaded;
+        private bool _hasUserModifiedBookmarks;
+        private bool _autoBookmarksEnabled = true;
+        private bool _hasUserModifiedAutoBookmarks;
+        private DateTime _lastPeriodicBookmarkUtc = DateTime.MinValue;
+        private string _liveStationName = string.Empty;
+        private string _liveStreamTitle = string.Empty;
+        private string _liveStreamStatusMessage = string.Empty;
+        private string _lastNotifiedLiveStreamTitle = string.Empty;
+        private TrackItem _bookmarkResumedTrack;
+        private TimeSpan? _bookmarkResumedPosition;
 
         private CancellationTokenSource _coverArtCts;
         private TrackItem _coverArtTrack;
@@ -137,6 +154,61 @@ namespace Task_4.ViewModels
         public ReadOnlyObservableCollection<TrackItem> Tracks => _playList.Tracks;
 
         public ReadOnlyObservableCollection<TrackItem> FilteredTracks { get; }
+
+        public ReadOnlyObservableCollection<PlaylistTabViewModel> PlaylistTabs { get; }
+
+        public PlaylistTabViewModel ActiveTab
+        {
+            get => _activeTab;
+            set => SelectPlaylistTab(value);
+        }
+
+        public PlaylistTabViewModel PlayingTab => _playingTab;
+
+        public bool IsLiveStream => _audioPlayer.IsLiveStream || (_session.CurrentTrack?.IsStream ?? false);
+
+        public bool CanSeekCurrentTrack => HasLoadedMedia && !IsLiveStream;
+
+        public int QueueCount => _session.QueueCount;
+
+        public bool HasQueuedTracks => _session.QueueCount > 0;
+
+        public string QueueSelectedTrackMenuHeader =>
+            AreAllSelectedTracksQueued() ? "Убрать из очереди" : "Играть следующим";
+
+        public string ClearQueueMenuHeader =>
+            QueueCount > 0 ? $"Очистить очередь ({QueueCount})" : "Очистить очередь";
+
+        public bool AutoBookmarksEnabled
+        {
+            get => _autoBookmarksEnabled;
+            set
+            {
+                _hasUserModifiedAutoBookmarks = true;
+                if (_autoBookmarksEnabled == value)
+                    return;
+
+                _autoBookmarksEnabled = value;
+                OnPropertyChanged();
+            }
+        }
+
+        public bool ShowResetSelectedTrackBookmark =>
+            SelectedTrackCount == 1 && SelectedTrack != null && !SelectedTrack.IsStream;
+
+        public bool IsSortedByTitle => _activeTab?.LastSortField == PlaylistSortField.Title;
+        public bool IsSortedByArtist => _activeTab?.LastSortField == PlaylistSortField.Artist;
+        public bool IsSortedByAlbum => _activeTab?.LastSortField == PlaylistSortField.Album;
+        public bool IsSortedByDuration => _activeTab?.LastSortField == PlaylistSortField.Duration;
+        public bool IsSortedByPath => _activeTab?.LastSortField == PlaylistSortField.Path;
+        public bool IsSortedByFormatBitrate => _activeTab?.LastSortField == PlaylistSortField.FormatBitrate;
+
+        public string SortByTitleHeader => FormatSortMenuHeader("Сортировать по названию", PlaylistSortField.Title);
+        public string SortByArtistHeader => FormatSortMenuHeader("Сортировать по исполнителю", PlaylistSortField.Artist);
+        public string SortByAlbumHeader => FormatSortMenuHeader("Сортировать по альбому", PlaylistSortField.Album);
+        public string SortByDurationHeader => FormatSortMenuHeader("Сортировать по длительности", PlaylistSortField.Duration);
+        public string SortByPathHeader => FormatSortMenuHeader("Сортировать по пути файла", PlaylistSortField.Path);
+        public string SortByFormatBitrateHeader => FormatSortMenuHeader("Сортировать по формату / битрейту", PlaylistSortField.FormatBitrate);
 
         public EqualizerViewModel Equalizer { get; }
 
@@ -920,6 +992,7 @@ namespace Task_4.ViewModels
         public ICommand SortByAlbumCommand { get; }
         public ICommand SortByDurationCommand { get; }
         public ICommand SortByPathCommand { get; }
+        public ICommand SortByFormatBitrateCommand { get; }
         public ICommand ReversePlaylistCommand { get; }
         public ICommand RemoveDuplicatesCommand { get; }
         public ICommand RemoveSelectedTrackCommand { get; }
@@ -928,6 +1001,15 @@ namespace Task_4.ViewModels
         public ICommand EditCurrentTrackTagsCommand { get; }
         public ICommand SavePlaylistCommand { get; }
         public ICommand LoadPlaylistCommand { get; }
+        public ICommand AddPlaylistTabCommand { get; }
+        public ICommand SelectPlaylistTabCommand { get; }
+        public ICommand RenamePlaylistTabCommand { get; }
+        public ICommand DuplicatePlaylistTabCommand { get; }
+        public ICommand ClosePlaylistTabCommand { get; }
+        public ICommand ToggleQueueSelectedTracksCommand { get; }
+        public ICommand ClearQueueCommand { get; }
+        public ICommand AddRadioStreamCommand { get; }
+        public ICommand ResetSelectedTrackBookmarkCommand { get; }
 
         public MainViewModel(
             PlaybackSession session,
@@ -941,10 +1023,10 @@ namespace Task_4.ViewModels
             IAppVersionProvider versionProvider = null,
             ITrayIconService trayIcon = null,
             IGlobalHotkeyService globalHotkeys = null,
-            ISystemMediaTransportControlsService smtcService = null)
+            ISystemMediaTransportControlsService smtcService = null,
+            ITrackBookmarkService bookmarkService = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
-            _playList = _session.PlayList;
             _metadataService = metadataService ?? throw new ArgumentNullException(nameof(metadataService));
             _playlistStorage = playlistStorage ?? throw new ArgumentNullException(nameof(playlistStorage));
             _audioPlayer = audioPlayer ?? throw new ArgumentNullException(nameof(audioPlayer));
@@ -956,6 +1038,18 @@ namespace Task_4.ViewModels
             _trayIcon = trayIcon;
             _globalHotkeys = globalHotkeys;
             _smtc = smtcService;
+            _bookmarkService = bookmarkService;
+
+            PlaylistTabs = new ReadOnlyObservableCollection<PlaylistTabViewModel>(_playlistTabs);
+            var initialTab = new PlaylistTabViewModel("default", "Основной", _session.PlayList)
+            {
+                IsSelected = true,
+                IsPlayingTab = true,
+                CanClose = false
+            };
+            _playlistTabs.Add(initialTab);
+            _activeTab = initialTab;
+            _playingTab = initialTab;
 
             AppVersion = AssemblyAppVersionProvider.NormalizeVersionString(_versionProvider.DisplayVersion);
             WindowTitle = string.IsNullOrEmpty(AppVersion)
@@ -972,31 +1066,39 @@ namespace Task_4.ViewModels
 
             Equalizer = new EqualizerViewModel(_audioPlayer, _dialogService);
 
-            ((INotifyCollectionChanged)_playList.Tracks).CollectionChanged += Tracks_CollectionChanged;
+            ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged += Tracks_CollectionChanged;
 
             _audioPlayer.MediaOpened += AudioPlayer_MediaOpened;
             _audioPlayer.MediaEnded += AudioPlayer_MediaEnded;
             _audioPlayer.MediaFailed += AudioPlayer_MediaFailed;
             _audioPlayer.PositionChanged += AudioPlayer_PositionChanged;
+            _audioPlayer.StreamMetadataChanged += AudioPlayer_StreamMetadataChanged;
 
             PlayCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                EnsurePlayingTabHasTracksForStart();
                 ApplyTransition(_session.Play());
-            }, () => TotalTracks > 0);
+            }, CanStartOrNavigatePlayback);
             PauseCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                SaveCurrentTrackBookmarkIfEligible();
                 ApplyTransition(_session.Pause());
             }, () => IsPlaying);
             TogglePlayPauseCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                if (IsPlaying)
+                    SaveCurrentTrackBookmarkIfEligible();
+                else
+                    EnsurePlayingTabHasTracksForStart();
                 ApplyTransition(_session.TogglePlayPause());
-            }, () => TotalTracks > 0);
+            }, CanStartOrNavigatePlayback);
             StopCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                SaveCurrentTrackBookmarkIfEligible();
                 if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
                     CancelSleepTimer();
                 ApplyTransition(_session.Stop());
@@ -1004,13 +1106,17 @@ namespace Task_4.ViewModels
             NextCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                SaveCurrentTrackBookmarkIfEligible();
                 ApplyTransition(_session.Next());
-            }, () => TotalTracks > 0);
+                NotifyQueueStateChanged();
+            }, CanStartOrNavigatePlayback);
             PreviousCommand = new RelayCommand(() =>
             {
                 _hasUserInteractedWithPlayback = true;
+                SaveCurrentTrackBookmarkIfEligible();
                 ApplyTransition(_session.Previous());
-            }, () => TotalTracks > 0);
+                NotifyQueueStateChanged();
+            }, CanStartOrNavigatePlayback);
             CycleRepeatModeCommand = new RelayCommand(CycleRepeatMode);
             ToggleShuffleCommand = new RelayCommand(() => IsShuffle = !IsShuffle);
             ToggleMuteCommand = new RelayCommand(() => IsMuted = !IsMuted);
@@ -1031,8 +1137,8 @@ namespace Task_4.ViewModels
             StartSleepTimerAfterTrackCommand = new RelayCommand(StartSleepTimerAfterCurrentTrack);
             CancelSleepTimerCommand = new RelayCommand(CancelSleepTimer, () => IsSleepTimerActive);
             SetSleepTimerActionCommand = new RelayCommand(SetSleepTimerActionFromParameter);
-            SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => HasLoadedMedia);
-            SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => HasLoadedMedia);
+            SeekForwardCommand = new RelayCommand(() => SeekBy(DefaultSeekStepSeconds), () => CanSeekCurrentTrack);
+            SeekBackwardCommand = new RelayCommand(() => SeekBy(-DefaultSeekStepSeconds), () => CanSeekCurrentTrack);
             VolumeUpCommand = new RelayCommand(() => AdjustVolume(DefaultVolumeStep));
             VolumeDownCommand = new RelayCommand(() => AdjustVolume(-DefaultVolumeStep));
             PlaySelectedCommand = new RelayCommand(PlaySelectedTrack, CanPlaySelectedTrack);
@@ -1040,15 +1146,27 @@ namespace Task_4.ViewModels
             ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty, () => IsFiltering);
             MoveSelectedTracksUpCommand = new RelayCommand(MoveSelectedTracksUp, CanMoveSelectedTracksUp);
             MoveSelectedTracksDownCommand = new RelayCommand(MoveSelectedTracksDown, CanMoveSelectedTracksDown);
-            SortByTitleCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Title), () => TotalTracks > 1);
-            SortByArtistCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Artist), () => TotalTracks > 1);
-            SortByAlbumCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Album), () => TotalTracks > 1);
-            SortByDurationCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Duration), () => TotalTracks > 1);
-            SortByPathCommand = new RelayCommand(() => SortPlaylist(PlaylistSortField.Path), () => TotalTracks > 1);
+            SortByTitleCommand = new RelayCommand(() => ToggleSortPlaylist(PlaylistSortField.Title), () => TotalTracks > 1);
+            SortByArtistCommand = new RelayCommand(() => ToggleSortPlaylist(PlaylistSortField.Artist), () => TotalTracks > 1);
+            SortByAlbumCommand = new RelayCommand(() => ToggleSortPlaylist(PlaylistSortField.Album), () => TotalTracks > 1);
+            SortByDurationCommand = new RelayCommand(() => ToggleSortPlaylist(PlaylistSortField.Duration), () => TotalTracks > 1);
+            SortByPathCommand = new RelayCommand(() => ToggleSortPlaylist(PlaylistSortField.Path), () => TotalTracks > 1);
+            SortByFormatBitrateCommand = new RelayCommand(() => ToggleSortPlaylist(PlaylistSortField.FormatBitrate), () => TotalTracks > 1);
             ReversePlaylistCommand = new RelayCommand(ReversePlaylist, () => TotalTracks > 1);
             RemoveDuplicatesCommand = new RelayCommand(RemoveDuplicateTracks, () => TotalTracks > 1);
             RemoveSelectedTrackCommand = new RelayCommand(RemoveSelectedTracks, () => SelectedTrackCount > 0);
             ClearPlaylistCommand = new RelayCommand(ClearPlaylist, () => TotalTracks > 0);
+            AddPlaylistTabCommand = new RelayCommand(() => CreatePlaylistTab());
+            SelectPlaylistTabCommand = new RelayCommand(param => SelectPlaylistTab(param as PlaylistTabViewModel));
+            RenamePlaylistTabCommand = new RelayCommand(param => RenamePlaylistTab(param as PlaylistTabViewModel ?? _activeTab));
+            DuplicatePlaylistTabCommand = new RelayCommand(param => DuplicatePlaylistTab(param as PlaylistTabViewModel ?? _activeTab));
+            ClosePlaylistTabCommand = new RelayCommand(
+                param => ClosePlaylistTab(param as PlaylistTabViewModel ?? _activeTab),
+                param => _playlistTabs.Count > 1);
+            ToggleQueueSelectedTracksCommand = new RelayCommand(ToggleQueueSelectedTracks, () => SelectedTrackCount > 0);
+            ClearQueueCommand = new RelayCommand(ClearQueue, () => QueueCount > 0);
+            AddRadioStreamCommand = new RelayCommand(AddRadioStreamViaDialog);
+            ResetSelectedTrackBookmarkCommand = new RelayCommand(ResetSelectedTrackBookmark, CanResetSelectedTrackBookmark);
 
             OpenFilesCommand = new AsyncRelayCommand(OpenFilesAsync, onException: ShowWarning);
             LoadFolderCommand = new AsyncRelayCommand(LoadFolderAsync, onException: ShowWarning);
@@ -1105,10 +1223,14 @@ namespace Task_4.ViewModels
 
             if (_disposed) return;
 
+            await LoadBookmarksAsync();
+
+            if (_disposed) return;
+
             try
             {
-                PlaylistLoadResult result = await _playlistStorage.LoadAsync(
-                    _playlistStorage.DefaultPlaylistPath,
+                PlaylistTabsLoadResult tabsResult = await _playlistStorage.LoadTabsAsync(
+                    _playlistStorage.DefaultTabsPath,
                     _lifetimeCts.Token);
 
                 if (_disposed)
@@ -1116,15 +1238,16 @@ namespace Task_4.ViewModels
 
                 _playlistLoaded = true;
 
-                if (_hasUserModifiedPlaylist || !result.FileExists)
+                if (_hasUserModifiedPlaylist || !tabsResult.FileExists)
                     return;
 
-                ApplyTransition(_session.LoadTracks(result.Tracks));
+                ApplyLoadedPlaylistTabs(tabsResult, loadedSession);
 
                 if (!_disposed && !_hasUserModifiedPlaylist && !_hasUserInteractedWithPlayback && loadedSession != null)
                     RestoreSessionTrack(loadedSession);
 
-                NotifyMissingTracksIfAny(result);
+                if (tabsResult.MissingTrackPaths.Count > 0)
+                    NotifyMissingTracksIfAny(new PlaylistLoadResult(true, Array.Empty<TrackItem>(), tabsResult.MissingTrackPaths));
             }
             catch (OperationCanceledException)
             {
@@ -1133,7 +1256,7 @@ namespace Task_4.ViewModels
             {
                 if (!_disposed)
                     _playlistLoaded = true;
-                _errorLog?.LogError("PlaylistIO", "Ошибка загрузки дефолтного плейлиста при старте.", ex);
+                _errorLog?.LogError("PlaylistIO", "Ошибка загрузки плейлистов при старте.", ex);
                 if (!_disposed)
                     _dialogService.ShowWarning(ex.Message);
             }
@@ -1330,6 +1453,12 @@ namespace Task_4.ViewModels
                     _sleepTimerAction = loadedSleepAction;
                     NotifySleepTimerStateChanged();
                 }
+            }
+
+            if (!_hasUserModifiedAutoBookmarks && _autoBookmarksEnabled != state.AutoBookmarksEnabled)
+            {
+                _autoBookmarksEnabled = state.AutoBookmarksEnabled;
+                OnPropertyChanged(nameof(AutoBookmarksEnabled));
             }
 
             if (!_hasUserModifiedGlobalHotkeys && _globalHotkeysEnabled != state.GlobalHotkeysEnabled)
@@ -1697,32 +1826,33 @@ namespace Task_4.ViewModels
 
         private void RestoreSessionTrack(SessionState state)
         {
-            if (state == null || string.IsNullOrWhiteSpace(state.TrackPath) || _playList.Tracks.Count == 0)
+            PlayList targetPlayList = _playingTab?.PlayList ?? _playList;
+            if (state == null || string.IsNullOrWhiteSpace(state.TrackPath) || targetPlayList.Tracks.Count == 0)
                 return;
 
-            TrackItem matchedTrack = FindMatchingTrack(state.TrackPath, state.TrackIndex);
+            TrackItem matchedTrack = FindMatchingTrack(targetPlayList, state.TrackPath, state.TrackIndex);
             if (matchedTrack == null)
                 return;
 
-            double restorePositionSeconds = state.RestorePaused ? state.PositionSeconds : 0.0;
-            ApplyTransition(_session.RestoreTrack(matchedTrack, state.RestorePaused), restorePositionSeconds);
+            double restorePositionSeconds = state.RestorePaused && !matchedTrack.IsStream ? state.PositionSeconds : 0.0;
+            ApplyTransition(_session.RestoreTrack(matchedTrack, state.RestorePaused && !matchedTrack.IsStream), restorePositionSeconds);
 
-            if (_audioPlayer.HasMedia && ReferenceEquals(_session.CurrentTrack, matchedTrack))
+            if (_audioPlayer.HasMedia && ReferenceEquals(_session.CurrentTrack, matchedTrack) && ReferenceEquals(_activeTab, _playingTab))
                 SelectedTrack = matchedTrack;
         }
 
-        private TrackItem FindMatchingTrack(string trackPath, int trackIndex)
+        private static TrackItem FindMatchingTrack(PlayList list, string trackPath, int trackIndex)
         {
-            if (trackIndex >= 0 && trackIndex < _playList.Tracks.Count)
+            if (trackIndex >= 0 && trackIndex < list.Tracks.Count)
             {
-                TrackItem indexedTrack = _playList.Tracks[trackIndex];
+                TrackItem indexedTrack = list.Tracks[trackIndex];
                 if (string.Equals(indexedTrack.Path, trackPath, StringComparison.OrdinalIgnoreCase))
                     return indexedTrack;
             }
 
-            for (int i = 0; i < _playList.Tracks.Count; i++)
+            for (int i = 0; i < list.Tracks.Count; i++)
             {
-                TrackItem candidate = _playList.Tracks[i];
+                TrackItem candidate = list.Tracks[i];
                 if (string.Equals(candidate.Path, trackPath, StringComparison.OrdinalIgnoreCase))
                     return candidate;
             }
@@ -1732,12 +1862,14 @@ namespace Task_4.ViewModels
 
         private SessionState CreateSessionStateSnapshot()
         {
+            PlayList playingList = _playingTab?.PlayList ?? _playList;
             TrackItem currentTrack = _session.CurrentTrack;
-            int trackIndex = currentTrack != null ? _playList.IndexOf(currentTrack) : SessionState.NoTrackIndex;
+            int trackIndex = currentTrack != null ? playingList.IndexOf(currentTrack) : SessionState.NoTrackIndex;
             bool hasValidTrack = currentTrack != null &&
                                  trackIndex >= 0 &&
                                  !string.IsNullOrWhiteSpace(currentTrack.Path);
             bool restorePaused = hasValidTrack &&
+                                 !currentTrack.IsStream &&
                                  (_session.State == PlaybackState.Playing || _session.State == PlaybackState.Paused);
 
             double positionSeconds = 0.0;
@@ -1766,6 +1898,7 @@ namespace Task_4.ViewModels
             return new SessionState
             {
                 TrackPath = hasValidTrack ? currentTrack.Path : string.Empty,
+                PlayingTabId = _playingTab?.Id ?? string.Empty,
                 TrackIndex = hasValidTrack ? trackIndex : SessionState.NoTrackIndex,
                 PositionSeconds = positionSeconds,
                 RestorePaused = restorePaused,
@@ -1787,7 +1920,8 @@ namespace Task_4.ViewModels
                 FadeDurationMs = FadeDurationMs,
                 CrossfadeDurationSeconds = CrossfadeDurationSeconds,
                 SleepTimerDefaultAction = SleepTimerAction,
-                GlobalHotkeysEnabled = GlobalHotkeysEnabled
+                GlobalHotkeysEnabled = GlobalHotkeysEnabled,
+                AutoBookmarksEnabled = AutoBookmarksEnabled
             }.Normalize();
         }
 
@@ -1844,28 +1978,37 @@ namespace Task_4.ViewModels
             _hasUserModifiedCrossfadeDuration ||
             _hasUserModifiedSleepTimerAction ||
             _hasUserModifiedGlobalHotkeys ||
+            _hasUserModifiedAutoBookmarks ||
             _hasUserInteractedWithPlayback;
 
         /// <summary>
-        /// Сохраняет текущий плейлист, настройки эквалайзера и состояние сессии, затем освобождает все ресурсы (идемпотентно).
+        /// Сохраняет вкладки плейлистов, настройки эквалайзера, состояние сессии и авто-закладки, затем освобождает все ресурсы (идемпотентно).
         /// </summary>
         public void Shutdown()
         {
             if (_shutdownCompleted) return;
             _shutdownCompleted = true;
 
+            SaveCurrentTrackBookmarkIfEligible();
+
             bool shouldSavePlaylist = !_initializeStarted || _playlistLoaded || _hasUserModifiedPlaylist;
             bool shouldSaveEqualizer = _equalizerSettings != null &&
                                        (!_initializeStarted || _equalizerLoaded || Equalizer.HasUserModifiedSettings);
             bool shouldSaveSession = _sessionState != null &&
                                      (!_initializeStarted || _sessionLoaded || HasAnyUserModifiedSessionSetting());
+            bool shouldSaveBookmarks = _bookmarkService != null &&
+                                       (!_initializeStarted || _bookmarksLoaded || _hasUserModifiedBookmarks);
 
             IReadOnlyList<TrackItem> snapshot = shouldSavePlaylist ? _playList.CreatePersistenceSnapshot() : null;
+            PlaylistTabsSnapshot tabsSnapshot = shouldSavePlaylist ? CreatePlaylistTabsSnapshot() : null;
             string defaultPath = _playlistStorage.DefaultPlaylistPath;
+            string defaultTabsPath = _playlistStorage.DefaultTabsPath;
             EqualizerSettings equalizerSnapshot = shouldSaveEqualizer ? Equalizer.CreatePersistenceSnapshot() : null;
             string equalizerPath = _equalizerSettings?.DefaultSettingsPath;
             SessionState sessionSnapshot = shouldSaveSession ? CreateSessionStateSnapshot() : null;
             string sessionPath = _sessionState?.DefaultSessionPath;
+            List<TrackBookmark> bookmarksSnapshot = shouldSaveBookmarks ? _bookmarks.Values.ToList() : null;
+            string bookmarksPath = _bookmarkService?.DefaultBookmarksPath;
 
             Dispose();
 
@@ -1873,7 +2016,10 @@ namespace Task_4.ViewModels
             {
                 try
                 {
-                    // Выполнение в пуле потоков предотвращает deadlock UI-потока при любом адаптере IPlaylistStorageService.
+                    // Сохраняем многовкладочное состояние + актуальный снимок активного плейлиста для обратной совместимости.
+                    Task.Run(() => _playlistStorage.SaveTabsAsync(tabsSnapshot, defaultTabsPath))
+                        .GetAwaiter()
+                        .GetResult();
                     Task.Run(() => _playlistStorage.SaveAsync(snapshot, defaultPath))
                         .GetAwaiter()
                         .GetResult();
@@ -1914,6 +2060,20 @@ namespace Task_4.ViewModels
                     _dialogService.ShowWarning(ex.Message);
                 }
             }
+
+            if (shouldSaveBookmarks)
+            {
+                try
+                {
+                    Task.Run(() => _bookmarkService.SaveAsync(bookmarksSnapshot, bookmarksPath))
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                catch (Exception ex)
+                {
+                    _errorLog?.LogError("BookmarksIO", "Ошибка сохранения авто-закладок при закрытии приложения.", ex);
+                }
+            }
         }
 
         public void Dispose()
@@ -1931,12 +2091,14 @@ namespace Task_4.ViewModels
             {
             }
 
-            ((INotifyCollectionChanged)_playList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
+            if (_activeTab != null)
+                ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
 
             _audioPlayer.MediaOpened -= AudioPlayer_MediaOpened;
             _audioPlayer.MediaEnded -= AudioPlayer_MediaEnded;
             _audioPlayer.MediaFailed -= AudioPlayer_MediaFailed;
             _audioPlayer.PositionChanged -= AudioPlayer_PositionChanged;
+            _audioPlayer.StreamMetadataChanged -= AudioPlayer_StreamMetadataChanged;
 
             _session.Stop();
             _audioPlayer.Dispose();
@@ -2083,7 +2245,7 @@ namespace Task_4.ViewModels
 
         public void BeginSeek()
         {
-            if (!_audioPlayer.HasMedia) return;
+            if (!CanSeekCurrentTrack) return;
             _pendingRestorePositionSeconds = null;
             _isDraggingProgress = true;
             _seekTrack = _session.CurrentTrack;
@@ -2097,7 +2259,7 @@ namespace Task_4.ViewModels
             TrackItem seekTrack = _seekTrack;
             _seekTrack = null;
 
-            if (!_audioPlayer.HasMedia || !ReferenceEquals(seekTrack, _session.CurrentTrack))
+            if (!CanSeekCurrentTrack || !ReferenceEquals(seekTrack, _session.CurrentTrack))
                 return;
 
             SeekTo(ProgressValue);
@@ -2105,9 +2267,11 @@ namespace Task_4.ViewModels
 
         public void SeekTo(double seconds)
         {
-            if (!_audioPlayer.HasMedia) return;
+            if (!CanSeekCurrentTrack) return;
 
             _pendingRestorePositionSeconds = null;
+            _bookmarkResumedTrack = null;
+            _bookmarkResumedPosition = null;
             _crossfadeTriggeredForCurrentPlay = false;
             double max = _progressMaximum > 0 ? _progressMaximum : _audioPlayer.Duration.TotalSeconds;
             double clamped = Clamp(seconds, 0, max > 0 ? max : Math.Max(0, seconds));
@@ -2126,7 +2290,7 @@ namespace Task_4.ViewModels
 
         public void SeekBy(double deltaSeconds)
         {
-            if (!_audioPlayer.HasMedia || double.IsNaN(deltaSeconds) || double.IsInfinity(deltaSeconds))
+            if (!CanSeekCurrentTrack || double.IsNaN(deltaSeconds) || double.IsInfinity(deltaSeconds))
                 return;
 
             double currentSeconds = _isDraggingProgress
@@ -2215,6 +2379,43 @@ namespace Task_4.ViewModels
         }
 
         /// <summary>
+        /// Перемещает указанные треки в точный слот вставки (0..TotalTracks) с сохранением выделения.
+        /// </summary>
+        public bool MoveTracksToInsertionSlot(IEnumerable<TrackItem> tracks, int insertionSlot)
+        {
+            if (IsFiltering || tracks == null)
+                return false;
+
+            List<TrackItem> targets = NormalizeSelection(tracks);
+            if (targets.Count == 0)
+                return false;
+
+            if (!_playList.MoveTracksToInsertionSlot(targets, insertionSlot))
+                return false;
+
+            _activeTab.LastSortField = null;
+            NotifySortHeadersChanged();
+            _hasUserModifiedPlaylist = true;
+            List<TrackItem> orderedSelection = NormalizeSelection(targets);
+            TrackItem primary = orderedSelection.Count > 0 ? orderedSelection[0] : null;
+            SetSelectionInternal(orderedSelection, primaryOverride: primary, raiseSyncRequest: true, forceSync: true);
+            RaiseCommandsCanExecuteChanged();
+            return true;
+        }
+
+        /// <summary>
+        /// Сортирует плейлист по выбранному критерию; повторный клик по активному критерию меняет направление ↑ / ↓.
+        /// </summary>
+        public void ToggleSortPlaylist(PlaylistSortField field)
+        {
+            if (TotalTracks < 2)
+                return;
+
+            bool descending = _activeTab.LastSortField == field && !_activeTab.LastSortDescending;
+            SortPlaylist(field, descending);
+        }
+
+        /// <summary>
         /// Сортирует плейлист по выбранному полю без прерывания текущего воспроизведения.
         /// </summary>
         public void SortPlaylist(PlaylistSortField field, bool descending = false)
@@ -2223,6 +2424,10 @@ namespace Task_4.ViewModels
                 return;
 
             List<TrackItem> previousSelection = NormalizeSelection(_selectedTracks);
+            _activeTab.LastSortField = field;
+            _activeTab.LastSortDescending = descending;
+            NotifySortHeadersChanged();
+
             if (!_playList.Sort(field, descending))
                 return;
 
@@ -2240,6 +2445,12 @@ namespace Task_4.ViewModels
             List<TrackItem> previousSelection = NormalizeSelection(_selectedTracks);
             if (!_playList.Reverse())
                 return;
+
+            if (_activeTab.LastSortField.HasValue)
+            {
+                _activeTab.LastSortDescending = !_activeTab.LastSortDescending;
+                NotifySortHeadersChanged();
+            }
 
             CompletePlaylistReorder(previousSelection);
         }
@@ -2266,8 +2477,11 @@ namespace Task_4.ViewModels
             if (track == null || _playList.IndexOf(track) < 0) return;
 
             _hasUserInteractedWithPlayback = true;
+            SaveCurrentTrackBookmarkIfEligible();
             SelectedTrack = track;
+            SetPlayingTab(_activeTab);
             ApplyTransition(_session.SelectAndPlay(track));
+            NotifyQueueStateChanged();
         }
 
         private void SelectAll()
@@ -2354,13 +2568,24 @@ namespace Task_4.ViewModels
                     preservedSelection.Add(mapped);
             }
 
-            int removedCount = _session.RemoveDuplicates();
+            int removedCount;
+            if (ReferenceEquals(_activeTab, _playingTab))
+            {
+                removedCount = _session.RemoveDuplicates();
+            }
+            else
+            {
+                _session.RemapQueueDuplicates(duplicateToKeeper);
+                removedCount = _playList.RemoveTracks(duplicateToKeeper.Keys);
+            }
+
             if (removedCount <= 0)
             {
                 _dialogService.ShowInfo(Resources.NoDuplicatesFoundMessage, Resources.DuplicatesDialogTitle);
                 return;
             }
 
+            NotifyQueueStateChanged();
             CompletePlaylistReorder(preservedSelection);
             _dialogService.ShowInfo(
                 string.Format(Resources.DuplicatesRemovedMessageFormat, removedCount),
@@ -2384,7 +2609,22 @@ namespace Task_4.ViewModels
                 return;
 
             _hasUserModifiedPlaylist = true;
-            ApplyTransition(_session.RemoveTracks(targets));
+            if (ReferenceEquals(_activeTab, _playingTab))
+            {
+                ApplyTransition(_session.RemoveTracks(targets));
+            }
+            else
+            {
+                _session.RemoveFromQueue(targets);
+                bool removingCurrentQueued = _session.IsPlayingQueuedTrack &&
+                                             _session.CurrentTrack != null &&
+                                             targets.Any(t => ReferenceEquals(t, _session.CurrentTrack));
+                _playList.RemoveTracks(targets);
+                if (removingCurrentQueued)
+                    ApplyTransition(_session.RemoveTracks(targets));
+            }
+
+            NotifyQueueStateChanged();
 
             if (_filteredTracks.Count == 0)
             {
@@ -2403,9 +2643,26 @@ namespace Task_4.ViewModels
         private void ClearPlaylist()
         {
             _hasUserModifiedPlaylist = true;
-            if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
-                CancelSleepTimer();
-            ApplyTransition(_session.Clear());
+            if (ReferenceEquals(_activeTab, _playingTab))
+            {
+                if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+                    CancelSleepTimer();
+                ApplyTransition(_session.Clear());
+            }
+            else
+            {
+                bool currentQueuedInTab = _session.IsPlayingQueuedTrack &&
+                                          _session.CurrentTrack != null &&
+                                          _playList.IndexOf(_session.CurrentTrack) >= 0;
+                _session.RemoveQueueEntriesForPlayList(_playList);
+                _playList.Clear();
+                if (currentQueuedInTab)
+                    ApplyTransition(_session.Stop());
+            }
+
+            _activeTab.LastSortField = null;
+            NotifySortHeadersChanged();
+            NotifyQueueStateChanged();
         }
 
         private bool CanEditSelectedTrackTags() =>
@@ -2715,7 +2972,19 @@ namespace Task_4.ViewModels
                 }
 
                 _hasUserModifiedPlaylist = true;
-                ApplyTransition(_session.LoadTracks(result.Tracks));
+                if (ReferenceEquals(_activeTab, _playingTab))
+                {
+                    ApplyTransition(_session.LoadTracks(result.Tracks));
+                }
+                else
+                {
+                    _session.RemoveQueueEntriesForPlayList(_playList);
+                    _playList.ReplaceAll(result.Tracks);
+                }
+
+                _activeTab.LastSortField = null;
+                NotifySortHeadersChanged();
+                NotifyQueueStateChanged();
                 NotifyMissingTracksIfAny(result);
                 _dialogService.ShowInfo(
                     string.Format(Resources.PlaylistLoadedMessageFormat, Path.GetFileName(fileName), result.Tracks.Count),
@@ -2896,12 +3165,34 @@ namespace Task_4.ViewModels
 
         private void UpdateTrackDisplay(TrackItem track)
         {
-            TrackInfoText = $"{track.DisplayTitle} ({track.Duration})";
+            _liveStationName = track.IsStream
+                ? (!string.IsNullOrWhiteSpace(track.StationName) ? track.StationName : track.Title)
+                : string.Empty;
+            _liveStreamTitle = string.Empty;
+            _liveStreamStatusMessage = string.Empty;
+            _lastNotifiedLiveStreamTitle = string.Empty;
+
+            TrackInfoText = track.IsStream
+                ? $"{(string.IsNullOrWhiteSpace(_liveStationName) ? track.DisplayTitle : _liveStationName)} (LIVE)"
+                : $"{track.DisplayTitle} ({track.Duration})";
             BitRateText = string.IsNullOrWhiteSpace(track.BitRate) ? DefaultBitRate : track.BitRate;
             KhzText = string.IsNullOrWhiteSpace(track.Khz) ? DefaultKhz : track.Khz;
             HasCurrentTrack = true;
 
             ApplyCurrentTrackMetadata(track, track.Album, track.Year, track.Genre);
+
+            if (track.IsStream)
+            {
+                CancelPendingCoverArtLoad();
+                _coverArtTrack = track;
+                CurrentCoverArt = null;
+                _currentCoverArtBytes = null;
+                _currentCoverArtKey = string.Empty;
+                CurrentCoverAccentSeedColor = null;
+                StatusText = "LIVE • 00:00";
+                UpdateSmtcMediaState();
+                return;
+            }
 
             if (ReferenceEquals(_coverArtTrack, track) && _currentCoverArt != null)
             {
@@ -3107,6 +3398,12 @@ namespace Task_4.ViewModels
         {
             CancelPendingCoverArtLoad();
             _coverArtTrack = null;
+            _liveStationName = string.Empty;
+            _liveStreamTitle = string.Empty;
+            _liveStreamStatusMessage = string.Empty;
+            _lastNotifiedLiveStreamTitle = string.Empty;
+            _bookmarkResumedTrack = null;
+            _bookmarkResumedPosition = null;
             CurrentCoverArt = null;
             _currentCoverArtBytes = null;
             _currentCoverArtKey = string.Empty;
@@ -3143,6 +3440,8 @@ namespace Task_4.ViewModels
             OnPropertyChanged(nameof(IsPlaying));
             OnPropertyChanged(nameof(IsPaused));
             OnPropertyChanged(nameof(HasLoadedMedia));
+            OnPropertyChanged(nameof(IsLiveStream));
+            OnPropertyChanged(nameof(CanSeekCurrentTrack));
             OnPropertyChanged(nameof(EffectiveDynamicAccentSeedColor));
             RaiseCommandsCanExecuteChanged();
             UpdateTrayIconState();
@@ -3155,15 +3454,16 @@ namespace Task_4.ViewModels
             if (_disposed || _smtc == null)
                 return;
 
+            bool hasTrackList = CanStartOrNavigatePlayback();
             TrackItem current = _session.CurrentTrack;
             if (current == null)
             {
                 _smtc.UpdateMediaState(new SmtcMediaState(
                     playbackState: PlaybackState.Stopped,
-                    hasTracks: TotalTracks > 0,
+                    hasTracks: hasTrackList,
                     hasCurrentTrack: false,
-                    canGoNext: TotalTracks > 0,
-                    canGoPrevious: TotalTracks > 0,
+                    canGoNext: hasTrackList,
+                    canGoPrevious: hasTrackList,
                     title: string.Empty,
                     artist: string.Empty,
                     albumTitle: string.Empty,
@@ -3173,17 +3473,39 @@ namespace Task_4.ViewModels
                 return;
             }
 
-            string title = !string.IsNullOrWhiteSpace(current.Title) ? current.Title : current.DisplayTitle;
-            string artist = current.Artist ?? string.Empty;
-            string album = !string.IsNullOrWhiteSpace(CurrentTrackAlbum) && CurrentTrackAlbum != Resources.TrackDetailsNotAvailable
-                ? CurrentTrackAlbum
-                : (current.Album ?? string.Empty);
+            string title;
+            string artist;
+            string album;
+            if (current.IsStream)
+            {
+                if (!string.IsNullOrWhiteSpace(_liveStreamTitle))
+                {
+                    IcyMetadataParser.SplitArtistAndTitle(_liveStreamTitle, out string icyArtist, out string icyTitle);
+                    title = !string.IsNullOrWhiteSpace(icyTitle) ? icyTitle : _liveStreamTitle;
+                    artist = !string.IsNullOrWhiteSpace(icyArtist) ? icyArtist : _liveStationName;
+                    album = _liveStationName;
+                }
+                else
+                {
+                    title = !string.IsNullOrWhiteSpace(_liveStationName) ? _liveStationName : current.DisplayTitle;
+                    artist = "LIVE Radio";
+                    album = string.Empty;
+                }
+            }
+            else
+            {
+                title = !string.IsNullOrWhiteSpace(current.Title) ? current.Title : current.DisplayTitle;
+                artist = current.Artist ?? string.Empty;
+                album = !string.IsNullOrWhiteSpace(CurrentTrackAlbum) && CurrentTrackAlbum != Resources.TrackDetailsNotAvailable
+                    ? CurrentTrackAlbum
+                    : (current.Album ?? string.Empty);
+            }
+
             string genreSource = !string.IsNullOrWhiteSpace(CurrentTrackGenre) && CurrentTrackGenre != Resources.TrackDetailsNotAvailable
                 ? CurrentTrackGenre
                 : (current.Genre ?? string.Empty);
             string[] genres = TrackTagEditData.SplitMultiValueTag(genreSource);
 
-            bool hasTrackList = TotalTracks > 0;
             _smtc.UpdateMediaState(new SmtcMediaState(
                 playbackState: _session.State,
                 hasTracks: hasTrackList,
@@ -3202,6 +3524,12 @@ namespace Task_4.ViewModels
         {
             if (_disposed || _smtc == null)
                 return;
+
+            if (IsLiveStream)
+            {
+                UpdateSmtcTimeline(TimeSpan.Zero, TimeSpan.Zero, forceUpdate);
+                return;
+            }
 
             TimeSpan duration = _audioPlayer.HasMedia && _audioPlayer.Duration > TimeSpan.Zero
                 ? _audioPlayer.Duration
@@ -3253,7 +3581,7 @@ namespace Task_4.ViewModels
 
         private void Smtc_SeekRequested(object sender, TimeSpan position)
         {
-            if (!_disposed && _audioPlayer.HasMedia)
+            if (!_disposed && CanSeekCurrentTrack)
                 SeekTo(position.TotalSeconds);
         }
 
@@ -3262,7 +3590,20 @@ namespace Task_4.ViewModels
             if (_disposed || _trayIcon == null)
                 return;
 
-            string baseToolTip = TrayIconState.FormatToolTip(Resources.AppTitle, _session.CurrentTrack, _session.State);
+            string baseToolTip;
+            if (IsLiveStream && _session.CurrentTrack != null)
+            {
+                string liveText = !string.IsNullOrWhiteSpace(_liveStreamTitle)
+                    ? (!string.IsNullOrWhiteSpace(_liveStationName) ? $"{_liveStationName}: {_liveStreamTitle}" : _liveStreamTitle)
+                    : (!string.IsNullOrWhiteSpace(_liveStationName) ? _liveStationName : _session.CurrentTrack.DisplayTitle);
+                string prefix = IsPlaying ? "▶ LIVE " : (IsPaused ? "⏸ LIVE " : "LIVE ");
+                baseToolTip = TrayIconState.TruncateToolTip($"{Resources.AppTitle} — {prefix}{liveText}");
+            }
+            else
+            {
+                baseToolTip = TrayIconState.FormatToolTip(Resources.AppTitle, _session.CurrentTrack, _session.State);
+            }
+
             string toolTip = IsSleepTimerActive && !string.IsNullOrWhiteSpace(SleepTimerBadgeText)
                 ? TrayIconState.TruncateToolTip($"{baseToolTip} [⏱ {SleepTimerBadgeText}]")
                 : baseToolTip;
@@ -3271,7 +3612,7 @@ namespace Task_4.ViewModels
                 toolTipText: toolTip,
                 isWindowHiddenToTray: _isWindowHiddenToTray,
                 isPlaying: IsPlaying,
-                hasTracks: TotalTracks > 0,
+                hasTracks: CanStartOrNavigatePlayback(),
                 hasCurrentTrack: _session.CurrentTrack != null,
                 isMuted: _isMuted,
                 minimizeToTrayEnabled: _minimizeToTray,
@@ -3467,7 +3808,21 @@ namespace Task_4.ViewModels
             if (_disposed) return;
 
             OnPropertyChanged(nameof(HasLoadedMedia));
+            OnPropertyChanged(nameof(IsLiveStream));
+            OnPropertyChanged(nameof(CanSeekCurrentTrack));
             RaiseCommandsCanExecuteChanged();
+
+            if (IsLiveStream)
+            {
+                _pendingRestorePositionSeconds = null;
+                ProgressMaximum = 0;
+                ProgressValue = 0;
+                CurrentTimeText = DefaultTimeText;
+                StatusText = "LIVE • 00:00";
+                UpdateSmtcTimeline(TimeSpan.Zero, TimeSpan.Zero, forceUpdate: true);
+                return;
+            }
+
             if (_audioPlayer.Duration <= TimeSpan.Zero)
             {
                 _pendingRestorePositionSeconds = null;
@@ -3477,11 +3832,23 @@ namespace Task_4.ViewModels
             double durationSeconds = _audioPlayer.Duration.TotalSeconds;
             ProgressMaximum = durationSeconds;
 
-            if (_pendingRestorePositionSeconds.HasValue)
-            {
-                double requestedSeconds = _pendingRestorePositionSeconds.Value;
-                _pendingRestorePositionSeconds = null;
+            double? targetRestoreSeconds = _pendingRestorePositionSeconds;
+            bool isAutoBookmarkResume = false;
+            _pendingRestorePositionSeconds = null;
 
+            TrackItem currentTrack = _session.CurrentTrack;
+            if (!targetRestoreSeconds.HasValue &&
+                _autoBookmarksEnabled &&
+                currentTrack != null &&
+                TryGetEligibleBookmarkSeconds(currentTrack.Path, _audioPlayer.Duration, out double bookmarkedSec))
+            {
+                targetRestoreSeconds = bookmarkedSec;
+                isAutoBookmarkResume = true;
+            }
+
+            if (targetRestoreSeconds.HasValue)
+            {
+                double requestedSeconds = targetRestoreSeconds.Value;
                 double appliedSeconds = (!double.IsNaN(requestedSeconds) &&
                                          !double.IsInfinity(requestedSeconds) &&
                                          requestedSeconds > 0.0 &&
@@ -3490,9 +3857,18 @@ namespace Task_4.ViewModels
                     : 0.0;
 
                 ProgressValue = appliedSeconds;
-                StatusText = string.Format("{0} / {1}",
-                    DurationFormatter.Format(TimeSpan.FromSeconds(appliedSeconds)),
-                    DurationFormatter.Format(_audioPlayer.Duration));
+                if (isAutoBookmarkResume && appliedSeconds > 0.0)
+                {
+                    _bookmarkResumedTrack = currentTrack;
+                    _bookmarkResumedPosition = TimeSpan.FromSeconds(appliedSeconds);
+                    StatusText = $"Возобновлено с {DurationFormatter.Format(_bookmarkResumedPosition.Value)}";
+                }
+                else
+                {
+                    StatusText = string.Format("{0} / {1}",
+                        DurationFormatter.Format(TimeSpan.FromSeconds(appliedSeconds)),
+                        DurationFormatter.Format(_audioPlayer.Duration));
+                }
 
                 if (appliedSeconds > 0.0)
                     _audioPlayer.Position = TimeSpan.FromSeconds(appliedSeconds);
@@ -3506,6 +3882,10 @@ namespace Task_4.ViewModels
         private void AudioPlayer_MediaEnded(object sender, EventArgs e)
         {
             if (_disposed || !_session.IsPlaying) return;
+
+            TrackItem finishedTrack = _session.CurrentTrack;
+            if (finishedTrack != null)
+                ClearBookmarkForPath(finishedTrack.Path);
 
             _pendingRestorePositionSeconds = null;
             _isDraggingProgress = false;
@@ -3522,6 +3902,7 @@ namespace Task_4.ViewModels
             if (candidates.Count == 0)
             {
                 ApplyTransition(_session.HandleMediaEnded());
+                NotifyQueueStateChanged();
                 return;
             }
 
@@ -3532,7 +3913,7 @@ namespace Task_4.ViewModels
                 for (int i = 0; i < candidates.Count; i++)
                 {
                     TrackItem candidate = candidates[i];
-                    if (candidate == null || _playList.IndexOf(candidate) < 0)
+                    if (candidate == null || (!_session.IsQueued(candidate) && _session.PlayList.IndexOf(candidate) < 0))
                         continue;
 
                     _autoAdvancingCandidateTrack = candidate;
@@ -3546,6 +3927,7 @@ namespace Task_4.ViewModels
 
                     _session.CommitAutoAdvance(candidate);
                     _autoAdvancingCandidateTrack = null;
+                    NotifyQueueStateChanged();
 
                     UpdateTrackDisplay(candidate);
                     _audioPlayer.Play();
@@ -3617,18 +3999,39 @@ namespace Task_4.ViewModels
         {
             if (_disposed || _isReloadingActiveTrackForTagEdit) return;
 
+            if (_audioPlayer.HasMedia && IsLiveStream)
+            {
+                ProgressMaximum = 0;
+                ProgressValue = 0;
+                CurrentTimeText = DurationFormatter.Format(e.Position);
+                StatusText = !string.IsNullOrWhiteSpace(_liveStreamStatusMessage)
+                    ? _liveStreamStatusMessage
+                    : $"LIVE • {CurrentTimeText}";
+                return;
+            }
+
             if (_audioPlayer.HasMedia && e.Duration > TimeSpan.Zero)
             {
                 if (!_isDraggingProgress)
                 {
                     ProgressMaximum = e.Duration.TotalSeconds;
                     ProgressValue = e.Position.TotalSeconds;
-                    StatusText = string.Format("{0} / {1}",
-                        DurationFormatter.Format(e.Position),
-                        DurationFormatter.Format(e.Duration));
+
+                    bool keepBookmarkResumeBanner = ReferenceEquals(_bookmarkResumedTrack, _session.CurrentTrack) &&
+                                                    _bookmarkResumedPosition.HasValue &&
+                                                    Math.Abs((e.Position - _bookmarkResumedPosition.Value).TotalSeconds) < 2.0;
+                    if (!keepBookmarkResumeBanner)
+                    {
+                        _bookmarkResumedTrack = null;
+                        _bookmarkResumedPosition = null;
+                        StatusText = string.Format("{0} / {1}",
+                            DurationFormatter.Format(e.Position),
+                            DurationFormatter.Format(e.Duration));
+                    }
                 }
 
                 UpdateSmtcTimeline(e.Position, e.Duration, forceUpdate: false);
+                MaybeUpdatePeriodicBookmark(e.Position, e.Duration);
                 TryTriggerAutomaticCrossfade(e.Position, e.Duration);
             }
             else if (!_audioPlayer.HasMedia)
@@ -3637,9 +4040,95 @@ namespace Task_4.ViewModels
             }
         }
 
+        private void AudioPlayer_StreamMetadataChanged(object sender, StreamMetadataEventArgs e)
+        {
+            if (_disposed || e == null)
+                return;
+
+            TrackItem current = _session.CurrentTrack;
+            if (current == null || !current.IsStream)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(e.StationName))
+            {
+                _liveStationName = e.StationName;
+                current.StationName = e.StationName;
+            }
+
+            if (e.BitRateKbps > 0)
+            {
+                string br = e.BitRateKbps.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                current.BitRate = br;
+                BitRateText = br;
+            }
+
+            if (!string.IsNullOrWhiteSpace(e.Genre))
+                current.Genre = e.Genre;
+
+            _liveStreamStatusMessage = e.StatusMessage ?? string.Empty;
+
+            bool streamTitleChanged = !string.IsNullOrWhiteSpace(e.StreamTitle) &&
+                                      !string.Equals(_liveStreamTitle, e.StreamTitle, StringComparison.Ordinal);
+            if (!string.IsNullOrWhiteSpace(e.StreamTitle))
+                _liveStreamTitle = e.StreamTitle;
+
+            string stationLabel = !string.IsNullOrWhiteSpace(_liveStationName) ? _liveStationName : current.DisplayTitle;
+            if (!string.IsNullOrWhiteSpace(_liveStreamTitle))
+            {
+                TrackInfoText = !string.IsNullOrWhiteSpace(stationLabel)
+                    ? $"{stationLabel} — {_liveStreamTitle} (LIVE)"
+                    : $"{_liveStreamTitle} (LIVE)";
+                CurrentTrackTitle = !string.IsNullOrWhiteSpace(e.Title) ? e.Title : _liveStreamTitle;
+                CurrentTrackArtist = !string.IsNullOrWhiteSpace(e.Artist) ? e.Artist : stationLabel;
+                CurrentTrackAlbum = stationLabel;
+            }
+            else
+            {
+                TrackInfoText = $"{stationLabel} (LIVE)";
+                CurrentTrackTitle = stationLabel;
+                CurrentTrackArtist = "LIVE Radio";
+                CurrentTrackAlbum = Resources.TrackDetailsNotAvailable;
+            }
+
+            CurrentTrackGenre = !string.IsNullOrWhiteSpace(e.Genre) ? e.Genre : Resources.TrackDetailsNotAvailable;
+            var subtitleParts = new List<string>(2);
+            if (!string.IsNullOrWhiteSpace(stationLabel) && !string.Equals(CurrentTrackTitle, stationLabel, StringComparison.OrdinalIgnoreCase))
+                subtitleParts.Add(stationLabel);
+            if (!string.IsNullOrWhiteSpace(e.Genre))
+                subtitleParts.Add(e.Genre);
+            CurrentTrackSubtitle = string.Join(" • ", subtitleParts);
+
+            var fmtParts = new List<string>(3) { !string.IsNullOrWhiteSpace(e.FormatName) ? e.FormatName : "STREAM" };
+            if (e.BitRateKbps > 0)
+                fmtParts.Add($"{e.BitRateKbps} kbps");
+            fmtParts.Add(TrackItem.LiveDurationLabel);
+            CurrentTrackFormatSummary = string.Join(" • ", fmtParts);
+            CurrentTrackDetailsToolTip = $"{TrackInfoText}{Environment.NewLine}{CurrentTrackFormatSummary}{Environment.NewLine}{current.Path}";
+
+            if (!string.IsNullOrWhiteSpace(_liveStreamStatusMessage))
+                StatusText = _liveStreamStatusMessage;
+
+            UpdateTrayIconState();
+            UpdateSmtcMediaState();
+
+            if (streamTitleChanged &&
+                _trayIcon != null &&
+                _showTrackNotifications &&
+                IsPlaying &&
+                !string.Equals(_lastNotifiedLiveStreamTitle, _liveStreamTitle, StringComparison.Ordinal))
+            {
+                _lastNotifiedLiveStreamTitle = _liveStreamTitle;
+                string body = !string.IsNullOrWhiteSpace(stationLabel)
+                    ? $"{_liveStreamTitle}{Environment.NewLine}{stationLabel} (LIVE)"
+                    : $"{_liveStreamTitle} (LIVE)";
+                _trayIcon.ShowTrackNotification(Resources.TrayNotificationNowPlayingTitle, body);
+            }
+        }
+
         private void TryTriggerAutomaticCrossfade(TimeSpan position, TimeSpan duration)
         {
             if (_disposed ||
+                IsLiveStream ||
                 _crossfadeDurationSeconds <= 0 ||
                 !_audioPlayer.SupportsCrossfade ||
                 !_session.IsPlaying ||
@@ -3682,17 +4171,22 @@ namespace Task_4.ViewModels
                 for (int i = 0; i < candidates.Count; i++)
                 {
                     TrackItem candidate = candidates[i];
-                    if (candidate == null || string.IsNullOrWhiteSpace(candidate.Path))
+                    if (candidate == null || string.IsNullOrWhiteSpace(candidate.Path) || candidate.IsStream)
                         continue;
 
                     if (_audioPlayer.TryCrossfadeTo(candidate.Path, crossfadeMs, out string errorMessage))
                     {
+                        TrackItem previousTrack = _session.CurrentTrack;
+                        if (previousTrack != null)
+                            ClearBookmarkForPath(previousTrack.Path);
+
                         _pendingRestorePositionSeconds = null;
                         _isDraggingProgress = false;
                         _seekTrack = null;
                         _crossfadeTriggeredForCurrentPlay = false;
 
                         _session.CommitAutoAdvance(candidate);
+                        NotifyQueueStateChanged();
                         UpdateTrackDisplay(candidate);
                         NotifyTrackChangeIfNeeded(candidate);
                         NotifyPlaybackStateChanged();
@@ -3858,7 +4352,10 @@ namespace Task_4.ViewModels
                     _selectedTracks.AddRange(nextTracks);
 
                 if (primaryChanged)
+                {
                     OnPropertyChanged(nameof(SelectedTrack));
+                    OnPropertyChanged(nameof(ShowResetSelectedTrackBookmark));
+                }
 
                 if (listChanged)
                 {
@@ -3866,6 +4363,8 @@ namespace Task_4.ViewModels
                     OnPropertyChanged(nameof(SelectedTrackCount));
                     OnPropertyChanged(nameof(PlaylistHeaderText));
                     OnPropertyChanged(nameof(RemoveButtonToolTip));
+                    OnPropertyChanged(nameof(QueueSelectedTrackMenuHeader));
+                    OnPropertyChanged(nameof(ShowResetSelectedTrackBookmark));
                 }
 
                 RaiseCommandsCanExecuteChanged();
@@ -3873,6 +4372,509 @@ namespace Task_4.ViewModels
 
             if (raiseSyncRequest && (primaryChanged || listChanged || forceSync))
                 SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        // ── Вкладки плейлистов (Этап 3) ──────────────────────────────────────────────
+
+        public PlaylistTabViewModel CreatePlaylistTab(string name = null, IEnumerable<TrackItem> initialTracks = null, bool selectTab = true)
+        {
+            string resolvedName = string.IsNullOrWhiteSpace(name)
+                ? GenerateNextPlaylistTabName()
+                : PlaylistTabState.NormalizeTabName(name, GenerateNextPlaylistTabName());
+
+            var list = new PlayList();
+            if (initialTracks != null)
+                list.AddTracks(initialTracks);
+
+            var tab = new PlaylistTabViewModel(Guid.NewGuid().ToString("N"), resolvedName, list);
+            _playlistTabs.Add(tab);
+            UpdateTabsCanCloseState();
+            _hasUserModifiedPlaylist = true;
+
+            if (selectTab)
+                SelectPlaylistTab(tab);
+
+            RaiseCommandsCanExecuteChanged();
+            return tab;
+        }
+
+        public void SelectPlaylistTab(PlaylistTabViewModel tab)
+        {
+            if (tab == null || ReferenceEquals(_activeTab, tab) || !_playlistTabs.Contains(tab))
+                return;
+
+            if (_activeTab != null)
+            {
+                ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
+                _activeTab.IsSelected = false;
+            }
+
+            _activeTab = tab;
+            _activeTab.IsSelected = true;
+            ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged += Tracks_CollectionChanged;
+
+            RebuildFilteredTracks();
+            SetSelectionInternal(Array.Empty<TrackItem>(), primaryOverride: null, raiseSyncRequest: true, forceSync: true);
+            OnPropertyChanged(nameof(ActiveTab));
+            OnPropertyChanged(nameof(Tracks));
+            OnPropertyChanged(nameof(TotalTracks));
+            OnPropertyChanged(nameof(PlaylistHeaderText));
+            NotifySortHeadersChanged();
+            RaiseCommandsCanExecuteChanged();
+        }
+
+        public void RenamePlaylistTab(PlaylistTabViewModel tab, string newNameOverride = null)
+        {
+            if (tab == null || !_playlistTabs.Contains(tab))
+                return;
+
+            string targetName = newNameOverride;
+            if (targetName == null)
+            {
+                targetName = _dialogService.PromptText(
+                    "Переименовать вкладку",
+                    "Введите новое название плейлиста:",
+                    tab.Name,
+                    input => string.IsNullOrWhiteSpace(input) ? "Название вкладки не может быть пустым." : null);
+            }
+
+            if (string.IsNullOrWhiteSpace(targetName))
+                return;
+
+            tab.Name = targetName;
+            _hasUserModifiedPlaylist = true;
+        }
+
+        public PlaylistTabViewModel DuplicatePlaylistTab(PlaylistTabViewModel sourceTab)
+        {
+            if (sourceTab == null || !_playlistTabs.Contains(sourceTab))
+                return null;
+
+            string copyName = PlaylistTabState.NormalizeTabName($"{sourceTab.Name} (копия)", GenerateNextPlaylistTabName());
+            return CreatePlaylistTab(copyName, sourceTab.PlayList.CreatePersistenceSnapshot(), selectTab: true);
+        }
+
+        public bool ClosePlaylistTab(PlaylistTabViewModel tab)
+        {
+            if (tab == null || _playlistTabs.Count <= 1)
+                return false;
+
+            int index = _playlistTabs.IndexOf(tab);
+            if (index < 0)
+                return false;
+
+            bool closingActive = ReferenceEquals(tab, _activeTab);
+            bool closingPlaying = ReferenceEquals(tab, _playingTab);
+
+            _session.RemoveQueueEntriesForPlayList(tab.PlayList);
+
+            PlaylistTabViewModel fallbackTab = index > 0 ? _playlistTabs[index - 1] : _playlistTabs[index + 1];
+
+            if (closingActive)
+                SelectPlaylistTab(fallbackTab);
+
+            if (closingPlaying)
+            {
+                SaveCurrentTrackBookmarkIfEligible();
+                if (_sleepTimerMode == SleepTimerMode.AfterCurrentTrack)
+                    CancelSleepTimer();
+
+                SetPlayingTab(fallbackTab, stopAndClearCurrent: true);
+            }
+            else if (_session.IsPlayingQueuedTrack && _session.CurrentTrack != null && tab.PlayList.IndexOf(_session.CurrentTrack) >= 0)
+            {
+                ApplyTransition(_session.Stop());
+            }
+
+            _playlistTabs.Remove(tab);
+            UpdateTabsCanCloseState();
+            _hasUserModifiedPlaylist = true;
+            NotifyQueueStateChanged();
+            RaiseCommandsCanExecuteChanged();
+            return true;
+        }
+
+        private void ApplyLoadedPlaylistTabs(PlaylistTabsLoadResult tabsResult, SessionState loadedSession)
+        {
+            if (tabsResult == null || tabsResult.Tabs.Count == 0)
+                return;
+
+            // Если в дефолтной вкладке только одна вкладка и нет дополнительных — заполняем исходный _session.PlayList напрямую.
+            PlaylistTabState firstState = tabsResult.Tabs[0];
+            _playingTab.PlayList.ReplaceAll(firstState.Tracks);
+            _playingTab.Name = firstState.Name;
+
+            // Синхронизируем id первой вкладки, создав чистую коллекцию вкладок при необходимости.
+            if (!string.Equals(_playingTab.Id, firstState.Id, StringComparison.OrdinalIgnoreCase) || tabsResult.Tabs.Count > 1)
+            {
+                ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
+                _playlistTabs.Clear();
+
+                PlayList existingList = _session.PlayList;
+                var firstTab = new PlaylistTabViewModel(firstState.Id, firstState.Name, existingList);
+                _playlistTabs.Add(firstTab);
+
+                for (int i = 1; i < tabsResult.Tabs.Count; i++)
+                {
+                    PlaylistTabState tabState = tabsResult.Tabs[i];
+                    var tabList = new PlayList();
+                    tabList.ReplaceAll(tabState.Tracks);
+                    _playlistTabs.Add(new PlaylistTabViewModel(tabState.Id, tabState.Name, tabList));
+                }
+
+                PlaylistTabViewModel targetActive = _playlistTabs.FirstOrDefault(
+                    t => string.Equals(t.Id, tabsResult.ActiveTabId, StringComparison.OrdinalIgnoreCase)) ?? _playlistTabs[0];
+
+                PlaylistTabViewModel targetPlaying = !string.IsNullOrWhiteSpace(loadedSession?.PlayingTabId)
+                    ? (_playlistTabs.FirstOrDefault(t => string.Equals(t.Id, loadedSession.PlayingTabId, StringComparison.OrdinalIgnoreCase)) ?? targetActive)
+                    : targetActive;
+
+                _activeTab = targetActive;
+                _activeTab.IsSelected = true;
+                ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged += Tracks_CollectionChanged;
+
+                _playingTab = targetPlaying;
+                foreach (PlaylistTabViewModel item in _playlistTabs)
+                    item.IsPlayingTab = ReferenceEquals(item, _playingTab);
+
+                _session.SetPlayList(_playingTab.PlayList, stopAndClearCurrent: true);
+                UpdateTabsCanCloseState();
+
+                RebuildFilteredTracks();
+                OnPropertyChanged(nameof(ActiveTab));
+                OnPropertyChanged(nameof(PlayingTab));
+                OnPropertyChanged(nameof(Tracks));
+                OnPropertyChanged(nameof(TotalTracks));
+                OnPropertyChanged(nameof(PlaylistHeaderText));
+                NotifySortHeadersChanged();
+                RaiseCommandsCanExecuteChanged();
+            }
+            else
+            {
+                ApplyTransition(_session.LoadTracks(firstState.Tracks));
+            }
+        }
+
+        private PlaylistTabsSnapshot CreatePlaylistTabsSnapshot()
+        {
+            var states = _playlistTabs.Select(t => t.CreatePersistenceState()).ToList();
+            return new PlaylistTabsSnapshot(_activeTab?.Id, states);
+        }
+
+        private void SetPlayingTab(PlaylistTabViewModel tab, bool stopAndClearCurrent = false)
+        {
+            if (tab == null)
+                return;
+
+            if (_playingTab != null)
+                _playingTab.IsPlayingTab = false;
+
+            _playingTab = tab;
+            _playingTab.IsPlayingTab = true;
+            OnPropertyChanged(nameof(PlayingTab));
+
+            PlaybackTransition transition = _session.SetPlayList(_playingTab.PlayList, stopAndClearCurrent);
+            if (stopAndClearCurrent && !ReferenceEquals(transition, PlaybackTransition.None))
+                ApplyTransition(transition);
+        }
+
+        private void EnsurePlayingTabHasTracksForStart()
+        {
+            if (_session.CurrentTrack == null &&
+                _playingTab.PlayList.Tracks.Count == 0 &&
+                _activeTab.PlayList.Tracks.Count > 0)
+            {
+                SetPlayingTab(_activeTab);
+            }
+        }
+
+        private bool CanStartOrNavigatePlayback() =>
+            (_playingTab?.PlayList.Tracks.Count ?? 0) > 0 ||
+            (_activeTab?.PlayList.Tracks.Count ?? 0) > 0 ||
+            _session.QueueCount > 0;
+
+        private void UpdateTabsCanCloseState()
+        {
+            bool canClose = _playlistTabs.Count > 1;
+            foreach (PlaylistTabViewModel tab in _playlistTabs)
+                tab.CanClose = canClose;
+        }
+
+        private string GenerateNextPlaylistTabName()
+        {
+            int index = _playlistTabs.Count + 1;
+            while (_playlistTabs.Any(t => string.Equals(t.Name, $"Плейлист {index}", StringComparison.OrdinalIgnoreCase)))
+                index++;
+
+            return $"Плейлист {index}";
+        }
+
+        // ── Очередь «Играть следующим» (Этап 3) ─────────────────────────────────────
+
+        public void ToggleQueueSelectedTracks()
+        {
+            List<TrackItem> targets = NormalizeSelection(_selectedTracks);
+            if (targets.Count == 0 && SelectedTrack != null && _playList.IndexOf(SelectedTrack) >= 0)
+                targets.Add(SelectedTrack);
+
+            if (targets.Count == 0)
+                return;
+
+            if (AreAllTracksQueued(targets))
+                _session.RemoveFromQueue(targets);
+            else
+                _session.EnqueueNext(targets, _activeTab.PlayList);
+
+            NotifyQueueStateChanged();
+        }
+
+        public void ClearQueue()
+        {
+            if (_session.ClearQueue() > 0)
+                NotifyQueueStateChanged();
+        }
+
+        private bool AreAllSelectedTracksQueued()
+        {
+            if (_selectedTracks.Count > 0)
+                return AreAllTracksQueued(_selectedTracks);
+
+            return SelectedTrack != null && _session.IsQueued(SelectedTrack);
+        }
+
+        private bool AreAllTracksQueued(IEnumerable<TrackItem> tracks)
+        {
+            bool any = false;
+            foreach (TrackItem item in tracks)
+            {
+                if (item == null) continue;
+                any = true;
+                if (!_session.IsQueued(item))
+                    return false;
+            }
+
+            return any;
+        }
+
+        private void NotifyQueueStateChanged()
+        {
+            OnPropertyChanged(nameof(QueueCount));
+            OnPropertyChanged(nameof(HasQueuedTracks));
+            OnPropertyChanged(nameof(QueueSelectedTrackMenuHeader));
+            OnPropertyChanged(nameof(ClearQueueMenuHeader));
+            RaiseCommandsCanExecuteChanged();
+        }
+
+        // ── Интернет-радио (Этап 3) ──────────────────────────────────────────────────
+
+        public TrackItem AddRadioStream(string url, string customStationName = null)
+        {
+            if (!TrackItem.IsStreamUrl(url))
+                return null;
+
+            string trimmedUrl = url.Trim();
+            string station = (customStationName ?? string.Empty).Trim();
+            var item = new TrackItem(
+                path: trimmedUrl,
+                artist: string.Empty,
+                album: string.Empty,
+                title: station,
+                duration: TrackItem.LiveDurationLabel,
+                bitRate: "000",
+                khz: "00,0",
+                stationName: station);
+            item.NormalizeMetadata();
+
+            _hasUserModifiedPlaylist = true;
+            _playList.AddTrack(item);
+            SelectedTrack = item;
+            ScrollToTrackRequested?.Invoke(this, item);
+            return item;
+        }
+
+        private void AddRadioStreamViaDialog()
+        {
+            string url = _dialogService.PromptText(
+                "Добавить интернет-радио",
+                "Введите прямую ссылку на поток Icecast / Shoutcast (http:// или https://):",
+                "https://",
+                input => TrackItem.IsStreamUrl(input)
+                    ? null
+                    : "Укажите корректный URL, начинающийся с http:// или https://.");
+
+            if (string.IsNullOrWhiteSpace(url))
+                return;
+
+            AddRadioStream(url);
+        }
+
+        // ── Авто-закладки для длинных файлов (> 15 мин, Этап 3) ─────────────────────
+
+        public bool HasBookmarkForTrack(TrackItem track)
+        {
+            if (track == null || track.IsStream)
+                return false;
+
+            string key = TrackBookmark.NormalizePathKey(track.Path);
+            return !string.IsNullOrEmpty(key) && _bookmarks.ContainsKey(key);
+        }
+
+        private async Task LoadBookmarksAsync()
+        {
+            if (_bookmarkService == null || _disposed)
+                return;
+
+            try
+            {
+                IReadOnlyDictionary<string, TrackBookmark> loaded = await _bookmarkService.LoadAsync(
+                    _bookmarkService.DefaultBookmarksPath,
+                    _lifetimeCts.Token);
+
+                if (_disposed)
+                    return;
+
+                _bookmarksLoaded = true;
+                if (loaded == null)
+                    return;
+
+                foreach (KeyValuePair<string, TrackBookmark> pair in loaded)
+                {
+                    if (!_bookmarks.ContainsKey(pair.Key))
+                        _bookmarks[pair.Key] = pair.Value;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                if (!_disposed)
+                    _bookmarksLoaded = true;
+                _errorLog?.LogError("BookmarksIO", "Не удалось загрузить авто-закладки.", ex);
+            }
+        }
+
+        private bool TryGetEligibleBookmarkSeconds(string filePath, TimeSpan duration, out double positionSeconds)
+        {
+            positionSeconds = 0.0;
+            if (!TrackBookmark.IsEligibleLongTrack(filePath, duration))
+                return false;
+
+            string key = TrackBookmark.NormalizePathKey(filePath);
+            if (string.IsNullOrEmpty(key) || !_bookmarks.TryGetValue(key, out TrackBookmark bookmark))
+                return false;
+
+            TimeSpan savedPos = TimeSpan.FromSeconds(bookmark.PositionSeconds);
+            if (!TrackBookmark.ShouldSaveBookmark(filePath, savedPos, duration))
+            {
+                _bookmarks.Remove(key);
+                _hasUserModifiedBookmarks = true;
+                return false;
+            }
+
+            positionSeconds = bookmark.PositionSeconds;
+            return true;
+        }
+
+        private void SaveCurrentTrackBookmarkIfEligible()
+        {
+            TrackItem current = _session.CurrentTrack;
+            if (current == null || current.IsStream || !_audioPlayer.HasMedia)
+                return;
+
+            TimeSpan duration = _audioPlayer.Duration;
+            TimeSpan position = _isDraggingProgress ? TimeSpan.FromSeconds(ProgressValue) : _audioPlayer.Position;
+            UpdateBookmarkForTrack(current.Path, position, duration);
+        }
+
+        private void MaybeUpdatePeriodicBookmark(TimeSpan position, TimeSpan duration)
+        {
+            TrackItem current = _session.CurrentTrack;
+            if (current == null || current.IsStream || !TrackBookmark.IsEligibleLongTrack(current.Path, duration))
+                return;
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastPeriodicBookmarkUtc).TotalSeconds < 15.0)
+                return;
+
+            _lastPeriodicBookmarkUtc = now;
+            UpdateBookmarkForTrack(current.Path, position, duration);
+        }
+
+        private void UpdateBookmarkForTrack(string filePath, TimeSpan position, TimeSpan duration)
+        {
+            if (!TrackBookmark.IsEligibleLongTrack(filePath, duration))
+                return;
+
+            string key = TrackBookmark.NormalizePathKey(filePath);
+            if (string.IsNullOrEmpty(key))
+                return;
+
+            if (TrackBookmark.ShouldClearBookmark(filePath, position, duration))
+            {
+                if (_bookmarks.Remove(key))
+                    _hasUserModifiedBookmarks = true;
+                return;
+            }
+
+            if (!TrackBookmark.ShouldSaveBookmark(filePath, position, duration))
+                return;
+
+            _bookmarks[key] = new TrackBookmark(key, position.TotalSeconds, duration.TotalSeconds, DateTime.UtcNow);
+            _hasUserModifiedBookmarks = true;
+        }
+
+        private void ClearBookmarkForPath(string filePath)
+        {
+            string key = TrackBookmark.NormalizePathKey(filePath);
+            if (string.IsNullOrEmpty(key))
+                return;
+
+            if (_bookmarks.Remove(key))
+                _hasUserModifiedBookmarks = true;
+        }
+
+        private bool CanResetSelectedTrackBookmark() =>
+            SelectedTrackCount == 1 && SelectedTrack != null && !SelectedTrack.IsStream;
+
+        private void ResetSelectedTrackBookmark()
+        {
+            TrackItem target = SelectedTrack;
+            if (target == null || target.IsStream)
+                return;
+
+            ClearBookmarkForPath(target.Path);
+
+            if (ReferenceEquals(_session.CurrentTrack, target) && CanSeekCurrentTrack)
+                SeekTo(0.0);
+
+            RaiseCommandsCanExecuteChanged();
+        }
+
+        // ── Индикаторы сортировки (Этап 3) ───────────────────────────────────────────
+
+        private string FormatSortMenuHeader(string baseText, PlaylistSortField field)
+        {
+            if (_activeTab?.LastSortField != field)
+                return baseText;
+
+            return _activeTab.LastSortDescending ? $"{baseText} ↓" : $"{baseText} ↑";
+        }
+
+        private void NotifySortHeadersChanged()
+        {
+            OnPropertyChanged(nameof(IsSortedByTitle));
+            OnPropertyChanged(nameof(IsSortedByArtist));
+            OnPropertyChanged(nameof(IsSortedByAlbum));
+            OnPropertyChanged(nameof(IsSortedByDuration));
+            OnPropertyChanged(nameof(IsSortedByPath));
+            OnPropertyChanged(nameof(IsSortedByFormatBitrate));
+            OnPropertyChanged(nameof(SortByTitleHeader));
+            OnPropertyChanged(nameof(SortByArtistHeader));
+            OnPropertyChanged(nameof(SortByAlbumHeader));
+            OnPropertyChanged(nameof(SortByDurationHeader));
+            OnPropertyChanged(nameof(SortByPathHeader));
+            OnPropertyChanged(nameof(SortByFormatBitrateHeader));
         }
 
         private static bool AreSameSequence(IReadOnlyList<TrackItem> left, IReadOnlyList<TrackItem> right)

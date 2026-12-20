@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Task_4.Models
 {
@@ -21,6 +22,21 @@ namespace Task_4.Models
         Off = 0,
         All = 1,
         One = 2
+    }
+
+    /// <summary>
+    /// Элемент глобальной FIFO-очереди «Играть следующим».
+    /// </summary>
+    public sealed class QueuedTrackEntry
+    {
+        public TrackItem Track { get; }
+        public PlayList SourcePlayList { get; }
+
+        public QueuedTrackEntry(TrackItem track, PlayList sourcePlayList)
+        {
+            Track = track ?? throw new ArgumentNullException(nameof(track));
+            SourcePlayList = sourcePlayList;
+        }
     }
 
     /// <summary>
@@ -61,24 +77,32 @@ namespace Task_4.Models
     }
 
     /// <summary>
-    /// Управляет активным треком, историей перемешивания, режимами повтора/перемешивания и состоянием воспроизведения.
+    /// Управляет активным треком, историей перемешивания, режимами повтора/перемешивания,
+    /// глобальной FIFO-очередью «Играть следующим» и состоянием воспроизведения.
     /// </summary>
     public class PlaybackSession
     {
         public const int MaxShuffleHistory = 500;
 
         private readonly List<TrackItem> _shuffleHistory = new List<TrackItem>();
+        private readonly List<QueuedTrackEntry> _upNextQueue = new List<QueuedTrackEntry>();
         private readonly Random _random;
         private readonly Func<int, int, int> _nextRandomInclusive;
 
+        private PlayList _playList;
         private RepeatMode _repeatMode = RepeatMode.Off;
+        private bool _isPlayingQueuedTrack;
+        private TrackItem _resumeAnchorTrack;
 
-        public PlayList PlayList { get; }
+        public PlayList PlayList => _playList;
         public TrackItem CurrentTrack { get; private set; }
         public PlaybackState State { get; private set; } = PlaybackState.Stopped;
         public bool IsPlaying => State == PlaybackState.Playing;
         public bool IsPaused => State == PlaybackState.Paused;
         public bool IsShuffle { get; set; }
+        public bool IsPlayingQueuedTrack => _isPlayingQueuedTrack;
+        public int QueueCount => _upNextQueue.Count;
+        public IReadOnlyList<QueuedTrackEntry> UpNextQueue => _upNextQueue.AsReadOnly();
 
         public RepeatMode RepeatMode
         {
@@ -115,7 +139,7 @@ namespace Task_4.Models
 
         public PlaybackSession(PlayList playList, Func<int, int, int> nextRandomInclusive = null)
         {
-            PlayList = playList ?? throw new ArgumentNullException(nameof(playList));
+            _playList = playList ?? throw new ArgumentNullException(nameof(playList));
             if (nextRandomInclusive != null)
             {
                 _nextRandomInclusive = nextRandomInclusive;
@@ -128,23 +152,190 @@ namespace Task_4.Models
             }
         }
 
+        /// <summary>
+        /// Привязывает сессию к другому плейлисту (например, при запуске трека на новой вкладке или закрытии играющей вкладки).
+        /// </summary>
+        public PlaybackTransition SetPlayList(PlayList nextPlayList, bool stopAndClearCurrent = false)
+        {
+            if (nextPlayList == null)
+                throw new ArgumentNullException(nameof(nextPlayList));
+
+            bool changed = !ReferenceEquals(_playList, nextPlayList);
+            _playList = nextPlayList;
+
+            if (changed)
+            {
+                _shuffleHistory.Clear();
+                _isPlayingQueuedTrack = false;
+                _resumeAnchorTrack = null;
+            }
+
+            if (stopAndClearCurrent)
+            {
+                bool hadTrack = CurrentTrack != null || State != PlaybackState.Stopped;
+                SetCurrentTrack(null);
+                State = PlaybackState.Stopped;
+                return hadTrack
+                    ? new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true)
+                    : PlaybackTransition.None;
+            }
+
+            return PlaybackTransition.None;
+        }
+
+        /// <summary>
+        /// Добавляет треки в конец глобальной FIFO-очереди «Играть следующим» без дублей.
+        /// Возвращает количество фактически добавленных треков.
+        /// </summary>
+        public int EnqueueNext(IEnumerable<TrackItem> tracks, PlayList sourcePlayList = null)
+        {
+            if (tracks == null)
+                return 0;
+
+            PlayList owner = sourcePlayList ?? _playList;
+            int added = 0;
+
+            foreach (TrackItem track in tracks)
+            {
+                if (track == null)
+                    continue;
+
+                if (owner != null && owner.IndexOf(track) < 0)
+                    continue;
+
+                if (IsQueued(track))
+                    continue;
+
+                _upNextQueue.Add(new QueuedTrackEntry(track, owner));
+                added++;
+            }
+
+            if (added > 0)
+                RenumberQueueBadges();
+
+            return added;
+        }
+
+        /// <summary>
+        /// Убирает указанные треки из очереди «Играть следующим» и пересчитывает порядковые бейджи.
+        /// </summary>
+        public int RemoveFromQueue(IEnumerable<TrackItem> tracks)
+        {
+            if (tracks == null || _upNextQueue.Count == 0)
+                return 0;
+
+            var targets = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            foreach (TrackItem track in tracks)
+            {
+                if (track != null)
+                    targets.Add(track);
+            }
+
+            if (targets.Count == 0)
+                return 0;
+
+            int removed = 0;
+            for (int i = _upNextQueue.Count - 1; i >= 0; i--)
+            {
+                TrackItem item = _upNextQueue[i].Track;
+                if (targets.Contains(item))
+                {
+                    item.QueuePosition = 0;
+                    _upNextQueue.RemoveAt(i);
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+                RenumberQueueBadges();
+
+            return removed;
+        }
+
+        /// <summary>
+        /// Удаляет из очереди все треки, принадлежащие закрытой или очищенной вкладке.
+        /// </summary>
+        public int RemoveQueueEntriesForPlayList(PlayList playList)
+        {
+            if (playList == null || _upNextQueue.Count == 0)
+                return 0;
+
+            int removed = 0;
+            for (int i = _upNextQueue.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(_upNextQueue[i].SourcePlayList, playList))
+                {
+                    _upNextQueue[i].Track.QueuePosition = 0;
+                    _upNextQueue.RemoveAt(i);
+                    removed++;
+                }
+            }
+
+            if (removed > 0)
+                RenumberQueueBadges();
+
+            return removed;
+        }
+
+        /// <summary>
+        /// Полностью очищает очередь «Играть следующим» и сбрасывает бейджи.
+        /// </summary>
+        public int ClearQueue()
+        {
+            int count = _upNextQueue.Count;
+            if (count == 0)
+                return 0;
+
+            foreach (QueuedTrackEntry entry in _upNextQueue)
+                entry.Track.QueuePosition = 0;
+
+            _upNextQueue.Clear();
+            return count;
+        }
+
+        public bool IsQueued(TrackItem track)
+        {
+            if (track == null || _upNextQueue.Count == 0)
+                return false;
+
+            for (int i = 0; i < _upNextQueue.Count; i++)
+            {
+                if (ReferenceEquals(_upNextQueue[i].Track, track))
+                    return true;
+            }
+
+            return false;
+        }
+
         public PlaybackTransition Play()
         {
+            if (CurrentTrack != null)
+            {
+                State = PlaybackState.Playing;
+                return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+            }
+
+            QueuedTrackEntry queued = DequeueFirstValidEntry();
+            if (queued != null)
+            {
+                _isPlayingQueuedTrack = true;
+                _resumeAnchorTrack = null;
+                SetCurrentTrack(queued.Track);
+                State = PlaybackState.Playing;
+                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+            }
+
             if (PlayList.Tracks.Count == 0)
             {
                 State = PlaybackState.Stopped;
                 return PlaybackTransition.None;
             }
 
-            if (CurrentTrack == null)
-            {
-                SetCurrentTrack(PlayList.Tracks[0]);
-                State = PlaybackState.Playing;
-                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
-            }
-
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
+            SetCurrentTrack(PlayList.Tracks[0]);
             State = PlaybackState.Playing;
-            return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+            return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
         }
 
         public PlaybackTransition Pause()
@@ -175,8 +366,12 @@ namespace Task_4.Models
             if (track == null || PlayList.IndexOf(track) < 0)
                 return PlaybackTransition.None;
 
-            if (IsShuffle && CurrentTrack != null && !ReferenceEquals(CurrentTrack, track))
+            if (IsShuffle && CurrentTrack != null && !ReferenceEquals(CurrentTrack, track) && !_isPlayingQueuedTrack)
                 PushShuffleHistory(CurrentTrack);
+
+            RemoveFromQueue(new[] { track });
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
 
             SetCurrentTrack(track);
             State = PlaybackState.Playing;
@@ -185,11 +380,37 @@ namespace Task_4.Models
 
         public PlaybackTransition Next()
         {
-            if (PlayList.Tracks.Count == 0)
-                return PlaybackTransition.None;
-
             bool preservePlaying = IsPlaying;
-            if (CurrentTrack == null)
+
+            QueuedTrackEntry queued = DequeueFirstValidEntry();
+            if (queued != null)
+            {
+                CaptureResumeAnchorBeforeQueuedPlayback();
+                _isPlayingQueuedTrack = true;
+                SetCurrentTrack(queued.Track);
+                State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
+                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: preservePlaying, shouldPause: false, shouldStop: !preservePlaying, clearSource: false);
+            }
+
+            if (PlayList.Tracks.Count == 0)
+            {
+                if (_isPlayingQueuedTrack)
+                {
+                    _isPlayingQueuedTrack = false;
+                    _resumeAnchorTrack = null;
+                    SetCurrentTrack(null);
+                    State = PlaybackState.Stopped;
+                    return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
+                }
+
+                return PlaybackTransition.None;
+            }
+
+            TrackItem anchor = GetEffectiveAnchorTrack();
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
+
+            if (anchor == null)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
                 State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
@@ -200,14 +421,14 @@ namespace Task_4.Models
             if (IsShuffle)
             {
                 if (PlayList.Tracks.Count > 1)
-                    PushShuffleHistory(CurrentTrack);
+                    PushShuffleHistory(anchor);
 
-                nextTrack = PickRandomTrackExcludingCurrent();
+                nextTrack = PickRandomTrackExcluding(anchor);
             }
             else
             {
-                int currentIndex = PlayList.IndexOf(CurrentTrack);
-                int nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % PlayList.Tracks.Count;
+                int anchorIndex = PlayList.IndexOf(anchor);
+                int nextIndex = anchorIndex < 0 ? 0 : (anchorIndex + 1) % PlayList.Tracks.Count;
                 nextTrack = PlayList.Tracks[nextIndex];
             }
 
@@ -218,11 +439,26 @@ namespace Task_4.Models
 
         public PlaybackTransition Previous()
         {
+            bool preservePlaying = IsPlaying;
+
+            if (_isPlayingQueuedTrack && _resumeAnchorTrack != null && PlayList.IndexOf(_resumeAnchorTrack) >= 0)
+            {
+                TrackItem returnTrack = _resumeAnchorTrack;
+                _isPlayingQueuedTrack = false;
+                _resumeAnchorTrack = null;
+                SetCurrentTrack(returnTrack);
+                State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
+                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: preservePlaying, shouldPause: false, shouldStop: !preservePlaying, clearSource: false);
+            }
+
             if (PlayList.Tracks.Count == 0)
                 return PlaybackTransition.None;
 
-            bool preservePlaying = IsPlaying;
-            if (CurrentTrack == null)
+            TrackItem anchor = GetEffectiveAnchorTrack();
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
+
+            if (anchor == null)
             {
                 SetCurrentTrack(PlayList.Tracks[0]);
                 State = preservePlaying ? PlaybackState.Playing : PlaybackState.Stopped;
@@ -232,14 +468,14 @@ namespace Task_4.Models
             TrackItem prevTrack;
             if (IsShuffle)
             {
-                prevTrack = PopValidFromHistory() ?? PickRandomTrackExcludingCurrent();
+                prevTrack = PopValidFromHistory() ?? PickRandomTrackExcluding(anchor);
             }
             else
             {
-                int currentIndex = PlayList.IndexOf(CurrentTrack);
-                int prevIndex = currentIndex < 0
+                int anchorIndex = PlayList.IndexOf(anchor);
+                int prevIndex = anchorIndex < 0
                     ? 0
-                    : (currentIndex - 1 + PlayList.Tracks.Count) % PlayList.Tracks.Count;
+                    : (anchorIndex - 1 + PlayList.Tracks.Count) % PlayList.Tracks.Count;
                 prevTrack = PlayList.Tracks[prevIndex];
             }
 
@@ -250,14 +486,37 @@ namespace Task_4.Models
 
         public PlaybackTransition HandleMediaEnded()
         {
+            // Очередь «Играть следующим» имеет наивысший приоритет при автопереходе.
+            QueuedTrackEntry queued = DequeueFirstValidEntry();
+            if (queued != null)
+            {
+                CaptureResumeAnchorBeforeQueuedPlayback();
+                _isPlayingQueuedTrack = true;
+                SetCurrentTrack(queued.Track);
+                State = PlaybackState.Playing;
+                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+            }
+
             if (PlayList.Tracks.Count == 0 || CurrentTrack == null)
             {
+                _isPlayingQueuedTrack = false;
+                _resumeAnchorTrack = null;
                 State = PlaybackState.Stopped;
                 return new PlaybackTransition(null, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
             }
 
+            TrackItem anchor = GetEffectiveAnchorTrack();
+            bool returningFromQueue = _isPlayingQueuedTrack;
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
+
             if (RepeatMode == RepeatMode.One)
             {
+                TrackItem repeatTarget = returningFromQueue
+                    ? (anchor != null && PlayList.IndexOf(anchor) >= 0 ? anchor : PlayList.Tracks[0])
+                    : CurrentTrack;
+
+                SetCurrentTrack(repeatTarget);
                 State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
@@ -268,6 +527,7 @@ namespace Task_4.Models
                 {
                     if (RepeatMode == RepeatMode.All)
                     {
+                        SetCurrentTrack(PlayList.Tracks[0]);
                         State = PlaybackState.Playing;
                         return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
                     }
@@ -276,17 +536,26 @@ namespace Task_4.Models
                     return new PlaybackTransition(CurrentTrack, trackChanged: false, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: false);
                 }
 
-                PushShuffleHistory(CurrentTrack);
-                TrackItem nextRandom = PickRandomTrackExcludingCurrent();
+                if (anchor != null)
+                    PushShuffleHistory(anchor);
+
+                TrackItem nextRandom = PickRandomTrackExcluding(anchor);
                 SetCurrentTrack(nextRandom);
                 State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
 
-            int currentIndex = PlayList.IndexOf(CurrentTrack);
-            if (currentIndex >= 0 && currentIndex < PlayList.Tracks.Count - 1)
+            int anchorIndex = anchor != null ? PlayList.IndexOf(anchor) : -1;
+            if (anchorIndex >= 0 && anchorIndex < PlayList.Tracks.Count - 1)
             {
-                SetCurrentTrack(PlayList.Tracks[currentIndex + 1]);
+                SetCurrentTrack(PlayList.Tracks[anchorIndex + 1]);
+                State = PlaybackState.Playing;
+                return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
+            }
+
+            if (returningFromQueue && anchorIndex < 0 && PlayList.Tracks.Count > 0)
+            {
+                SetCurrentTrack(PlayList.Tracks[0]);
                 State = PlaybackState.Playing;
                 return new PlaybackTransition(CurrentTrack, trackChanged: true, shouldPlay: true, shouldPause: false, shouldStop: false, clearSource: false);
             }
@@ -307,6 +576,9 @@ namespace Task_4.Models
         /// </summary>
         public bool HasNextTrackForAutoAdvance()
         {
+            if (HasValidQueuedTrack())
+                return true;
+
             if (PlayList.Tracks.Count == 0 || CurrentTrack == null)
                 return false;
 
@@ -316,8 +588,12 @@ namespace Task_4.Models
             if (IsShuffle)
                 return PlayList.Tracks.Count > 1 || RepeatMode == RepeatMode.All;
 
-            int currentIndex = PlayList.IndexOf(CurrentTrack);
-            return (currentIndex >= 0 && currentIndex < PlayList.Tracks.Count - 1) ||
+            TrackItem anchor = GetEffectiveAnchorTrack();
+            int anchorIndex = anchor != null ? PlayList.IndexOf(anchor) : -1;
+            if (_isPlayingQueuedTrack && anchorIndex < 0)
+                return PlayList.Tracks.Count > 0;
+
+            return (anchorIndex >= 0 && anchorIndex < PlayList.Tracks.Count - 1) ||
                    RepeatMode == RepeatMode.All;
         }
 
@@ -327,13 +603,29 @@ namespace Task_4.Models
         public IReadOnlyList<TrackItem> GetAutoAdvanceCandidates()
         {
             var result = new List<TrackItem>();
+            var seen = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+
+            // Первыми идут валидные треки из очереди «Играть следующим».
+            for (int i = 0; i < _upNextQueue.Count; i++)
+            {
+                QueuedTrackEntry entry = _upNextQueue[i];
+                if (IsValidQueueEntry(entry) && seen.Add(entry.Track))
+                    result.Add(entry.Track);
+            }
+
             int count = PlayList.Tracks.Count;
             if (count == 0 || CurrentTrack == null)
                 return result;
 
+            TrackItem anchor = GetEffectiveAnchorTrack();
+
             if (RepeatMode == RepeatMode.One)
             {
-                result.Add(CurrentTrack);
+                TrackItem repeatTarget = _isPlayingQueuedTrack
+                    ? (anchor != null && PlayList.IndexOf(anchor) >= 0 ? anchor : PlayList.Tracks[0])
+                    : CurrentTrack;
+                if (repeatTarget != null && seen.Add(repeatTarget))
+                    result.Add(repeatTarget);
                 return result;
             }
 
@@ -341,49 +633,84 @@ namespace Task_4.Models
             {
                 if (count == 1)
                 {
-                    if (RepeatMode == RepeatMode.All)
-                        result.Add(CurrentTrack);
+                    if (RepeatMode == RepeatMode.All && seen.Add(PlayList.Tracks[0]))
+                        result.Add(PlayList.Tracks[0]);
                     return result;
                 }
 
-                TrackItem primary = PickRandomTrackExcludingCurrent();
-                result.Add(primary);
+                TrackItem primary = PickRandomTrackExcluding(anchor);
+                if (primary != null && seen.Add(primary))
+                    result.Add(primary);
                 for (int i = 0; i < count; i++)
                 {
                     TrackItem item = PlayList.Tracks[i];
-                    if (!ReferenceEquals(item, CurrentTrack) && !ReferenceEquals(item, primary))
+                    if (!ReferenceEquals(item, anchor) && seen.Add(item))
                         result.Add(item);
                 }
 
                 return result;
             }
 
-            int currentIndex = PlayList.IndexOf(CurrentTrack);
-            if (currentIndex < 0)
-                return result;
+            int anchorIndex = anchor != null ? PlayList.IndexOf(anchor) : -1;
+            if (anchorIndex < 0)
+            {
+                if (_isPlayingQueuedTrack)
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (seen.Add(PlayList.Tracks[i]))
+                            result.Add(PlayList.Tracks[i]);
+                    }
+                }
 
-            for (int i = currentIndex + 1; i < count; i++)
-                result.Add(PlayList.Tracks[i]);
+                return result;
+            }
+
+            for (int i = anchorIndex + 1; i < count; i++)
+            {
+                if (seen.Add(PlayList.Tracks[i]))
+                    result.Add(PlayList.Tracks[i]);
+            }
 
             if (RepeatMode == RepeatMode.All)
             {
-                for (int i = 0; i <= currentIndex; i++)
-                    result.Add(PlayList.Tracks[i]);
+                for (int i = 0; i <= anchorIndex; i++)
+                {
+                    if (seen.Add(PlayList.Tracks[i]))
+                        result.Add(PlayList.Tracks[i]);
+                }
             }
 
             return result;
         }
 
         /// <summary>
-        /// Атомарно фиксирует автоматический переход (кроссфейд) на выбранный трек с обновлением истории перемешивания.
+        /// Атомарно фиксирует автоматический переход (кроссфейд) на выбранный трек с обновлением очереди и истории перемешивания.
         /// </summary>
         public PlaybackTransition CommitAutoAdvance(TrackItem nextTrack)
         {
-            if (nextTrack == null || PlayList.IndexOf(nextTrack) < 0)
+            if (nextTrack == null)
                 return PlaybackTransition.None;
 
-            if (IsShuffle && CurrentTrack != null && !ReferenceEquals(CurrentTrack, nextTrack))
-                PushShuffleHistory(CurrentTrack);
+            bool fromQueue = IsQueued(nextTrack);
+            if (!fromQueue && PlayList.IndexOf(nextTrack) < 0)
+                return PlaybackTransition.None;
+
+            if (fromQueue)
+            {
+                CaptureResumeAnchorBeforeQueuedPlayback();
+                RemoveFromQueue(new[] { nextTrack });
+                _isPlayingQueuedTrack = true;
+            }
+            else
+            {
+                TrackItem anchor = GetEffectiveAnchorTrack();
+                if (IsShuffle && anchor != null && !ReferenceEquals(anchor, nextTrack))
+                    PushShuffleHistory(anchor);
+
+                _isPlayingQueuedTrack = false;
+                _resumeAnchorTrack = null;
+            }
 
             SetCurrentTrack(nextTrack);
             State = PlaybackState.Playing;
@@ -408,7 +735,7 @@ namespace Task_4.Models
         }
 
         /// <summary>
-        /// Пакетно удаляет переданные треки из плейлиста, очищает их из истории перемешивания
+        /// Пакетно удаляет переданные треки из играющего плейлиста, очищает их из истории перемешивания и очереди
         /// и при удалении текущего трека переключает сессию на ближайший оставшийся трек.
         /// </summary>
         public PlaybackTransition RemoveTracks(IEnumerable<TrackItem> tracks)
@@ -425,6 +752,10 @@ namespace Task_4.Models
 
             if (requested.Count == 0)
                 return PlaybackTransition.None;
+
+            RemoveFromQueue(requested);
+            if (_resumeAnchorTrack != null && requested.Contains(_resumeAnchorTrack))
+                _resumeAnchorTrack = null;
 
             var presentToRemove = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
             int currentOriginalIndex = -1;
@@ -445,12 +776,13 @@ namespace Task_4.Models
                 }
             }
 
-            if (presentToRemove.Count == 0)
+            bool removingCurrentFromQueueOtherTab = _isPlayingQueuedTrack && CurrentTrack != null && requested.Contains(CurrentTrack) && currentOriginalIndex < 0;
+            if (presentToRemove.Count == 0 && !removingCurrentFromQueueOtherTab)
                 return PlaybackTransition.None;
 
             _shuffleHistory.RemoveAll(t => presentToRemove.Contains(t));
 
-            bool removingCurrent = CurrentTrack != null && presentToRemove.Contains(CurrentTrack);
+            bool removingCurrent = CurrentTrack != null && (presentToRemove.Contains(CurrentTrack) || removingCurrentFromQueueOtherTab);
             if (!removingCurrent)
             {
                 PlayList.RemoveTracks(presentToRemove);
@@ -458,8 +790,11 @@ namespace Task_4.Models
             }
 
             bool wasPlaying = IsPlaying;
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
             SetCurrentTrack(null);
-            PlayList.RemoveTracks(presentToRemove);
+            if (presentToRemove.Count > 0)
+                PlayList.RemoveTracks(presentToRemove);
 
             if (PlayList.Tracks.Count == 0)
             {
@@ -467,7 +802,7 @@ namespace Task_4.Models
                 return new PlaybackTransition(null, trackChanged: true, shouldPlay: false, shouldPause: false, shouldStop: true, clearSource: true);
             }
 
-            int survivingIndex = currentOriginalIndex - removedBeforeCurrent;
+            int survivingIndex = currentOriginalIndex >= 0 ? currentOriginalIndex - removedBeforeCurrent : 0;
             if (survivingIndex < 0)
                 survivingIndex = 0;
             else if (survivingIndex >= PlayList.Tracks.Count)
@@ -480,7 +815,7 @@ namespace Task_4.Models
 
         /// <summary>
         /// Удаляет дубликаты треков по каноническому пути (сохраняя первое вхождение).
-        /// Если активный трек является дубликатом, бесшовно переносит CurrentTrack и историю перемешивания
+        /// Если активный трек или трек в очереди является дубликатом, бесшовно переносит ссылку
         /// на сохраняемое первое вхождение без прерывания воспроизведения.
         /// Возвращает количество удалённых дубликатов.
         /// </summary>
@@ -492,6 +827,9 @@ namespace Task_4.Models
 
             if (CurrentTrack != null && duplicateToKeeper.TryGetValue(CurrentTrack, out TrackItem keeper))
                 SetCurrentTrack(keeper);
+
+            if (_resumeAnchorTrack != null && duplicateToKeeper.TryGetValue(_resumeAnchorTrack, out TrackItem anchorKeeper))
+                _resumeAnchorTrack = anchorKeeper;
 
             for (int i = _shuffleHistory.Count - 1; i >= 0; i--)
             {
@@ -506,12 +844,48 @@ namespace Task_4.Models
                     _shuffleHistory.RemoveAt(i);
             }
 
+            RemapQueueDuplicates(duplicateToKeeper);
+
             return PlayList.RemoveTracks(duplicateToKeeper.Keys);
+        }
+
+        public void RemapQueueDuplicates(IReadOnlyDictionary<TrackItem, TrackItem> duplicateToKeeper)
+        {
+            if (duplicateToKeeper == null || duplicateToKeeper.Count == 0 || _upNextQueue.Count == 0)
+                return;
+
+            bool changed = false;
+            var seen = new HashSet<TrackItem>(ReferenceEqualityComparer<TrackItem>.Instance);
+            for (int i = 0; i < _upNextQueue.Count; i++)
+            {
+                QueuedTrackEntry entry = _upNextQueue[i];
+                TrackItem target = entry.Track;
+                if (duplicateToKeeper.TryGetValue(target, out TrackItem replacement))
+                {
+                    target.QueuePosition = 0;
+                    target = replacement;
+                    _upNextQueue[i] = new QueuedTrackEntry(target, entry.SourcePlayList);
+                    changed = true;
+                }
+
+                if (!seen.Add(target))
+                {
+                    _upNextQueue.RemoveAt(i);
+                    i--;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+                RenumberQueueBadges();
         }
 
         public PlaybackTransition Clear()
         {
             _shuffleHistory.Clear();
+            RemoveQueueEntriesForPlayList(_playList);
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
             SetCurrentTrack(null);
             State = PlaybackState.Stopped;
             PlayList.Clear();
@@ -524,6 +898,9 @@ namespace Task_4.Models
         public PlaybackTransition LoadTracks(IEnumerable<TrackItem> tracks)
         {
             _shuffleHistory.Clear();
+            RemoveQueueEntriesForPlayList(_playList);
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
             SetCurrentTrack(null);
             State = PlaybackState.Stopped;
             PlayList.ReplaceAll(tracks);
@@ -539,6 +916,8 @@ namespace Task_4.Models
                 return PlaybackTransition.None;
 
             _shuffleHistory.Clear();
+            _isPlayingQueuedTrack = false;
+            _resumeAnchorTrack = null;
             SetCurrentTrack(track);
             State = paused ? PlaybackState.Paused : PlaybackState.Stopped;
             return new PlaybackTransition(
@@ -548,6 +927,68 @@ namespace Task_4.Models
                 shouldPause: paused,
                 shouldStop: !paused,
                 clearSource: false);
+        }
+
+        private void CaptureResumeAnchorBeforeQueuedPlayback()
+        {
+            if (!_isPlayingQueuedTrack && CurrentTrack != null && PlayList.IndexOf(CurrentTrack) >= 0)
+                _resumeAnchorTrack = CurrentTrack;
+        }
+
+        private TrackItem GetEffectiveAnchorTrack()
+        {
+            if (_isPlayingQueuedTrack)
+                return _resumeAnchorTrack != null && PlayList.IndexOf(_resumeAnchorTrack) >= 0 ? _resumeAnchorTrack : null;
+
+            return CurrentTrack != null && PlayList.IndexOf(CurrentTrack) >= 0 ? CurrentTrack : null;
+        }
+
+        private bool HasValidQueuedTrack()
+        {
+            for (int i = 0; i < _upNextQueue.Count; i++)
+            {
+                if (IsValidQueueEntry(_upNextQueue[i]))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private QueuedTrackEntry DequeueFirstValidEntry()
+        {
+            bool changed = false;
+            while (_upNextQueue.Count > 0)
+            {
+                QueuedTrackEntry entry = _upNextQueue[0];
+                _upNextQueue.RemoveAt(0);
+                entry.Track.QueuePosition = 0;
+                changed = true;
+
+                if (IsValidQueueEntry(entry))
+                {
+                    RenumberQueueBadges();
+                    return entry;
+                }
+            }
+
+            if (changed)
+                RenumberQueueBadges();
+
+            return null;
+        }
+
+        private bool IsValidQueueEntry(QueuedTrackEntry entry)
+        {
+            if (entry == null || entry.Track == null)
+                return false;
+
+            return entry.SourcePlayList == null || entry.SourcePlayList.IndexOf(entry.Track) >= 0;
+        }
+
+        private void RenumberQueueBadges()
+        {
+            for (int i = 0; i < _upNextQueue.Count; i++)
+                _upNextQueue[i].Track.QueuePosition = i + 1;
         }
 
         private void SetCurrentTrack(TrackItem next)
@@ -574,18 +1015,18 @@ namespace Task_4.Models
             _shuffleHistory.Add(track);
         }
 
-        private TrackItem PickRandomTrackExcludingCurrent()
+        private TrackItem PickRandomTrackExcluding(TrackItem excluded)
         {
             int count = PlayList.Tracks.Count;
             if (count <= 1)
                 return PlayList.Tracks[0];
 
-            int currentIndex = PlayList.IndexOf(CurrentTrack);
-            if (currentIndex < 0)
+            int excludedIndex = excluded != null ? PlayList.IndexOf(excluded) : -1;
+            if (excludedIndex < 0)
                 return PlayList.Tracks[_nextRandomInclusive(0, count - 1)];
 
             int slot = _nextRandomInclusive(0, count - 2);
-            if (slot >= currentIndex)
+            if (slot >= excludedIndex)
                 slot++;
 
             return PlayList.Tracks[slot];

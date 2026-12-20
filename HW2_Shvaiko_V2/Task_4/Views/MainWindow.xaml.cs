@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -53,6 +54,9 @@ namespace Task_4.Views
         private Point _playlistDragStartPoint;
         private TrackItem _playlistDragCandidate;
         private TrackItem _deferredSingleSelectTrack;
+        private PlaylistDropInsertionAdorner _dropInsertionAdorner;
+        private UIElement _dropInsertionAdornedElement;
+        private int _pendingDropInsertionSlot = -1;
 
         public MainWindow(MainViewModel viewModel)
         {
@@ -1001,18 +1005,78 @@ namespace Task_4.Views
                 : new[] { dragged };
 
             var data = new DataObject(InternalTrackDragFormat, payload);
-            DragDrop.DoDragDrop(LbxTreks, data, DragDropEffects.Move);
+            try
+            {
+                DragDrop.DoDragDrop(LbxTreks, data, DragDropEffects.Move);
+            }
+            finally
+            {
+                ClearDropInsertionAdorner();
+            }
+        }
+
+        private void PlaylistTab_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (FindAncestor<Button>(e.OriginalSource as DependencyObject) != null)
+                return;
+
+            if (sender is FrameworkElement element && element.DataContext is PlaylistTabViewModel tab)
+            {
+                _viewModel.SelectPlaylistTab(tab);
+                if (e.ClickCount >= 2)
+                {
+                    _viewModel.RenamePlaylistTab(tab);
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private void PlaylistTabsScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (sender is ScrollViewer scrollViewer)
+            {
+                double nextOffset = Math.Max(0.0, scrollViewer.HorizontalOffset - e.Delta * 0.45);
+                scrollViewer.ScrollToHorizontalOffset(nextOffset);
+                e.Handled = true;
+            }
         }
 
         private void LbxTreks_OnPreviewDragEnter(object sender, DragEventArgs e)
         {
+            HandlePlaylistDragOverOrEnter(e);
+        }
+
+        private void LbxTreks_OnPreviewDragOver(object sender, DragEventArgs e)
+        {
+            HandlePlaylistDragOverOrEnter(e);
+        }
+
+        private void LbxTreks_OnPreviewDragLeave(object sender, DragEventArgs e)
+        {
+            Point pos = e.GetPosition(LbxTreks);
+            if (pos.X < 0 || pos.Y < 0 || pos.X > LbxTreks.ActualWidth || pos.Y > LbxTreks.ActualHeight)
+                ClearDropInsertionAdorner();
+        }
+
+        private void HandlePlaylistDragOverOrEnter(DragEventArgs e)
+        {
             if (e.Data.GetDataPresent(InternalTrackDragFormat, false))
             {
-                e.Effects = !_viewModel.IsFiltering ? DragDropEffects.Move : DragDropEffects.None;
+                if (_viewModel.IsFiltering)
+                {
+                    ClearDropInsertionAdorner();
+                    e.Effects = DragDropEffects.None;
+                    e.Handled = true;
+                    return;
+                }
+
+                e.Effects = DragDropEffects.Move;
+                UpdateInternalDropVisuals(e);
                 e.Handled = true;
                 return;
             }
 
+            ClearDropInsertionAdorner();
             bool isAccepted = false;
 
             if (e.Data.GetDataPresent(DataFormats.FileDrop, true))
@@ -1025,11 +1089,114 @@ namespace Task_4.Views
             e.Handled = true;
         }
 
+        private void UpdateInternalDropVisuals(DragEventArgs e)
+        {
+            // Автопрокрутка списка у верхнего/нижнего края при перетаскивании.
+            ScrollViewer scrollViewer = FindVisualChild<ScrollViewer>(LbxTreks);
+            if (scrollViewer != null)
+            {
+                Point listPos = e.GetPosition(LbxTreks);
+                const double edgeZone = 26.0;
+                if (listPos.Y < edgeZone && scrollViewer.VerticalOffset > 0)
+                    scrollViewer.ScrollToVerticalOffset(Math.Max(0.0, scrollViewer.VerticalOffset - 1.5));
+                else if (listPos.Y > LbxTreks.ActualHeight - edgeZone && scrollViewer.VerticalOffset < scrollViewer.ScrollableHeight)
+                    scrollViewer.ScrollToVerticalOffset(Math.Min(scrollViewer.ScrollableHeight, scrollViewer.VerticalOffset + 1.5));
+            }
+
+            ListBoxItem targetContainer = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+            if (targetContainer != null && targetContainer.DataContext is TrackItem targetTrack)
+            {
+                int trackIndex = _viewModel.Tracks.IndexOf(targetTrack);
+                if (trackIndex >= 0)
+                {
+                    Point itemPos = e.GetPosition(targetContainer);
+                    bool insertAbove = itemPos.Y < (targetContainer.ActualHeight * 0.5);
+                    _pendingDropInsertionSlot = insertAbove ? trackIndex : trackIndex + 1;
+                    ShowDropInsertionAdorner(targetContainer, insertAbove);
+                    return;
+                }
+            }
+
+            if (LbxTreks.Items.Count > 0)
+            {
+                int lastIndex = LbxTreks.Items.Count - 1;
+                if (LbxTreks.ItemContainerGenerator.ContainerFromIndex(lastIndex) is ListBoxItem lastContainer)
+                {
+                    _pendingDropInsertionSlot = _viewModel.TotalTracks;
+                    ShowDropInsertionAdorner(lastContainer, insertAbove: false);
+                    return;
+                }
+            }
+
+            _pendingDropInsertionSlot = _viewModel.TotalTracks;
+            ClearDropInsertionAdorner();
+        }
+
+        private void ShowDropInsertionAdorner(UIElement targetElement, bool insertAbove)
+        {
+            if (targetElement == null)
+            {
+                ClearDropInsertionAdorner();
+                return;
+            }
+
+            if (ReferenceEquals(_dropInsertionAdornedElement, targetElement) && _dropInsertionAdorner != null)
+            {
+                _dropInsertionAdorner.IsAbove = insertAbove;
+                return;
+            }
+
+            ClearDropInsertionAdorner();
+            AdornerLayer layer = AdornerLayer.GetAdornerLayer(targetElement);
+            if (layer == null)
+                return;
+
+            _dropInsertionAdorner = new PlaylistDropInsertionAdorner(targetElement, insertAbove);
+            _dropInsertionAdornedElement = targetElement;
+            layer.Add(_dropInsertionAdorner);
+        }
+
+        internal void ClearDropInsertionAdorner()
+        {
+            if (_dropInsertionAdorner != null && _dropInsertionAdornedElement != null)
+            {
+                AdornerLayer layer = AdornerLayer.GetAdornerLayer(_dropInsertionAdornedElement);
+                layer?.Remove(_dropInsertionAdorner);
+            }
+
+            _dropInsertionAdorner = null;
+            _dropInsertionAdornedElement = null;
+            _pendingDropInsertionSlot = -1;
+        }
+
+        private static T FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
+        {
+            if (parent == null)
+                return null;
+
+            int count = VisualTreeHelper.GetChildrenCount(parent);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+                if (child is T match)
+                    return match;
+
+                T nested = FindVisualChild<T>(child);
+                if (nested != null)
+                    return nested;
+            }
+
+            return null;
+        }
+
         private async void LbxTreks_OnPreviewDrop(object sender, DragEventArgs e)
         {
             if (e.Data.GetDataPresent(InternalTrackDragFormat, false))
             {
                 e.Handled = true;
+                int insertionSlot = _pendingDropInsertionSlot;
+                ClearDropInsertionAdorner();
+
                 if (_viewModel.IsFiltering)
                     return;
 
@@ -1037,15 +1204,27 @@ namespace Task_4.Views
                 if (draggedTracks == null || draggedTracks.Length == 0)
                     return;
 
-                ListBoxItem targetContainer = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
-                int targetIndex = targetContainer?.DataContext is TrackItem targetTrack
-                    ? _viewModel.Tracks.IndexOf(targetTrack)
-                    : _viewModel.TotalTracks;
+                if (insertionSlot < 0)
+                {
+                    ListBoxItem targetContainer = FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject);
+                    if (targetContainer?.DataContext is TrackItem targetTrack)
+                    {
+                        int trackIndex = _viewModel.Tracks.IndexOf(targetTrack);
+                        Point itemPos = e.GetPosition(targetContainer);
+                        bool insertAbove = itemPos.Y < (targetContainer.ActualHeight * 0.5);
+                        insertionSlot = insertAbove ? trackIndex : trackIndex + 1;
+                    }
+                    else
+                    {
+                        insertionSlot = _viewModel.TotalTracks;
+                    }
+                }
 
-                _viewModel.MoveTracksToIndex(draggedTracks, targetIndex);
+                _viewModel.MoveTracksToInsertionSlot(draggedTracks, insertionSlot);
                 return;
             }
 
+            ClearDropInsertionAdorner();
             if (!e.Data.GetDataPresent(DataFormats.FileDrop, true))
                 return;
 

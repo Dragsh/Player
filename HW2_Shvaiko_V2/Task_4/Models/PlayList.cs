@@ -17,7 +17,8 @@ namespace Task_4.Models
         Artist,
         Album,
         Duration,
-        Path
+        Path,
+        FormatBitrate
     }
 
     /// <summary>
@@ -293,6 +294,64 @@ namespace Task_4.Models
         }
 
         /// <summary>
+        /// Перемещает выбранные треки в точный слот вставки (0..Tracks.Count, т.е. перед элементом insertionSlot),
+        /// сохраняя их относительный порядок и переиндексируя Id.
+        /// </summary>
+        public bool MoveTracksToInsertionSlot(IEnumerable<TrackItem> tracks, int insertionSlot)
+        {
+            HashSet<TrackItem> selected = BuildSelectedSet(tracks);
+            if (selected.Count == 0 || _tracks.Count < 2)
+                return false;
+
+            int clampedSlot = Math.Max(0, Math.Min(insertionSlot, _tracks.Count));
+            var movedItems = new List<TrackItem>();
+            var remainingItems = new List<TrackItem>();
+            int removedBeforeSlot = 0;
+
+            for (int i = 0; i < _tracks.Count; i++)
+            {
+                TrackItem item = _tracks[i];
+                if (selected.Contains(item))
+                {
+                    movedItems.Add(item);
+                    if (i < clampedSlot)
+                        removedBeforeSlot++;
+                }
+                else
+                {
+                    remainingItems.Add(item);
+                }
+            }
+
+            if (movedItems.Count == 0 || remainingItems.Count == 0)
+                return false;
+
+            int insertIndex = Math.Max(0, Math.Min(clampedSlot - removedBeforeSlot, remainingItems.Count));
+            var reordered = new List<TrackItem>(_tracks.Count);
+            reordered.AddRange(remainingItems.GetRange(0, insertIndex));
+            reordered.AddRange(movedItems);
+            reordered.AddRange(remainingItems.GetRange(insertIndex, remainingItems.Count - insertIndex));
+
+            if (IsSameOrder(_tracks, reordered))
+                return false;
+
+            if (movedItems.Count == 1)
+            {
+                int oldIndex = _tracks.IndexOf(movedItems[0]);
+                int newIndex = reordered.IndexOf(movedItems[0]);
+                if (oldIndex >= 0 && newIndex >= 0 && oldIndex != newIndex)
+                    _tracks.Move(oldIndex, newIndex);
+            }
+            else
+            {
+                _tracks.ReplaceAll(reordered);
+            }
+
+            Reindex();
+            return true;
+        }
+
+        /// <summary>
         /// Выполняет стабильную сортировку плейлиста по указанному критерию и переиндексирует Id.
         /// Возвращает true, если порядок элементов изменился.
         /// </summary>
@@ -455,6 +514,16 @@ namespace Task_4.Models
                             .ThenBy(t => NormalizeSortText(t.DisplayTitle), textComparer);
                     break;
 
+                case PlaylistSortField.FormatBitrate:
+                    ordered = descending
+                        ? source.OrderByDescending(t => t.FileFormatTag, pathComparer)
+                            .ThenBy(t => t.NumericBitRate)
+                            .ThenByDescending(t => NormalizeSortText(t.DisplayTitle), textComparer)
+                        : source.OrderBy(t => t.FileFormatTag, pathComparer)
+                            .ThenByDescending(t => t.NumericBitRate)
+                            .ThenBy(t => NormalizeSortText(t.DisplayTitle), textComparer);
+                    break;
+
                 case PlaylistSortField.Title:
                 default:
                     ordered = descending
@@ -492,6 +561,9 @@ namespace Task_4.Models
                 return null;
 
             string trimmed = path.Trim();
+            if (TrackItem.IsStreamUrl(trimmed))
+                return trimmed.TrimEnd('/');
+
             try
             {
                 return Path.GetFullPath(trimmed).TrimEnd('\\', '/');

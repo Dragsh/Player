@@ -1166,6 +1166,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock x:Name="TxbTrackLabel"
                                Grid.Column="0"
@@ -1174,19 +1175,40 @@
                                Text="{Binding DisplayHeader}"
                                TextTrimming="CharacterEllipsis"
                                VerticalAlignment="Center"
-                               Margin="0,0,8,0"/>
+                               Margin="0,0,6,0"/>
+                    <Border x:Name="QueueBadgeBorder"
+                            Grid.Column="1"
+                            Background="{DynamicResource AccentBrush}"
+                            CornerRadius="8"
+                            Padding="5,1"
+                            Margin="0,0,6,0"
+                            VerticalAlignment="Center"
+                            Visibility="{Binding IsQueued, Converter={StaticResource BoolToVis}}"
+                            ToolTip="Позиция в очереди «Играть следующим»">
+                        <TextBlock x:Name="TxbQueueBadge"
+                                   Text="{Binding QueueBadgeText}"
+                                   FontFamily="Consolas, Segoe UI"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentForegroundBrush}"
+                                   VerticalAlignment="Center"/>
+                    </Border>
                     <TextBlock x:Name="TxbDuration"
-                               Grid.Column="1"
+                               Grid.Column="2"
                                MinWidth="44"
                                FontFamily="Consolas, Segoe UI"
                                FontSize="11.5"
                                Foreground="{DynamicResource SecondaryTextBrush}"
-                               Text="{Binding Duration}"
+                               Text="{Binding DisplayDuration}"
                                TextAlignment="Right"
                                VerticalAlignment="Center"/>
                 </Grid>
 
                 <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Path=IsStream}" Value="True">
+                        <Setter TargetName="TxbDuration" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                        <Setter TargetName="TxbDuration" Property="FontWeight" Value="Bold"/>
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding Path=IsPlaying}" Value="True">
                         <Setter TargetName="TxbTrackLabel" Property="Foreground" Value="{DynamicResource TrackPlayingForegroundBrush}"/>
                         <Setter TargetName="TxbTrackLabel" Property="FontWeight" Value="SemiBold"/>
