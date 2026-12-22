@@ -9,11 +9,12 @@ namespace Task_4.Models
     public static class CrossfadePresets
     {
         public const int OffSeconds = 0;
+        public const int MinEnabledSeconds = 1;
         public const int ShortSeconds = 2;
         public const int MediumSeconds = 4;
         public const int LongSeconds = 6;
         public const int ExtraLongSeconds = 8;
-        public const int MaxPresetSeconds = 12;
+        public const int MaxPresetSeconds = 10;
 
         public const int DefaultDurationSeconds = OffSeconds;
         public const int MaxDurationSeconds = MaxPresetSeconds;

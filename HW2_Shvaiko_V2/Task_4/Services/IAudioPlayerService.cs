@@ -36,6 +36,8 @@ namespace Task_4.Services
         event EventHandler<MediaErrorEventArgs> MediaFailed;
         event EventHandler<PlaybackPositionEventArgs> PositionChanged;
         event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
+        event EventHandler<GaplessTransitionEventArgs> GaplessTransitioned;
+        event EventHandler<OutputDeviceFallbackEventArgs> OutputDeviceFallback;
 
         /// <summary>
         /// Громкость в диапазоне от 0 до 100.
@@ -67,6 +69,23 @@ namespace Task_4.Services
         /// </summary>
         bool SupportsCrossfade { get; }
 
+        /// <summary>
+        /// Показывает, поддерживает ли движок бесшовное воспроизведение без пауз (Gapless Playback).
+        /// </summary>
+        bool SupportsGapless { get; }
+
+        /// <summary>
+        /// Показывает, поддерживает ли движок выбор устройства вывода и WASAPI Shared / Exclusive.
+        /// </summary>
+        bool SupportsOutputSelection { get; }
+
+        AudioOutputApi OutputApi { get; }
+        string OutputDeviceId { get; }
+        AudioOutputBackendInfo ActiveOutputInfo { get; }
+        bool GaplessPlaybackEnabled { get; set; }
+        ReplayGainMode ReplayGainMode { get; set; }
+        double PreampDb { get; set; }
+
         TimeSpan Position { get; set; }
         TimeSpan Duration { get; }
         bool HasMedia { get; }
@@ -97,12 +116,39 @@ namespace Task_4.Services
         AudioSpectrumSnapshot GetSpectrumSnapshot();
 
         /// <summary>
+        /// Применяет новый режим вывода (WaveOutEvent / WASAPI Shared / Exclusive) и устройство вывода.
+        /// При активном воспроизведении выполняется переключение на лету без потери позиции.
+        /// </summary>
+        AudioOutputBackendInfo ApplyOutputSettings(AudioOutputApi api, string deviceId);
+
+        /// <summary>
+        /// Обновляет метаданные ReplayGain для текущего активного трека (используется при фоновом дочитывании тегов).
+        /// </summary>
+        void SetCurrentTrackReplayGain(ReplayGainInfo replayGain);
+
+        /// <summary>
+        /// Предзагружает следующий трек для бесшовного перехода (Gapless Playback).
+        /// </summary>
+        bool TryPreloadNextTrack(string filePath, ReplayGainInfo replayGain, out string errorMessage);
+
+        /// <summary>
+        /// Безопасно отменяет и освобождает предзагруженную для Gapless деку.
+        /// </summary>
+        void ClearPreloadedNextTrack();
+
+        /// <summary>
         /// Выполняет плавный Dual-Deck Crossfade на новый аудиофайл без остановки текущего вывода.
         /// При ошибке открытия нового файла текущее воспроизведение не прерывается и возвращается false.
         /// </summary>
         bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage);
 
+        /// <summary>
+        /// Выполняет плавный Dual-Deck Crossfade с учётом ReplayGain входящего трека.
+        /// </summary>
+        bool TryCrossfadeTo(string filePath, int durationMs, ReplayGainInfo incomingReplayGain, out string errorMessage);
+
         void Load(string filePath);
+        void Load(string filePath, ReplayGainInfo replayGain);
         void Play();
         void Pause();
         void Stop();

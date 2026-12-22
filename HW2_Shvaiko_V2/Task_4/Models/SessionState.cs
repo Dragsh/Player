@@ -119,6 +119,16 @@ namespace Task_4.Models
 
         public bool AutoBookmarksEnabled { get; set; } = true;
 
+        public AudioOutputApi AudioOutputApi { get; set; } = AudioOutputApi.WaveOut;
+
+        public string AudioOutputDeviceId { get; set; } = string.Empty;
+
+        public bool GaplessPlaybackEnabled { get; set; } = true;
+
+        public ReplayGainMode ReplayGainMode { get; set; } = ReplayGainMode.Off;
+
+        public double PreampDb { get; set; } = ReplayGainDefaults.DefaultPreampDb;
+
         public static SessionState CreateDefault()
         {
             return new SessionState
@@ -147,7 +157,12 @@ namespace Task_4.Models
                 CrossfadeDurationSeconds = CrossfadePresets.DefaultDurationSeconds,
                 SleepTimerDefaultAction = SleepTimerAction.Pause,
                 GlobalHotkeysEnabled = false,
-                AutoBookmarksEnabled = true
+                AutoBookmarksEnabled = true,
+                AudioOutputApi = AudioOutputApi.WaveOut,
+                AudioOutputDeviceId = string.Empty,
+                GaplessPlaybackEnabled = true,
+                ReplayGainMode = ReplayGainMode.Off,
+                PreampDb = ReplayGainDefaults.DefaultPreampDb
             };
         }
 
@@ -181,6 +196,12 @@ namespace Task_4.Models
             SleepTimerAction normalizedSleepAction = Enum.IsDefined(typeof(SleepTimerAction), SleepTimerDefaultAction)
                 ? SleepTimerDefaultAction
                 : SleepTimerAction.Pause;
+            AudioOutputApi normalizedOutputApi = Enum.IsDefined(typeof(AudioOutputApi), AudioOutputApi)
+                ? AudioOutputApi
+                : AudioOutputApi.WaveOut;
+            ReplayGainMode normalizedReplayGainMode = Enum.IsDefined(typeof(ReplayGainMode), ReplayGainMode)
+                ? ReplayGainMode
+                : ReplayGainMode.Off;
 
             return new SessionState
             {
@@ -208,7 +229,12 @@ namespace Task_4.Models
                 CrossfadeDurationSeconds = CrossfadePresets.NormalizeDurationSeconds(CrossfadeDurationSeconds),
                 SleepTimerDefaultAction = normalizedSleepAction,
                 GlobalHotkeysEnabled = GlobalHotkeysEnabled,
-                AutoBookmarksEnabled = AutoBookmarksEnabled
+                AutoBookmarksEnabled = AutoBookmarksEnabled,
+                AudioOutputApi = normalizedOutputApi,
+                AudioOutputDeviceId = (AudioOutputDeviceId ?? string.Empty).Trim(),
+                GaplessPlaybackEnabled = GaplessPlaybackEnabled,
+                ReplayGainMode = normalizedReplayGainMode,
+                PreampDb = ReplayGainDefaults.ClampPreampDb(PreampDb)
             };
         }
 

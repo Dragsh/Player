@@ -42,12 +42,22 @@ namespace Task_4.Tests.Fakes
         public event EventHandler<MediaErrorEventArgs> MediaFailed;
         public event EventHandler<PlaybackPositionEventArgs> PositionChanged;
         public event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
+        public event EventHandler<GaplessTransitionEventArgs> GaplessTransitioned;
+        public event EventHandler<OutputDeviceFallbackEventArgs> OutputDeviceFallback;
 
         public double Volume { get; set; } = 50;
         public double Balance { get; set; }
         public bool EqualizerEnabled { get; set; } = true;
         public int FadeDurationMs { get; set; } = AudioFadePresets.DefaultDurationMs;
         public bool SupportsCrossfade { get; set; } = true;
+        public bool SupportsGapless { get; set; } = true;
+        public bool SupportsOutputSelection { get; set; } = true;
+        public AudioOutputApi OutputApi { get; set; } = AudioOutputApi.WaveOut;
+        public string OutputDeviceId { get; set; } = string.Empty;
+        public AudioOutputBackendInfo ActiveOutputInfo { get; set; } = AudioOutputBackendInfo.CreateDefault();
+        public bool GaplessPlaybackEnabled { get; set; } = true;
+        public ReplayGainMode ReplayGainMode { get; set; } = ReplayGainMode.Off;
+        public double PreampDb { get; set; }
         public TimeSpan Position { get; set; }
         public TimeSpan Duration { get; set; }
         public bool HasMedia { get; set; }
@@ -99,7 +109,15 @@ namespace Task_4.Tests.Fakes
         public TimeSpan? AutoOpenDuration { get; set; }
 
         public List<string> LoadedPaths { get; } = new List<string>();
+        public List<(string Path, ReplayGainInfo ReplayGain)> LoadedWithReplayGain { get; } = new List<(string, ReplayGainInfo)>();
         public List<(string Path, int DurationMs)> CrossfadeCalls { get; } = new List<(string, int)>();
+        public List<(string Path, ReplayGainInfo ReplayGain)> PreloadCalls { get; } = new List<(string, ReplayGainInfo)>();
+        public List<(AudioOutputApi Api, string DeviceId)> ApplyOutputCalls { get; } = new List<(AudioOutputApi, string)>();
+        public List<ReplayGainInfo> CurrentTrackReplayGainUpdates { get; } = new List<ReplayGainInfo>();
+        public int ClearPreloadCalls { get; private set; }
+        public Func<AudioOutputApi, string, AudioOutputBackendInfo> OnApplyOutputSettings { get; set; }
+        public Func<string, string> FailPreloadWithMessage { get; set; }
+        public string PreloadedPath { get; set; }
         public int PlayCalls { get; private set; }
         public int PauseCalls { get; private set; }
         public int StopCalls { get; private set; }
@@ -107,7 +125,56 @@ namespace Task_4.Tests.Fakes
         public int DisposeCalls { get; private set; }
         public bool IsDisposed => DisposeCalls > 0;
 
-        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
+        public AudioOutputBackendInfo ApplyOutputSettings(AudioOutputApi api, string deviceId)
+        {
+            ApplyOutputCalls.Add((api, deviceId ?? string.Empty));
+            OutputApi = api;
+            OutputDeviceId = deviceId ?? string.Empty;
+            if (OnApplyOutputSettings != null)
+            {
+                ActiveOutputInfo = OnApplyOutputSettings(api, OutputDeviceId);
+            }
+            else
+            {
+                ActiveOutputInfo = new AudioOutputBackendInfo(api, api, OutputDeviceId, OutputDeviceId, "Fake Device", 48000, 32);
+            }
+
+            if (ActiveOutputInfo.IsFallback && !string.IsNullOrWhiteSpace(ActiveOutputInfo.FallbackReason))
+                OutputDeviceFallback?.Invoke(this, new OutputDeviceFallbackEventArgs(ActiveOutputInfo, ActiveOutputInfo.FallbackReason));
+
+            return ActiveOutputInfo;
+        }
+
+        public void SetCurrentTrackReplayGain(ReplayGainInfo replayGain)
+        {
+            CurrentTrackReplayGainUpdates.Add(replayGain ?? ReplayGainInfo.Empty);
+        }
+
+        public bool TryPreloadNextTrack(string filePath, ReplayGainInfo replayGain, out string errorMessage)
+        {
+            errorMessage = null;
+            PreloadCalls.Add((filePath, replayGain ?? ReplayGainInfo.Empty));
+            string fail = FailPreloadWithMessage?.Invoke(filePath);
+            if (fail != null)
+            {
+                errorMessage = fail;
+                return false;
+            }
+
+            PreloadedPath = filePath;
+            return true;
+        }
+
+        public void ClearPreloadedNextTrack()
+        {
+            ClearPreloadCalls++;
+            PreloadedPath = null;
+        }
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage) =>
+            TryCrossfadeTo(filePath, durationMs, null, out errorMessage);
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, ReplayGainInfo incomingReplayGain, out string errorMessage)
         {
             CrossfadeCalls.Add((filePath, durationMs));
             errorMessage = null;
@@ -126,6 +193,7 @@ namespace Task_4.Tests.Fakes
             }
 
             LoadedPaths.Add(filePath);
+            LoadedWithReplayGain.Add((filePath, incomingReplayGain ?? ReplayGainInfo.Empty));
             HasMedia = true;
             IsLiveStream = TrackItem.IsStreamUrl(filePath);
             Position = TimeSpan.Zero;
@@ -144,6 +212,12 @@ namespace Task_4.Tests.Fakes
             }
 
             return true;
+        }
+
+        public void Load(string filePath, ReplayGainInfo replayGain)
+        {
+            LoadedWithReplayGain.Add((filePath, replayGain ?? ReplayGainInfo.Empty));
+            Load(filePath);
         }
 
         public void Load(string filePath)
@@ -233,6 +307,39 @@ namespace Task_4.Tests.Fakes
         {
             StreamMetadataChanged?.Invoke(this, metadata);
         }
+
+        public void RaiseGaplessTransitioned(string previousPath, string nextPath)
+        {
+            PreloadedPath = null;
+            Position = TimeSpan.Zero;
+            GaplessTransitioned?.Invoke(this, new GaplessTransitionEventArgs(previousPath, nextPath));
+        }
+
+        public void RaiseOutputDeviceFallback(AudioOutputBackendInfo info, string message)
+        {
+            OutputDeviceFallback?.Invoke(this, new OutputDeviceFallbackEventArgs(info, message));
+        }
+    }
+
+    internal sealed class FakeAudioDeviceEnumerator : IAudioDeviceEnumerator
+    {
+        public List<AudioOutputDeviceInfo> Devices { get; } = new List<AudioOutputDeviceInfo>
+        {
+            AudioOutputDeviceInfo.SystemDefault,
+            new AudioOutputDeviceInfo("dev-1", "Speakers (Test DAC)", isDefault: true),
+            new AudioOutputDeviceInfo("dev-2", "Headphones (USB)")
+        };
+
+        public string DefaultDeviceId { get; set; } = "dev-1";
+        public int GetOutputDevicesCalls { get; private set; }
+
+        public IReadOnlyList<AudioOutputDeviceInfo> GetOutputDevices()
+        {
+            GetOutputDevicesCalls++;
+            return Devices.AsReadOnly();
+        }
+
+        public string GetDefaultDeviceId() => DefaultDeviceId;
     }
 
     internal sealed class FakeTrackMetadataService : ITrackMetadataService
@@ -240,11 +347,13 @@ namespace Task_4.Tests.Fakes
         public Func<IEnumerable<string>, Task<TrackLoadResult>> OnLoadFromFilesAsync { get; set; }
         public Func<string, Task<TrackLoadResult>> OnLoadFromFolderAsync { get; set; }
         public Func<string, CancellationToken, Task<TrackDetails>> OnLoadTrackDetailsAsync { get; set; }
+        public Func<string, CancellationToken, Task<ReplayGainInfo>> OnLoadReplayGainAsync { get; set; }
         public Func<string, TrackTagEditData, CancellationToken, Task<TrackTagEditData>> OnSaveTrackTagsAsync { get; set; }
 
         public List<string[]> RequestedFileBatches { get; } = new List<string[]>();
         public List<string> RequestedFolders { get; } = new List<string>();
         public List<string> RequestedDetailsPaths { get; } = new List<string>();
+        public List<string> RequestedReplayGainPaths { get; } = new List<string>();
         public List<(string FilePath, TrackTagEditData Tags)> SavedTrackTags { get; } =
             new List<(string, TrackTagEditData)>();
 
@@ -286,6 +395,18 @@ namespace Task_4.Tests.Fakes
                 return OnLoadTrackDetailsAsync(filePath, cancellationToken);
 
             return Task.FromResult(TrackDetails.Empty);
+        }
+
+        public Task<ReplayGainInfo> LoadReplayGainAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            RequestedReplayGainPaths.Add(filePath);
+
+            if (OnLoadReplayGainAsync != null)
+                return OnLoadReplayGainAsync(filePath, cancellationToken);
+
+            return Task.FromResult(ReplayGainInfo.Empty);
         }
 
         public Task<TrackTagEditData> SaveTrackTagsAsync(

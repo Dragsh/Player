@@ -57,7 +57,24 @@ namespace Task_4.ViewModels
         private bool _bookmarksLoaded;
         private bool _hasUserModifiedBookmarks;
         private bool _autoBookmarksEnabled = true;
+        private const double GaplessPreloadLeadSeconds = 8.0;
+
+        private readonly IAudioDeviceEnumerator _deviceEnumerator;
         private bool _hasUserModifiedAutoBookmarks;
+        private bool _hasUserModifiedOutputSettings;
+        private bool _hasUserModifiedGapless;
+        private bool _hasUserModifiedReplayGain;
+        private bool _hasUserModifiedPreamp;
+        private TrackItem _preloadedNextTrack;
+        private bool _preloadAttemptedForCurrentPlay;
+        private bool _isPreloadingNextTrack;
+        private CancellationTokenSource _replayGainCts;
+        private CancellationTokenSource _preloadCts;
+        private AudioOutputApi _audioOutputApi = AudioOutputApi.WaveOut;
+        private string _audioOutputDeviceId = string.Empty;
+        private bool _gaplessPlaybackEnabled = true;
+        private ReplayGainMode _replayGainMode = ReplayGainMode.Off;
+        private double _preampDb = ReplayGainDefaults.DefaultPreampDb;
         private DateTime _lastPeriodicBookmarkUtc = DateTime.MinValue;
         private string _liveStationName = string.Empty;
         private string _liveStreamTitle = string.Empty;
@@ -254,6 +271,7 @@ namespace Task_4.ViewModels
         public event EventHandler SelectionSyncRequested;
 
         public event EventHandler<TrackItem> ScrollToTrackRequested;
+        public event EventHandler OpenAudioSettingsRequested;
 
         public event EventHandler<WindowBounds> WindowBoundsRestored;
 
@@ -308,6 +326,7 @@ namespace Task_4.ViewModels
                 _hasUserModifiedShuffle = true;
                 if (_session.IsShuffle == value) return;
                 _session.IsShuffle = value;
+                InvalidatePreloadedNextTrack();
                 OnPropertyChanged();
             }
         }
@@ -321,6 +340,7 @@ namespace Task_4.ViewModels
                 RepeatMode normalized = Enum.IsDefined(typeof(RepeatMode), value) ? value : RepeatMode.Off;
                 if (_session.RepeatMode == normalized) return;
                 _session.RepeatMode = normalized;
+                InvalidatePreloadedNextTrack();
                 NotifyRepeatModeChanged();
             }
         }
@@ -810,6 +830,10 @@ namespace Task_4.ViewModels
                     return;
 
                 _crossfadeDurationSeconds = normalized;
+                if (normalized > 0)
+                    InvalidatePreloadedNextTrack();
+                else
+                    _preloadAttemptedForCurrentPlay = false;
                 NotifyCrossfadeDurationChanged();
             }
         }
@@ -820,7 +844,99 @@ namespace Task_4.ViewModels
         public bool IsCrossfade4 => _crossfadeDurationSeconds == CrossfadePresets.MediumSeconds;
         public bool IsCrossfade6 => _crossfadeDurationSeconds == CrossfadePresets.LongSeconds;
         public bool IsCrossfade8 => _crossfadeDurationSeconds == CrossfadePresets.ExtraLongSeconds;
-        public bool IsCrossfade12 => _crossfadeDurationSeconds == CrossfadePresets.MaxPresetSeconds;
+        public bool IsCrossfade10 => _crossfadeDurationSeconds == CrossfadePresets.MaxPresetSeconds;
+
+        public AudioOutputApi AudioOutputApi => _audioOutputApi;
+        public string AudioOutputDeviceId => _audioOutputDeviceId;
+        public AudioOutputBackendInfo ActiveOutputInfo => _audioPlayer.ActiveOutputInfo;
+
+        public bool GaplessPlaybackEnabled
+        {
+            get => _gaplessPlaybackEnabled;
+            set
+            {
+                _hasUserModifiedGapless = true;
+                if (_gaplessPlaybackEnabled == value)
+                    return;
+
+                _gaplessPlaybackEnabled = value;
+                _audioPlayer.GaplessPlaybackEnabled = value;
+                if (!value)
+                    InvalidatePreloadedNextTrack();
+                else
+                    _preloadAttemptedForCurrentPlay = false;
+                OnPropertyChanged();
+            }
+        }
+
+        public ReplayGainMode ReplayGainMode
+        {
+            get => _replayGainMode;
+            set
+            {
+                ReplayGainMode normalized = Enum.IsDefined(typeof(ReplayGainMode), value) ? value : ReplayGainMode.Off;
+                _hasUserModifiedReplayGain = true;
+                if (_replayGainMode == normalized)
+                    return;
+
+                _replayGainMode = normalized;
+                _audioPlayer.ReplayGainMode = normalized;
+                if (normalized != ReplayGainMode.Off && _session.CurrentTrack != null)
+                    BackfillReplayGainForCurrentTrackIfNeeded(_session.CurrentTrack);
+                OnPropertyChanged();
+            }
+        }
+
+        public double PreampDb
+        {
+            get => _preampDb;
+            set
+            {
+                double clamped = ReplayGainDefaults.ClampPreampDb(value);
+                _hasUserModifiedPreamp = true;
+                if (Math.Abs(_preampDb - clamped) < 0.0001)
+                    return;
+
+                _preampDb = clamped;
+                _audioPlayer.PreampDb = clamped;
+                OnPropertyChanged();
+            }
+        }
+
+        public AudioOutputBackendInfo ApplyAudioOutputSettings(AudioOutputApi api, string deviceId)
+        {
+            AudioOutputApi normalizedApi = Enum.IsDefined(typeof(AudioOutputApi), api) ? api : AudioOutputApi.WaveOut;
+            string normalizedDeviceId = (deviceId ?? string.Empty).Trim();
+
+            _hasUserModifiedOutputSettings = true;
+            _audioOutputApi = normalizedApi;
+            _audioOutputDeviceId = normalizedDeviceId;
+            InvalidatePreloadedNextTrack();
+
+            AudioOutputBackendInfo result = _audioPlayer.ApplyOutputSettings(normalizedApi, normalizedDeviceId);
+            OnPropertyChanged(nameof(AudioOutputApi));
+            OnPropertyChanged(nameof(AudioOutputDeviceId));
+            OnPropertyChanged(nameof(ActiveOutputInfo));
+            return result;
+        }
+
+        public AudioSettingsViewModel CreateAudioSettingsViewModel()
+        {
+            return new AudioSettingsViewModel(
+                _deviceEnumerator,
+                _audioOutputApi,
+                _audioOutputDeviceId,
+                _gaplessPlaybackEnabled,
+                _crossfadeDurationSeconds,
+                _replayGainMode,
+                _preampDb,
+                (api, deviceId) => ApplyAudioOutputSettings(api, deviceId),
+                enabled => GaplessPlaybackEnabled = enabled,
+                seconds => CrossfadeDurationSeconds = seconds,
+                mode => ReplayGainMode = mode,
+                preamp => PreampDb = preamp,
+                () => _audioPlayer.ActiveOutputInfo);
+        }
 
         public string CrossfadeMenuHeader => _crossfadeDurationSeconds > 0
             ? string.Format(Resources.CrossfadeMenuHeaderActiveFormat, _crossfadeDurationSeconds)
@@ -1010,6 +1126,7 @@ namespace Task_4.ViewModels
         public ICommand ClearQueueCommand { get; }
         public ICommand AddRadioStreamCommand { get; }
         public ICommand ResetSelectedTrackBookmarkCommand { get; }
+        public ICommand OpenAudioSettingsCommand { get; }
 
         public MainViewModel(
             PlaybackSession session,
@@ -1024,7 +1141,8 @@ namespace Task_4.ViewModels
             ITrayIconService trayIcon = null,
             IGlobalHotkeyService globalHotkeys = null,
             ISystemMediaTransportControlsService smtcService = null,
-            ITrackBookmarkService bookmarkService = null)
+            ITrackBookmarkService bookmarkService = null,
+            IAudioDeviceEnumerator deviceEnumerator = null)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             _metadataService = metadataService ?? throw new ArgumentNullException(nameof(metadataService));
@@ -1039,6 +1157,7 @@ namespace Task_4.ViewModels
             _globalHotkeys = globalHotkeys;
             _smtc = smtcService;
             _bookmarkService = bookmarkService;
+            _deviceEnumerator = deviceEnumerator ?? new WasapiAudioDeviceEnumerator();
 
             PlaylistTabs = new ReadOnlyObservableCollection<PlaylistTabViewModel>(_playlistTabs);
             var initialTab = new PlaylistTabViewModel("default", "Основной", _session.PlayList)
@@ -1073,6 +1192,12 @@ namespace Task_4.ViewModels
             _audioPlayer.MediaFailed += AudioPlayer_MediaFailed;
             _audioPlayer.PositionChanged += AudioPlayer_PositionChanged;
             _audioPlayer.StreamMetadataChanged += AudioPlayer_StreamMetadataChanged;
+            _audioPlayer.GaplessTransitioned += AudioPlayer_GaplessTransitioned;
+            _audioPlayer.OutputDeviceFallback += AudioPlayer_OutputDeviceFallback;
+
+            _audioPlayer.GaplessPlaybackEnabled = _gaplessPlaybackEnabled;
+            _audioPlayer.ReplayGainMode = _replayGainMode;
+            _audioPlayer.PreampDb = _preampDb;
 
             PlayCommand = new RelayCommand(() =>
             {
@@ -1132,6 +1257,7 @@ namespace Task_4.ViewModels
             RequestExitCommand = new RelayCommand(() => ExitRequested?.Invoke(this, EventArgs.Empty));
             SetFadeDurationCommand = new RelayCommand(SetFadeDurationFromParameter);
             SetCrossfadeDurationCommand = new RelayCommand(SetCrossfadeDurationFromParameter);
+            OpenAudioSettingsCommand = new RelayCommand(() => OpenAudioSettingsRequested?.Invoke(this, EventArgs.Empty));
             StartSleepTimerMinutesCommand = new RelayCommand(StartSleepTimerFromParameter);
             StartCustomSleepTimerCommand = new RelayCommand(StartCustomSleepTimer);
             StartSleepTimerAfterTrackCommand = new RelayCommand(StartSleepTimerAfterCurrentTrack);
@@ -1461,6 +1587,49 @@ namespace Task_4.ViewModels
                 OnPropertyChanged(nameof(AutoBookmarksEnabled));
             }
 
+            if (!_hasUserModifiedGapless)
+            {
+                _gaplessPlaybackEnabled = state.GaplessPlaybackEnabled;
+                _audioPlayer.GaplessPlaybackEnabled = state.GaplessPlaybackEnabled;
+                OnPropertyChanged(nameof(GaplessPlaybackEnabled));
+            }
+
+            if (!_hasUserModifiedReplayGain)
+            {
+                ReplayGainMode loadedRg = Enum.IsDefined(typeof(ReplayGainMode), state.ReplayGainMode)
+                    ? state.ReplayGainMode
+                    : ReplayGainMode.Off;
+                _replayGainMode = loadedRg;
+                _audioPlayer.ReplayGainMode = loadedRg;
+                OnPropertyChanged(nameof(ReplayGainMode));
+            }
+
+            if (!_hasUserModifiedPreamp)
+            {
+                double loadedPreamp = ReplayGainDefaults.ClampPreampDb(state.PreampDb);
+                _preampDb = loadedPreamp;
+                _audioPlayer.PreampDb = loadedPreamp;
+                OnPropertyChanged(nameof(PreampDb));
+            }
+
+            if (!_hasUserModifiedOutputSettings)
+            {
+                AudioOutputApi loadedApi = Enum.IsDefined(typeof(AudioOutputApi), state.AudioOutputApi)
+                    ? state.AudioOutputApi
+                    : AudioOutputApi.WaveOut;
+                string loadedDeviceId = (state.AudioOutputDeviceId ?? string.Empty).Trim();
+                bool differs = loadedApi != _audioOutputApi ||
+                               !string.Equals(loadedDeviceId, _audioOutputDeviceId, StringComparison.OrdinalIgnoreCase);
+                _audioOutputApi = loadedApi;
+                _audioOutputDeviceId = loadedDeviceId;
+                if (differs || loadedApi != AudioOutputApi.WaveOut || !string.IsNullOrEmpty(loadedDeviceId))
+                    _audioPlayer.ApplyOutputSettings(loadedApi, loadedDeviceId);
+
+                OnPropertyChanged(nameof(AudioOutputApi));
+                OnPropertyChanged(nameof(AudioOutputDeviceId));
+                OnPropertyChanged(nameof(ActiveOutputInfo));
+            }
+
             if (!_hasUserModifiedGlobalHotkeys && _globalHotkeysEnabled != state.GlobalHotkeysEnabled)
                 ApplyGlobalHotkeysEnabled(state.GlobalHotkeysEnabled);
 
@@ -1621,7 +1790,7 @@ namespace Task_4.ViewModels
             OnPropertyChanged(nameof(IsCrossfade4));
             OnPropertyChanged(nameof(IsCrossfade6));
             OnPropertyChanged(nameof(IsCrossfade8));
-            OnPropertyChanged(nameof(IsCrossfade12));
+            OnPropertyChanged(nameof(IsCrossfade10));
             OnPropertyChanged(nameof(CrossfadeMenuHeader));
         }
 
@@ -1921,7 +2090,12 @@ namespace Task_4.ViewModels
                 CrossfadeDurationSeconds = CrossfadeDurationSeconds,
                 SleepTimerDefaultAction = SleepTimerAction,
                 GlobalHotkeysEnabled = GlobalHotkeysEnabled,
-                AutoBookmarksEnabled = AutoBookmarksEnabled
+                AutoBookmarksEnabled = AutoBookmarksEnabled,
+                AudioOutputApi = AudioOutputApi,
+                AudioOutputDeviceId = AudioOutputDeviceId,
+                GaplessPlaybackEnabled = GaplessPlaybackEnabled,
+                ReplayGainMode = ReplayGainMode,
+                PreampDb = PreampDb
             }.Normalize();
         }
 
@@ -2094,11 +2268,16 @@ namespace Task_4.ViewModels
             if (_activeTab != null)
                 ((INotifyCollectionChanged)_activeTab.PlayList.Tracks).CollectionChanged -= Tracks_CollectionChanged;
 
+            CancelReplayGainBackfill();
+            InvalidatePreloadedNextTrack();
+
             _audioPlayer.MediaOpened -= AudioPlayer_MediaOpened;
             _audioPlayer.MediaEnded -= AudioPlayer_MediaEnded;
             _audioPlayer.MediaFailed -= AudioPlayer_MediaFailed;
             _audioPlayer.PositionChanged -= AudioPlayer_PositionChanged;
             _audioPlayer.StreamMetadataChanged -= AudioPlayer_StreamMetadataChanged;
+            _audioPlayer.GaplessTransitioned -= AudioPlayer_GaplessTransitioned;
+            _audioPlayer.OutputDeviceFallback -= AudioPlayer_OutputDeviceFallback;
 
             _session.Stop();
             _audioPlayer.Dispose();
@@ -2273,6 +2452,7 @@ namespace Task_4.ViewModels
             _bookmarkResumedTrack = null;
             _bookmarkResumedPosition = null;
             _crossfadeTriggeredForCurrentPlay = false;
+            InvalidatePreloadedNextTrack();
             double max = _progressMaximum > 0 ? _progressMaximum : _audioPlayer.Duration.TotalSeconds;
             double clamped = Clamp(seconds, 0, max > 0 ? max : Math.Max(0, seconds));
 
@@ -3079,12 +3259,13 @@ namespace Task_4.ViewModels
             {
                 _pendingRestorePositionSeconds = restorePositionSeconds;
                 _crossfadeTriggeredForCurrentPlay = false;
+                InvalidatePreloadedNextTrack();
                 _isDraggingProgress = false;
                 _seekTrack = null;
                 ProgressMaximum = 0;
                 ResetProgressDisplay();
 
-                _audioPlayer.Load(transition.Track.Path);
+                _audioPlayer.Load(transition.Track.Path, transition.Track.GetReplayGainInfo());
                 if (!_audioPlayer.HasMedia)
                 {
                     _pendingRestorePositionSeconds = null;
@@ -3094,6 +3275,7 @@ namespace Task_4.ViewModels
                     return;
                 }
 
+                BackfillReplayGainForCurrentTrackIfNeeded(transition.Track);
                 UpdateTrackDisplay(transition.Track);
 
                 if (transition.ShouldPlay)
@@ -3114,7 +3296,7 @@ namespace Task_4.ViewModels
                     _pendingRestorePositionSeconds = null;
                     ProgressMaximum = 0;
                     ResetProgressDisplay();
-                    _audioPlayer.Load(transition.Track.Path);
+                    _audioPlayer.Load(transition.Track.Path, transition.Track.GetReplayGainInfo());
                     if (!_audioPlayer.HasMedia)
                     {
                         _lastNotifiedTrack = null;
@@ -3123,6 +3305,7 @@ namespace Task_4.ViewModels
                         return;
                     }
 
+                    BackfillReplayGainForCurrentTrackIfNeeded(transition.Track);
                     UpdateTrackDisplay(transition.Track);
                 }
 
@@ -3918,13 +4101,15 @@ namespace Task_4.ViewModels
 
                     _autoAdvancingCandidateTrack = candidate;
                     _crossfadeTriggeredForCurrentPlay = false;
+                    InvalidatePreloadedNextTrack();
                     ProgressMaximum = 0;
                     ResetProgressDisplay();
 
-                    _audioPlayer.Load(candidate.Path);
+                    _audioPlayer.Load(candidate.Path, candidate.GetReplayGainInfo());
                     if (!_audioPlayer.HasMedia)
                         continue;
 
+                    BackfillReplayGainForCurrentTrackIfNeeded(candidate);
                     _session.CommitAutoAdvance(candidate);
                     _autoAdvancingCandidateTrack = null;
                     NotifyQueueStateChanged();
@@ -4033,6 +4218,7 @@ namespace Task_4.ViewModels
                 UpdateSmtcTimeline(e.Position, e.Duration, forceUpdate: false);
                 MaybeUpdatePeriodicBookmark(e.Position, e.Duration);
                 TryTriggerAutomaticCrossfade(e.Position, e.Duration);
+                TryPreloadNextTrackForGapless(e.Position, e.Duration);
             }
             else if (!_audioPlayer.HasMedia)
             {
@@ -4174,7 +4360,7 @@ namespace Task_4.ViewModels
                     if (candidate == null || string.IsNullOrWhiteSpace(candidate.Path) || candidate.IsStream)
                         continue;
 
-                    if (_audioPlayer.TryCrossfadeTo(candidate.Path, crossfadeMs, out string errorMessage))
+                    if (_audioPlayer.TryCrossfadeTo(candidate.Path, crossfadeMs, candidate.GetReplayGainInfo(), out string errorMessage))
                     {
                         TrackItem previousTrack = _session.CurrentTrack;
                         if (previousTrack != null)
@@ -4184,8 +4370,10 @@ namespace Task_4.ViewModels
                         _isDraggingProgress = false;
                         _seekTrack = null;
                         _crossfadeTriggeredForCurrentPlay = false;
+                        InvalidatePreloadedNextTrack();
 
                         _session.CommitAutoAdvance(candidate);
+                        BackfillReplayGainForCurrentTrackIfNeeded(candidate);
                         NotifyQueueStateChanged();
                         UpdateTrackDisplay(candidate);
                         NotifyTrackChangeIfNeeded(candidate);
@@ -4656,8 +4844,220 @@ namespace Task_4.ViewModels
             return any;
         }
 
+        private void AudioPlayer_GaplessTransitioned(object sender, GaplessTransitionEventArgs e)
+        {
+            if (_disposed || e == null)
+                return;
+
+            TrackItem previousTrack = _session.CurrentTrack;
+            TrackItem nextTrack = _preloadedNextTrack;
+            if (nextTrack == null ||
+                (!string.IsNullOrWhiteSpace(e.NextFilePath) &&
+                 !string.Equals(nextTrack.Path, e.NextFilePath, StringComparison.OrdinalIgnoreCase)))
+            {
+                IReadOnlyList<TrackItem> candidates = _session.GetAutoAdvanceCandidates();
+                nextTrack = candidates.FirstOrDefault(c =>
+                    c != null && string.Equals(c.Path, e.NextFilePath, StringComparison.OrdinalIgnoreCase));
+            }
+
+            _preloadedNextTrack = null;
+            _preloadAttemptedForCurrentPlay = false;
+            _crossfadeTriggeredForCurrentPlay = false;
+
+            if (nextTrack == null)
+                return;
+
+            if (previousTrack != null)
+                ClearBookmarkForPath(previousTrack.Path);
+
+            _pendingRestorePositionSeconds = null;
+            _isDraggingProgress = false;
+            _seekTrack = null;
+
+            _session.CommitAutoAdvance(nextTrack);
+            BackfillReplayGainForCurrentTrackIfNeeded(nextTrack);
+            NotifyQueueStateChanged();
+            UpdateTrackDisplay(nextTrack);
+            NotifyTrackChangeIfNeeded(nextTrack);
+            NotifyPlaybackStateChanged();
+            ScrollToTrackRequested?.Invoke(this, nextTrack);
+        }
+
+        private void AudioPlayer_OutputDeviceFallback(object sender, OutputDeviceFallbackEventArgs e)
+        {
+            if (_disposed || e == null)
+                return;
+
+            if (!string.IsNullOrWhiteSpace(e.Message))
+            {
+                _errorLog?.LogError("AudioOutput", e.Message);
+                StatusText = e.Message;
+            }
+
+            OnPropertyChanged(nameof(ActiveOutputInfo));
+        }
+
+        private void TryPreloadNextTrackForGapless(TimeSpan position, TimeSpan duration)
+        {
+            if (_disposed ||
+                IsLiveStream ||
+                !_gaplessPlaybackEnabled ||
+                _crossfadeDurationSeconds > 0 ||
+                !_audioPlayer.SupportsGapless ||
+                !_session.IsPlaying ||
+                _isDraggingProgress ||
+                _isAutoAdvancing ||
+                _isReloadingActiveTrackForTagEdit ||
+                _preloadAttemptedForCurrentPlay ||
+                _isPreloadingNextTrack ||
+                _sleepTimerMode == SleepTimerMode.AfterCurrentTrack ||
+                _sleepTimerFadeTriggered)
+            {
+                return;
+            }
+
+            double remainingSeconds = (duration - position).TotalSeconds;
+            if (remainingSeconds <= 0.1 || remainingSeconds > GaplessPreloadLeadSeconds)
+                return;
+
+            if (!_session.HasNextTrackForAutoAdvance())
+                return;
+
+            IReadOnlyList<TrackItem> candidates = _session.GetAutoAdvanceCandidates();
+            TrackItem candidate = candidates.FirstOrDefault(c => c != null && !string.IsNullOrWhiteSpace(c.Path) && !c.IsStream);
+            if (candidate == null)
+                return;
+
+            _preloadAttemptedForCurrentPlay = true;
+
+            if (!candidate.HasReplayGainData && _replayGainMode != ReplayGainMode.Off)
+            {
+                _ = PreloadCandidateWithReplayGainAsync(candidate);
+                return;
+            }
+
+            if (_audioPlayer.TryPreloadNextTrack(candidate.Path, candidate.GetReplayGainInfo(), out string errorMessage))
+            {
+                _preloadedNextTrack = candidate;
+            }
+            else if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                _errorLog?.LogError("Gapless", $"{candidate.DisplayTitle} ({candidate.Path}): {errorMessage}");
+            }
+        }
+
+        private async Task PreloadCandidateWithReplayGainAsync(TrackItem candidate)
+        {
+            if (candidate == null || _disposed)
+                return;
+
+            CancellationTokenSource cts = new CancellationTokenSource();
+            CancellationTokenSource previous = Interlocked.Exchange(ref _preloadCts, cts);
+            previous?.Cancel();
+            previous?.Dispose();
+
+            _isPreloadingNextTrack = true;
+            try
+            {
+                ReplayGainInfo rg = await _metadataService.LoadReplayGainAsync(candidate.Path, cts.Token);
+                if (cts.IsCancellationRequested || _disposed || !_gaplessPlaybackEnabled || _crossfadeDurationSeconds > 0)
+                    return;
+
+                if (rg != null && rg.HasAnyData)
+                    candidate.ApplyReplayGainInfo(rg);
+
+                if (_audioPlayer.TryPreloadNextTrack(candidate.Path, candidate.GetReplayGainInfo(), out string errorMessage))
+                {
+                    _preloadedNextTrack = candidate;
+                }
+                else if (!string.IsNullOrWhiteSpace(errorMessage))
+                {
+                    _errorLog?.LogError("Gapless", $"{candidate.DisplayTitle} ({candidate.Path}): {errorMessage}");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _errorLog?.LogError("Gapless", $"Ошибка фоновой предзагрузки ReplayGain: {ex.Message}", ex);
+            }
+            finally
+            {
+                if (ReferenceEquals(_preloadCts, cts))
+                    _preloadCts = null;
+                cts.Dispose();
+                _isPreloadingNextTrack = false;
+            }
+        }
+
+        private void InvalidatePreloadedNextTrack()
+        {
+            _preloadedNextTrack = null;
+            _preloadAttemptedForCurrentPlay = false;
+
+            CancellationTokenSource cts = Interlocked.Exchange(ref _preloadCts, null);
+            if (cts != null)
+            {
+                try { cts.Cancel(); } catch { }
+                cts.Dispose();
+            }
+
+            _audioPlayer.ClearPreloadedNextTrack();
+        }
+
+        private void BackfillReplayGainForCurrentTrackIfNeeded(TrackItem track)
+        {
+            CancelReplayGainBackfill();
+
+            if (_disposed || track == null || track.IsStream || track.HasReplayGainData || string.IsNullOrWhiteSpace(track.Path))
+                return;
+
+            var cts = new CancellationTokenSource();
+            _replayGainCts = cts;
+            _ = BackfillReplayGainCoreAsync(track, cts);
+        }
+
+        private async Task BackfillReplayGainCoreAsync(TrackItem track, CancellationTokenSource cts)
+        {
+            try
+            {
+                ReplayGainInfo rg = await _metadataService.LoadReplayGainAsync(track.Path, cts.Token);
+                if (cts.IsCancellationRequested || _disposed || rg == null || !rg.HasAnyData)
+                    return;
+
+                track.ApplyReplayGainInfo(rg);
+                if (ReferenceEquals(_session.CurrentTrack, track))
+                    _audioPlayer.SetCurrentTrackReplayGain(rg);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                _errorLog?.LogError("ReplayGain", $"Не удалось прочитать теги ReplayGain: {ex.Message}", ex);
+            }
+            finally
+            {
+                if (ReferenceEquals(_replayGainCts, cts))
+                    _replayGainCts = null;
+                cts.Dispose();
+            }
+        }
+
+        private void CancelReplayGainBackfill()
+        {
+            CancellationTokenSource cts = Interlocked.Exchange(ref _replayGainCts, null);
+            if (cts != null)
+            {
+                try { cts.Cancel(); } catch { }
+                cts.Dispose();
+            }
+        }
+
         private void NotifyQueueStateChanged()
         {
+            InvalidatePreloadedNextTrack();
             OnPropertyChanged(nameof(QueueCount));
             OnPropertyChanged(nameof(HasQueuedTracks));
             OnPropertyChanged(nameof(QueueSelectedTrackMenuHeader));

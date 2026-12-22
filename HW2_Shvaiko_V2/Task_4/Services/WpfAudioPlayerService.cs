@@ -31,6 +31,8 @@ namespace Task_4.Services
         public event EventHandler<PlaybackPositionEventArgs> PositionChanged;
 #pragma warning disable CS0067
         public event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
+        public event EventHandler<GaplessTransitionEventArgs> GaplessTransitioned;
+        public event EventHandler<OutputDeviceFallbackEventArgs> OutputDeviceFallback;
 #pragma warning restore CS0067
 
         public double Volume
@@ -68,6 +70,14 @@ namespace Task_4.Services
         }
 
         public bool SupportsCrossfade => false;
+        public bool SupportsGapless => false;
+        public bool SupportsOutputSelection => false;
+        public AudioOutputApi OutputApi => AudioOutputApi.WaveOut;
+        public string OutputDeviceId => string.Empty;
+        public AudioOutputBackendInfo ActiveOutputInfo { get; } = AudioOutputBackendInfo.CreateDefault();
+        public bool GaplessPlaybackEnabled { get; set; }
+        public ReplayGainMode ReplayGainMode { get; set; } = ReplayGainMode.Off;
+        public double PreampDb { get; set; }
 
         public IReadOnlyList<double> EqualizerBandGains => Array.AsReadOnly((double[])_equalizerBandGains.Clone());
 
@@ -142,11 +152,32 @@ namespace Task_4.Services
             _timer.Tick += OnTimerTick;
         }
 
-        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
+        public AudioOutputBackendInfo ApplyOutputSettings(AudioOutputApi api, string deviceId) => ActiveOutputInfo;
+
+        public void SetCurrentTrackReplayGain(ReplayGainInfo replayGain)
+        {
+        }
+
+        public bool TryPreloadNextTrack(string filePath, ReplayGainInfo replayGain, out string errorMessage)
+        {
+            errorMessage = "Gapless Playback не поддерживается резервным движком WPF MediaPlayer.";
+            return false;
+        }
+
+        public void ClearPreloadedNextTrack()
+        {
+        }
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage) =>
+            TryCrossfadeTo(filePath, durationMs, null, out errorMessage);
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, ReplayGainInfo incomingReplayGain, out string errorMessage)
         {
             errorMessage = "Кроссфейд не поддерживается резервным движком WPF MediaPlayer.";
             return false;
         }
+
+        public void Load(string filePath, ReplayGainInfo replayGain) => Load(filePath);
 
         public void Load(string filePath)
         {

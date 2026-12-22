@@ -2,6 +2,7 @@ using System;
 using System.Threading;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
+using Task_4.Models;
 
 namespace Task_4.Services
 {
@@ -89,24 +90,34 @@ namespace Task_4.Services
             ISampleProvider normalizedStereoSource,
             IDisposable ownedResource = null,
             object readerLock = null,
-            string fullPath = null)
+            string fullPath = null,
+            ReplayGainInfo replayGain = null,
+            float initialReplayGainLinear = 1.0f)
         {
             if (normalizedStereoSource == null)
                 throw new ArgumentNullException(nameof(normalizedStereoSource));
 
             ReaderLock = readerLock ?? new object();
             FullPath = fullPath ?? string.Empty;
+            ReplayGain = replayGain ?? ReplayGainInfo.Empty;
             _ownedResource = ownedResource;
-            Envelope = new DeckEnvelopeSampleProvider(normalizedStereoSource, ReaderLock);
+            ReplayGainProvider = new ReplayGainSampleProvider(normalizedStereoSource, initialReplayGainLinear);
+            Envelope = new DeckEnvelopeSampleProvider(ReplayGainProvider, ReaderLock);
         }
 
         public object ReaderLock { get; }
 
         public string FullPath { get; }
 
+        public ReplayGainInfo ReplayGain { get; set; }
+
+        public ReplayGainSampleProvider ReplayGainProvider { get; }
+
         public DeckEnvelopeSampleProvider Envelope { get; }
 
         public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+        internal IAudioStreamReader OwnedReaderAsStream() => _ownedResource as IAudioStreamReader;
 
         public void Dispose()
         {
@@ -137,9 +148,11 @@ namespace Task_4.Services
         private readonly MixingSampleProvider _mixer;
         private readonly object _stateLock = new object();
         private readonly Action<CrossfadeDeck> _disposeDeckAsync;
+        private readonly Action<CrossfadeDeck, CrossfadeDeck> _onGaplessTransition;
 
         private CrossfadeDeck _activeDeck;
         private CrossfadeDeck _outgoingDeck;
+        private CrossfadeDeck _preloadedNextDeck;
         private bool _activeDeckAttached;
 
         public WaveFormat WaveFormat => _mixer.WaveFormat;
@@ -155,6 +168,17 @@ namespace Task_4.Services
             }
         }
 
+        public bool HasPreloadedNextDeck
+        {
+            get
+            {
+                lock (_stateLock)
+                {
+                    return _preloadedNextDeck != null;
+                }
+            }
+        }
+
         public CrossfadeDeck ActiveDeck
         {
             get
@@ -166,9 +190,21 @@ namespace Task_4.Services
             }
         }
 
+        public CrossfadeDeck PreloadedNextDeck
+        {
+            get
+            {
+                lock (_stateLock)
+                {
+                    return _preloadedNextDeck;
+                }
+            }
+        }
+
         public DualDeckMixerSampleProvider(
             int sampleRate = AudioFormatNormalizer.DefaultMixerSampleRate,
-            Action<CrossfadeDeck> disposeDeckAsync = null)
+            Action<CrossfadeDeck> disposeDeckAsync = null,
+            Action<CrossfadeDeck, CrossfadeDeck> onGaplessTransition = null)
         {
             WaveFormat format = AudioFormatNormalizer.CreateMixerFormat(sampleRate);
             _mixer = new MixingSampleProvider(format)
@@ -177,22 +213,154 @@ namespace Task_4.Services
             };
             _mixer.MixerInputEnded += Mixer_InputEnded;
             _disposeDeckAsync = disposeDeckAsync ?? (deck => ThreadPool.QueueUserWorkItem(_ => deck.Dispose()));
+            _onGaplessTransition = onGaplessTransition;
         }
 
-        public int Read(float[] buffer, int offset, int count) =>
-            _mixer.Read(buffer, offset, count);
+        public int Read(float[] buffer, int offset, int count)
+        {
+            if (count <= 0)
+                return 0;
+
+            CrossfadeDeck directActive;
+            bool hasOutgoing;
+            lock (_stateLock)
+            {
+                hasOutgoing = _outgoingDeck != null;
+                directActive = hasOutgoing ? null : _activeDeck;
+            }
+
+            if (hasOutgoing)
+                return _mixer.Read(buffer, offset, count);
+
+            if (directActive == null)
+                return 0;
+
+            int totalRead = 0;
+            while (totalRead < count)
+            {
+                CrossfadeDeck current;
+                lock (_stateLock)
+                {
+                    if (_outgoingDeck != null)
+                    {
+                        int mixed = _mixer.Read(buffer, offset + totalRead, count - totalRead);
+                        return totalRead + mixed;
+                    }
+
+                    current = _activeDeck;
+                }
+
+                if (current == null)
+                    break;
+
+                int remaining = count - totalRead;
+                int read = current.Envelope.Read(buffer, offset + totalRead, remaining);
+                totalRead += read;
+
+                if (read >= remaining)
+                    break;
+
+                // Проверяем, действительно ли достигнут конец потока (read == 0 на повторном чтении).
+                if (read > 0)
+                {
+                    int probeRemaining = count - totalRead;
+                    if (probeRemaining > 0)
+                    {
+                        int probeRead = current.Envelope.Read(buffer, offset + totalRead, probeRemaining);
+                        if (probeRead > 0)
+                        {
+                            totalRead += probeRead;
+                            if (totalRead >= count)
+                                break;
+                            continue;
+                        }
+                    }
+                }
+
+                // Активная дека достигла EOF — пробуем бесшовно переключиться на предзагруженную.
+                CrossfadeDeck promoted = null;
+                CrossfadeDeck finished = null;
+                lock (_stateLock)
+                {
+                    if (ReferenceEquals(_activeDeck, current) && _outgoingDeck == null)
+                    {
+                        if (_preloadedNextDeck != null)
+                        {
+                            finished = current;
+                            promoted = _preloadedNextDeck;
+                            _preloadedNextDeck = null;
+                            _activeDeck = promoted;
+                            _activeDeckAttached = true;
+                        }
+                        else
+                        {
+                            _activeDeckAttached = false;
+                        }
+                    }
+                }
+
+                if (promoted == null)
+                {
+                    if (finished == null && ReferenceEquals(_activeDeck, current))
+                    {
+                        try { _mixer.RemoveMixerInput(current.Envelope); } catch { }
+                    }
+                    break;
+                }
+
+                try { _mixer.RemoveMixerInput(finished.Envelope); } catch { }
+                promoted.Envelope.SnapToFullGain();
+                try { _mixer.AddMixerInput(promoted.Envelope); } catch { }
+
+                _disposeDeckAsync(finished);
+                _onGaplessTransition?.Invoke(finished, promoted);
+            }
+
+            return totalRead;
+        }
+
+        public void SetPreloadedNextDeck(CrossfadeDeck nextDeck)
+        {
+            if (nextDeck != null)
+                ValidateDeckFormat(nextDeck);
+
+            CrossfadeDeck oldPreloaded;
+            lock (_stateLock)
+            {
+                oldPreloaded = _preloadedNextDeck;
+                _preloadedNextDeck = nextDeck;
+            }
+
+            if (oldPreloaded != null && !ReferenceEquals(oldPreloaded, nextDeck))
+                oldPreloaded.Dispose();
+        }
+
+        public void CancelPreloadedNextDeck()
+        {
+            CrossfadeDeck oldPreloaded;
+            lock (_stateLock)
+            {
+                oldPreloaded = _preloadedNextDeck;
+                _preloadedNextDeck = null;
+            }
+
+            oldPreloaded?.Dispose();
+        }
 
         public void SetActiveDeck(CrossfadeDeck deck)
         {
             CrossfadeDeck oldActive;
             CrossfadeDeck oldOutgoing;
+            CrossfadeDeck oldPreloaded;
 
             lock (_stateLock)
             {
                 oldActive = _activeDeck;
                 oldOutgoing = _outgoingDeck;
+                oldPreloaded = _preloadedNextDeck;
                 _activeDeck = deck;
                 _outgoingDeck = null;
+                _preloadedNextDeck = null;
                 _activeDeckAttached = deck != null;
             }
 
@@ -208,6 +376,7 @@ namespace Task_4.Services
                 _mixer.AddMixerInput(deck.Envelope);
             }
 
+            oldPreloaded?.Dispose();
             oldOutgoing?.Dispose();
             oldActive?.Dispose();
         }
@@ -220,14 +389,17 @@ namespace Task_4.Services
             ValidateDeckFormat(incomingDeck);
 
             CrossfadeDeck previousOutgoing;
+            CrossfadeDeck previousPreloaded;
             CrossfadeDeck demotedActive;
             bool demoteWasAttached;
 
             lock (_stateLock)
             {
                 previousOutgoing = _outgoingDeck;
+                previousPreloaded = _preloadedNextDeck;
                 demotedActive = _activeDeck;
                 demoteWasAttached = _activeDeckAttached;
+                _preloadedNextDeck = null;
 
                 if (demotedActive != null && durationMs > 0)
                 {
@@ -241,6 +413,9 @@ namespace Task_4.Services
                 _activeDeck = incomingDeck;
                 _activeDeckAttached = true;
             }
+
+            if (previousPreloaded != null && !ReferenceEquals(previousPreloaded, incomingDeck))
+                previousPreloaded.Dispose();
 
             if (previousOutgoing != null)
             {
@@ -321,13 +496,16 @@ namespace Task_4.Services
         {
             CrossfadeDeck oldActive;
             CrossfadeDeck oldOutgoing;
+            CrossfadeDeck oldPreloaded;
 
             lock (_stateLock)
             {
                 oldActive = _activeDeck;
                 oldOutgoing = _outgoingDeck;
+                oldPreloaded = _preloadedNextDeck;
                 _activeDeck = null;
                 _outgoingDeck = null;
+                _preloadedNextDeck = null;
                 _activeDeckAttached = false;
             }
 
@@ -336,6 +514,7 @@ namespace Task_4.Services
             if (oldActive != null)
                 _mixer.RemoveMixerInput(oldActive.Envelope);
 
+            oldPreloaded?.Dispose();
             oldOutgoing?.Dispose();
             oldActive?.Dispose();
         }

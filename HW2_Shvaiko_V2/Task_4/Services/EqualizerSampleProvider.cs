@@ -33,6 +33,8 @@ namespace Task_4.Services
         private volatile bool _filtersDirty;
         private volatile bool _endOfStreamReached;
         private float _volumeScale = 1.0f;
+        private float _preampScale = 1.0f;
+        private double _preampDb;
         private float _leftBalanceScale = 1.0f;
         private float _rightBalanceScale = 1.0f;
         private float _fadeGain = 1.0f;
@@ -72,6 +74,23 @@ namespace Task_4.Services
                 {
                     return _isFading;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Глобальное предусиление (Preamp) в диапазоне от -12 до +12 dB.
+        /// Применяется перед BiQuad-фильтрами эквалайзера и мягким лимитером.
+        /// </summary>
+        public double PreampDb
+        {
+            get => _preampDb;
+            set
+            {
+                double clamped = ReplayGainDefaults.ClampPreampDb(value);
+                _preampDb = clamped;
+                _preampScale = Math.Abs(clamped) < 0.0001
+                    ? 1.0f
+                    : ReplayGainDefaults.DbToLinear(clamped);
             }
         }
 
@@ -308,10 +327,13 @@ namespace Task_4.Services
             }
 
             bool applyEq = _isEnabled && _hasActiveGain;
+            float preamp = _preampScale;
+            bool applyPreamp = Math.Abs(preamp - 1.0f) > 0.0001f;
             float volume = _volumeScale;
             float leftScale = _leftBalanceScale;
             float rightScale = _rightBalanceScale;
             bool applyGainOrBalance =
+                applyPreamp ||
                 fading ||
                 Math.Abs(fadeStartGain - 1.0f) > 0.0001f ||
                 Math.Abs(volume - 1.0f) > 0.0001f ||
@@ -349,6 +371,9 @@ namespace Task_4.Services
                             if (float.IsNaN(sample) || float.IsInfinity(sample))
                                 sample = 0f;
 
+                            if (applyPreamp)
+                                sample *= preamp;
+
                             for (int band = 0; band < bandCount; band++)
                             {
                                 if (Math.Abs(_currentGains[band]) > 0.001 || Math.Abs(_targetGains[band]) > 0.001)
@@ -374,7 +399,11 @@ namespace Task_4.Services
                     if (channel == 0 && fading)
                         StepFadeEnvelope(ref currentFade, fadeTarget, fadeStep, ref fadeFramesRemaining, ref fading, ref fadeReachedTarget);
 
-                    float sample = ApplyVolumeAndBalance(buffer[offset + n], channel, volume * currentFade, leftScale, rightScale);
+                    float raw = buffer[offset + n];
+                    if (applyPreamp)
+                        raw *= preamp;
+
+                    float sample = ApplyVolumeAndBalance(raw, channel, volume * currentFade, leftScale, rightScale);
                     buffer[offset + n] = ApplySoftLimiter(sample);
                 }
             }

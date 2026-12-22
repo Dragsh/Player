@@ -131,6 +131,13 @@ namespace Task_4.Services
             return Task.Run(() => ReadTrackDetails(filePath, cancellationToken), cancellationToken);
         }
 
+        public Task<ReplayGainInfo> LoadReplayGainAsync(
+            string filePath,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.Run(() => ReadReplayGain(filePath, cancellationToken), cancellationToken);
+        }
+
         public Task<TrackTagEditData> SaveTrackTagsAsync(
             string filePath,
             TrackTagEditData tags,
@@ -295,7 +302,12 @@ namespace Task_4.Services
                             ? (props.AudioSampleRate / 1000.0).ToString("F1")
                             : "00,0";
 
-                        tracks.Add(new TrackItem(path, artist, album, title, duration, bitRate, khz, year, genre));
+                        var trackItem = new TrackItem(path, artist, album, title, duration, bitRate, khz, year, genre);
+                        ReplayGainInfo replayGain = ExtractReplayGain(tagFile);
+                        if (replayGain.HasAnyData)
+                            trackItem.ApplyReplayGainInfo(replayGain);
+
+                        tracks.Add(trackItem);
                     }
                 }
                 catch (Exception ex)
@@ -377,6 +389,167 @@ namespace Task_4.Services
                 album: album,
                 year: year,
                 genre: genre);
+        }
+
+        private static ReplayGainInfo ReadReplayGain(
+            string filePath,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (string.IsNullOrWhiteSpace(filePath) || TrackItem.IsStreamUrl(filePath) || !File.Exists(filePath))
+                return ReplayGainInfo.Empty;
+
+            try
+            {
+                using (TagLib.File tagFile = TagLib.File.Create(filePath))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return ExtractReplayGain(tagFile);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch
+            {
+                return ReplayGainInfo.Empty;
+            }
+        }
+
+        internal static ReplayGainInfo ExtractReplayGain(TagLib.File tagFile)
+        {
+            if (tagFile == null)
+                return ReplayGainInfo.Empty;
+
+            double? trackGain = null;
+            double? trackPeak = null;
+            double? albumGain = null;
+            double? albumPeak = null;
+
+            TagLib.Tag tag = tagFile.Tag;
+            if (tag != null)
+            {
+                if (!double.IsNaN(tag.ReplayGainTrackGain) && !double.IsInfinity(tag.ReplayGainTrackGain))
+                    trackGain = tag.ReplayGainTrackGain;
+                if (!double.IsNaN(tag.ReplayGainTrackPeak) && !double.IsInfinity(tag.ReplayGainTrackPeak) && tag.ReplayGainTrackPeak > 0)
+                    trackPeak = tag.ReplayGainTrackPeak;
+                if (!double.IsNaN(tag.ReplayGainAlbumGain) && !double.IsInfinity(tag.ReplayGainAlbumGain))
+                    albumGain = tag.ReplayGainAlbumGain;
+                if (!double.IsNaN(tag.ReplayGainAlbumPeak) && !double.IsInfinity(tag.ReplayGainAlbumPeak) && tag.ReplayGainAlbumPeak > 0)
+                    albumPeak = tag.ReplayGainAlbumPeak;
+            }
+
+            // Фолбэк для Xiph / Vorbis / Opus (включая R128_TRACK_GAIN / R128_ALBUM_GAIN).
+            try
+            {
+                if (tagFile.GetTag(TagLib.TagTypes.Xiph) is TagLib.Ogg.XiphComment xiph)
+                {
+                    TryApplyXiphReplayGain(xiph, ref trackGain, ref trackPeak, ref albumGain, ref albumPeak);
+                }
+            }
+            catch
+            {
+            }
+
+            // Фолбэк для ID3v2 TXXX-фреймов (используются foobar2000/MP3Gain/MusicBrainz).
+            if (!trackGain.HasValue || !trackPeak.HasValue || !albumGain.HasValue || !albumPeak.HasValue)
+            {
+                try
+                {
+                    if (tagFile.GetTag(TagLib.TagTypes.Id3v2) is TagLib.Id3v2.Tag id3v2)
+                    {
+                        foreach (TagLib.Id3v2.Frame frame in id3v2.GetFrames("TXXX"))
+                        {
+                            if (!(frame is TagLib.Id3v2.UserTextInformationFrame txxx))
+                                continue;
+
+                            string desc = (txxx.Description ?? string.Empty).Trim();
+                            string val = txxx.Text != null && txxx.Text.Length > 0 ? txxx.Text[0] : null;
+                            if (string.IsNullOrWhiteSpace(val))
+                                continue;
+
+                            ApplyKeyValueReplayGain(desc, val, ref trackGain, ref trackPeak, ref albumGain, ref albumPeak);
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return new ReplayGainInfo(trackGain, trackPeak, albumGain, albumPeak);
+        }
+
+        private static void TryApplyXiphReplayGain(
+            TagLib.Ogg.XiphComment xiph,
+            ref double? trackGain,
+            ref double? trackPeak,
+            ref double? albumGain,
+            ref double? albumPeak)
+        {
+            string[] rgKeys =
+            {
+                "REPLAYGAIN_TRACK_GAIN",
+                "REPLAYGAIN_TRACK_PEAK",
+                "REPLAYGAIN_ALBUM_GAIN",
+                "REPLAYGAIN_ALBUM_PEAK"
+            };
+
+            foreach (string key in rgKeys)
+            {
+                string val = xiph.GetFirstField(key);
+                if (!string.IsNullOrWhiteSpace(val))
+                    ApplyKeyValueReplayGain(key, val, ref trackGain, ref trackPeak, ref albumGain, ref albumPeak);
+            }
+
+            if (!trackGain.HasValue)
+            {
+                string r128Track = xiph.GetFirstField("R128_TRACK_GAIN");
+                if (ReplayGainInfo.TryParseR128GainToReplayGainDb(r128Track, out double convertedTrack))
+                    trackGain = convertedTrack;
+            }
+
+            if (!albumGain.HasValue)
+            {
+                string r128Album = xiph.GetFirstField("R128_ALBUM_GAIN");
+                if (ReplayGainInfo.TryParseR128GainToReplayGainDb(r128Album, out double convertedAlbum))
+                    albumGain = convertedAlbum;
+            }
+        }
+
+        private static void ApplyKeyValueReplayGain(
+            string key,
+            string rawValue,
+            ref double? trackGain,
+            ref double? trackPeak,
+            ref double? albumGain,
+            ref double? albumPeak)
+        {
+            if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(rawValue))
+                return;
+
+            if (!trackGain.HasValue && string.Equals(key, "REPLAYGAIN_TRACK_GAIN", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ReplayGainInfo.TryParseGainDb(rawValue, out double parsed))
+                    trackGain = parsed;
+            }
+            else if (!trackPeak.HasValue && string.Equals(key, "REPLAYGAIN_TRACK_PEAK", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ReplayGainInfo.TryParsePeak(rawValue, out double parsed))
+                    trackPeak = parsed;
+            }
+            else if (!albumGain.HasValue && string.Equals(key, "REPLAYGAIN_ALBUM_GAIN", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ReplayGainInfo.TryParseGainDb(rawValue, out double parsed))
+                    albumGain = parsed;
+            }
+            else if (!albumPeak.HasValue && string.Equals(key, "REPLAYGAIN_ALBUM_PEAK", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ReplayGainInfo.TryParsePeak(rawValue, out double parsed))
+                    albumPeak = parsed;
+            }
         }
 
         private static TagLib.IPicture SelectCoverPicture(TagLib.IPicture[] pictures)

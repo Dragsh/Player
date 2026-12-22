@@ -1,0 +1,248 @@
+<Window x:Class="Task_4.Views.AudioSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Настройки звука"
+        Width="470"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Icon="/Task_4;component/Images/songplaylist.ico"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="Segoe UI"
+        FontSize="12">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Секция 1: Устройство и API вывода -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource PanelBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="7"
+                Padding="12,10"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Устройство и API вывода"
+                           FontWeight="SemiBold"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           Margin="0,0,0,8"/>
+
+                <TextBlock Text="Режим вывода (Audio API):"
+                           FontSize="11"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
+                           Margin="0,0,0,3"/>
+                <ComboBox x:Name="CmbOutputApi"
+                          Height="26"
+                          ItemsSource="{Binding OutputApiOptions}"
+                          SelectedValuePath="Api"
+                          SelectedValue="{Binding SelectedApi, Mode=TwoWay}"
+                          DisplayMemberPath="DisplayName"
+                          Margin="0,0,0,8"/>
+
+                <TextBlock Text="Аудиоустройство Windows:"
+                           FontSize="11"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
+                           Margin="0,0,0,3"/>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="CmbOutputDevice"
+                              Grid.Column="0"
+                              Height="26"
+                              ItemsSource="{Binding OutputDevices}"
+                              SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                              DisplayMemberPath="Name"/>
+                    <Button x:Name="BtnRefreshDevices"
+                            Grid.Column="1"
+                            Content="Обновить"
+                            Height="26"
+                            MinWidth="76"
+                            Margin="6,0,0,0"
+                            Style="{StaticResource EqualizerButtonStyle}"
+                            Command="{Binding RefreshDevicesCommand}"/>
+                </Grid>
+
+                <TextBlock x:Name="TxbActiveBackendSummary"
+                           Text="{Binding ActiveOutputSummary}"
+                           FontFamily="Consolas, Segoe UI"
+                           FontSize="10.5"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           TextWrapping="Wrap"/>
+
+                <TextBlock x:Name="TxbFallbackNotice"
+                           Text="{Binding FallbackNotice}"
+                           FontSize="10.5"
+                           Foreground="#FFF59E0B"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0"
+                           Visibility="{Binding HasFallbackNotice, Converter={StaticResource BoolToVis}}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Секция 2: Gapless и Crossfade -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource PanelBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="7"
+                Padding="12,10"
+                Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="Плавные переходы"
+                           FontWeight="SemiBold"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           Margin="0,0,0,8"/>
+
+                <CheckBox x:Name="ChkGapless"
+                          Content="Воспроизведение без пауз (Gapless Playback)"
+                          IsChecked="{Binding GaplessPlaybackEnabled, Mode=TwoWay}"
+                          Foreground="{DynamicResource PrimaryTextBrush}"
+                          Margin="0,0,0,4"/>
+
+                <TextBlock Text="{Binding GaplessHintText}"
+                           FontSize="10.5"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           TextWrapping="Wrap"
+                           Margin="20,0,0,10"/>
+
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <CheckBox x:Name="ChkCrossfade"
+                              Grid.Column="0"
+                              Content="Плавное перетекание (Crossfade)"
+                              IsChecked="{Binding CrossfadeEnabled, Mode=TwoWay}"
+                              Foreground="{DynamicResource PrimaryTextBrush}"
+                              VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxbCrossfadeValue"
+                               Grid.Column="1"
+                               Text="{Binding CrossfadeDisplayText}"
+                               FontFamily="Consolas, Segoe UI"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               VerticalAlignment="Center"/>
+                </Grid>
+
+                <Grid IsEnabled="{Binding CrossfadeEnabled}" Margin="20,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="1 с" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="SldCrossfadeSeconds"
+                            Grid.Column="1"
+                            Minimum="1"
+                            Maximum="10"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            Value="{Binding CrossfadeSeconds, Mode=TwoWay}"
+                            VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="10 с" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Секция 3: ReplayGain и Preamp -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource PanelBorderBrush}"
+                BorderThickness="1"
+                CornerRadius="7"
+                Padding="12,10">
+            <StackPanel>
+                <TextBlock Text="Нормализация громкости (ReplayGain) и Preamp"
+                           FontWeight="SemiBold"
+                           FontSize="12.5"
+                           Foreground="{DynamicResource PrimaryTextBrush}"
+                           Margin="0,0,0,8"/>
+
+                <TextBlock Text="Режим ReplayGain (с защитой от клиппинга по peak-тегу):"
+                           FontSize="11"
+                           Foreground="{DynamicResource SecondaryTextBrush}"
+                           Margin="0,0,0,3"/>
+                <ComboBox x:Name="CmbReplayGainMode"
+                          Height="26"
+                          ItemsSource="{Binding ReplayGainOptions}"
+                          SelectedValuePath="Mode"
+                          SelectedValue="{Binding SelectedReplayGainMode, Mode=TwoWay}"
+                          DisplayMemberPath="DisplayName"
+                          Margin="0,0,0,10"/>
+
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Предусиление (Preamp, действует всегда):"
+                               FontSize="11"
+                               Foreground="{DynamicResource SecondaryTextBrush}"
+                               VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TxbPreampValue"
+                               Grid.Column="1"
+                               Text="{Binding PreampDisplayText}"
+                               FontFamily="Consolas, Segoe UI"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AccentBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,8,0"/>
+                    <Button x:Name="BtnResetPreamp"
+                            Grid.Column="2"
+                            Content="0 дБ"
+                            Height="22"
+                            MinWidth="42"
+                            Padding="6,0"
+                            Style="{StaticResource EqualizerButtonStyle}"
+                            Command="{Binding ResetPreampCommand}"/>
+                </Grid>
+
+                <Grid Margin="0,2,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="-12 дБ" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Slider x:Name="SldPreampDb"
+                            Grid.Column="1"
+                            Minimum="-12"
+                            Maximum="12"
+                            TickFrequency="0.5"
+                            SmallChange="0.5"
+                            LargeChange="1"
+                            IsSnapToTickEnabled="True"
+                            Value="{Binding PreampDb, Mode=TwoWay}"
+                            VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="+12 дБ" FontSize="10" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Кнопка закрытия -->
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="BtnCloseAudioSettings"
+                    Content="Готово"
+                    IsDefault="True"
+                    IsCancel="True"
+                    MinWidth="92"
+                    Height="28"
+                    Style="{StaticResource EqualizerButtonStyle}"
+                    Command="{Binding CloseCommand}"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -383,7 +383,7 @@ namespace Task_4.Tests
 
                     var menuOff = menuCrossfade.Items.OfType<MenuItem>().First(m => m.Name == "MenuCrossfadeOff");
                     var menu6 = menuCrossfade.Items.OfType<MenuItem>().First(m => m.Name == "MenuCrossfade6");
-                    var menu12 = menuCrossfade.Items.OfType<MenuItem>().First(m => m.Name == "MenuCrossfade12");
+                    var menu10 = menuCrossfade.Items.OfType<MenuItem>().First(m => m.Name == "MenuCrossfade10");
 
                     Assert.IsTrue(menuOff.IsChecked);
                     Assert.IsFalse(menu6.IsChecked);
@@ -396,11 +396,11 @@ namespace Task_4.Tests
                     Assert.IsFalse(menuOff.IsChecked);
                     StringAssert.Contains(menuCrossfade.Header as string, "6 с");
 
-                    menu12.Command.Execute(menu12.CommandParameter);
+                    menu10.Command.Execute(menu10.CommandParameter);
                     FlushDispatcher();
-                    Assert.AreEqual(12, vm.CrossfadeDurationSeconds);
-                    Assert.IsTrue(menu12.IsChecked);
-                    StringAssert.Contains(menuCrossfade.Header as string, "12 с");
+                    Assert.AreEqual(10, vm.CrossfadeDurationSeconds);
+                    Assert.IsTrue(menu10.IsChecked);
+                    StringAssert.Contains(menuCrossfade.Header as string, "10 с");
                 }
                 finally
                 {
@@ -409,7 +409,7 @@ namespace Task_4.Tests
                 }
 
                 Assert.AreEqual(1, sessionStorage.SavedCalls.Count);
-                Assert.AreEqual(12, sessionStorage.SavedCalls[0].State.CrossfadeDurationSeconds);
+                Assert.AreEqual(10, sessionStorage.SavedCalls[0].State.CrossfadeDurationSeconds);
             });
         }
 

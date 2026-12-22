@@ -23,15 +23,24 @@ namespace Task_4.Services
         private readonly List<CrossfadeDeck> _pendingDisposeDecks = new List<CrossfadeDeck>();
         private readonly double[] _equalizerBandGains = EqualizerBands.CreateFlatGains();
 
+        private readonly IAudioDeviceEnumerator _deviceEnumerator;
         private DualDeckMixerSampleProvider _mixer;
         private CrossfadeDeck _activeDeck;
         private IAudioStreamReader _audioReader;
         private EqualizerSampleProvider _equalizer;
         private AudioAnalyzerSampleProvider _analyzer;
-        private WaveOutEvent _waveOut;
+        private AudioOutputSession _outputSession;
         private EventHandler<StoppedEventArgs> _playbackStoppedHandler;
         private DetachedFadeOutTail _activeFadeTail;
         private string _loadedFullPath;
+        private ReplayGainInfo _currentReplayGain = ReplayGainInfo.Empty;
+        private int _mixerSampleRate = AudioFormatNormalizer.DefaultMixerSampleRate;
+        private AudioOutputApi _outputApi = AudioOutputApi.WaveOut;
+        private string _outputDeviceId = string.Empty;
+        private AudioOutputBackendInfo _activeOutputInfo = AudioOutputBackendInfo.CreateDefault();
+        private bool _gaplessPlaybackEnabled = true;
+        private ReplayGainMode _replayGainMode = ReplayGainMode.Off;
+        private double _preampDb = ReplayGainDefaults.DefaultPreampDb;
 
         private bool _hasMedia;
         private bool _isLiveStream;
@@ -53,6 +62,8 @@ namespace Task_4.Services
         public event EventHandler<MediaErrorEventArgs> MediaFailed;
         public event EventHandler<PlaybackPositionEventArgs> PositionChanged;
         public event EventHandler<StreamMetadataEventArgs> StreamMetadataChanged;
+        public event EventHandler<GaplessTransitionEventArgs> GaplessTransitioned;
+        public event EventHandler<OutputDeviceFallbackEventArgs> OutputDeviceFallback;
 
         public double Volume
         {
@@ -94,8 +105,52 @@ namespace Task_4.Services
         }
 
         public bool SupportsCrossfade => true;
+        public bool SupportsGapless => true;
+        public bool SupportsOutputSelection => true;
+
+        public AudioOutputApi OutputApi => _outputApi;
+        public string OutputDeviceId => _outputDeviceId;
+        public AudioOutputBackendInfo ActiveOutputInfo => _activeOutputInfo;
+
+        public bool GaplessPlaybackEnabled
+        {
+            get => _gaplessPlaybackEnabled;
+            set
+            {
+                _gaplessPlaybackEnabled = value;
+                if (!value)
+                    ClearPreloadedNextTrack();
+            }
+        }
+
+        public ReplayGainMode ReplayGainMode
+        {
+            get => _replayGainMode;
+            set
+            {
+                ReplayGainMode normalized = Enum.IsDefined(typeof(ReplayGainMode), value) ? value : ReplayGainMode.Off;
+                if (_replayGainMode == normalized)
+                    return;
+
+                _replayGainMode = normalized;
+                ApplyReplayGainToAllDecks();
+            }
+        }
+
+        public double PreampDb
+        {
+            get => _preampDb;
+            set
+            {
+                double clamped = ReplayGainDefaults.ClampPreampDb(value);
+                _preampDb = clamped;
+                if (!_disposed && _equalizer != null)
+                    _equalizer.PreampDb = clamped;
+            }
+        }
 
         internal bool IsCrossfading => !_disposed && _mixer != null && _mixer.HasActiveCrossfade;
+        internal bool HasPreloadedNextTrack => !_disposed && _mixer != null && _mixer.HasPreloadedNextDeck;
 
         public IReadOnlyList<double> EqualizerBandGains =>
             Array.AsReadOnly((double[])_equalizerBandGains.Clone());
@@ -147,6 +202,7 @@ namespace Task_4.Services
                     clamped = duration;
 
                 mixer?.CancelOutgoingDeck();
+                mixer?.CancelPreloadedNextDeck();
 
                 lock (deck.ReaderLock)
                 {
@@ -195,10 +251,14 @@ namespace Task_4.Services
 
         public bool IsLiveStream => !_disposed && _hasMedia && _isLiveStream;
 
-        public NAudioPlayerService(Dispatcher dispatcher = null, System.Net.Http.HttpMessageHandler radioHttpHandler = null)
+        public NAudioPlayerService(
+            Dispatcher dispatcher = null,
+            System.Net.Http.HttpMessageHandler radioHttpHandler = null,
+            IAudioDeviceEnumerator deviceEnumerator = null)
         {
             _dispatcher = dispatcher ?? Dispatcher.CurrentDispatcher;
             _radioHttpHandler = radioHttpHandler;
+            _deviceEnumerator = deviceEnumerator ?? new WasapiAudioDeviceEnumerator();
             _timer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
             {
                 Interval = TimeSpan.FromMilliseconds(200)
@@ -245,7 +305,7 @@ namespace Task_4.Services
             if (effectiveMs <= 0)
                 return;
 
-            if (_waveOut != null && _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing)
+            if (_outputSession?.Player != null && _outputSession.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing)
                 _equalizer.StartFadeOut(effectiveMs);
         }
 
@@ -281,7 +341,164 @@ namespace Task_4.Services
             FlushPendingDisposeDecks();
         }
 
-        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage)
+        public AudioOutputBackendInfo ApplyOutputSettings(AudioOutputApi api, string deviceId)
+        {
+            AudioOutputApi normalizedApi = Enum.IsDefined(typeof(AudioOutputApi), api) ? api : AudioOutputApi.WaveOut;
+            string normalizedDeviceId = (deviceId ?? string.Empty).Trim();
+
+            _outputApi = normalizedApi;
+            _outputDeviceId = normalizedDeviceId;
+
+            if (_disposed)
+                return _activeOutputInfo;
+
+            AudioOutputBackendInfo targetInfo = AudioOutputFactory.ResolveTargetFormat(
+                normalizedApi,
+                normalizedDeviceId,
+                _deviceEnumerator);
+
+            bool hasActiveLocalOrStream = _hasMedia && !string.IsNullOrWhiteSpace(_loadedFullPath);
+            if (!hasActiveLocalOrStream)
+            {
+                _mixerSampleRate = targetInfo.SampleRate;
+                _activeOutputInfo = targetInfo;
+                if (targetInfo.IsFallback && !string.IsNullOrWhiteSpace(targetInfo.FallbackReason))
+                    MarshalUiCallback(() => OutputDeviceFallback?.Invoke(this, new OutputDeviceFallbackEventArgs(targetInfo, targetInfo.FallbackReason)));
+                return targetInfo;
+            }
+
+            // Переключение на лету с сохранением позиции и состояния воспроизведения.
+            bool wasPlaying = _outputSession?.Player != null &&
+                              _outputSession.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing;
+            bool wasLive = _isLiveStream;
+            TimeSpan savedPosition = wasLive ? TimeSpan.Zero : Position;
+            string savedPath = _loadedFullPath;
+            ReplayGainInfo savedReplayGain = _currentReplayGain;
+
+            _mixer?.CancelPreloadedNextDeck();
+            _mixer?.CancelOutgoingDeck();
+            ReleasePlaybackResources();
+
+            _mixerSampleRate = targetInfo.SampleRate;
+            _activeOutputInfo = targetInfo;
+
+            LoadInternal(savedPath, savedReplayGain, suppressMediaOpened: true, preResolvedTarget: targetInfo);
+
+            if (_hasMedia)
+            {
+                if (!wasLive && savedPosition > TimeSpan.Zero)
+                    Position = savedPosition;
+
+                if (wasPlaying)
+                {
+                    try
+                    {
+                        EnsureWaveOutInitialized(targetInfo);
+                        _equalizer?.SetFadeGainImmediate(1f);
+                        _userStopped = false;
+                        _outputSession.Player.Play();
+                        _timer.Start();
+                    }
+                    catch (Exception ex)
+                    {
+                        _timer.Stop();
+                        MediaFailed?.Invoke(this, new MediaErrorEventArgs($"Ошибка переключения аудиоустройства: {ex.Message}"));
+                    }
+                }
+            }
+
+            return _activeOutputInfo;
+        }
+
+        public void SetCurrentTrackReplayGain(ReplayGainInfo replayGain)
+        {
+            _currentReplayGain = replayGain ?? ReplayGainInfo.Empty;
+            CrossfadeDeck deck;
+            bool isLive;
+            lock (_streamLock)
+            {
+                deck = _activeDeck;
+                isLive = _isLiveStream;
+            }
+
+            if (deck != null)
+            {
+                deck.ReplayGain = _currentReplayGain;
+                deck.ReplayGainProvider.LinearGain = isLive
+                    ? 1.0f
+                    : _currentReplayGain.ComputeLinearGain(_replayGainMode, preventClipping: true);
+            }
+        }
+
+        public bool TryPreloadNextTrack(string filePath, ReplayGainInfo replayGain, out string errorMessage)
+        {
+            errorMessage = null;
+            if (_disposed || !_gaplessPlaybackEnabled || !_hasMedia || _isLiveStream || _mixer == null)
+            {
+                errorMessage = "Предзагрузка для Gapless недоступна.";
+                return false;
+            }
+
+            if (TrackItem.IsStreamUrl(filePath))
+            {
+                errorMessage = "Gapless недоступен для интернет-радиопотоков.";
+                return false;
+            }
+
+            if (!TryResolveAudioPath(filePath, out string fullPath, out errorMessage))
+                return false;
+
+            // Если этот же трек уже предзагружен — повторно не открываем.
+            CrossfadeDeck existing = _mixer.PreloadedNextDeck;
+            if (existing != null && string.Equals(existing.FullPath, fullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                existing.ReplayGain = replayGain ?? ReplayGainInfo.Empty;
+                existing.ReplayGainProvider.LinearGain = existing.ReplayGain.ComputeLinearGain(_replayGainMode, preventClipping: true);
+                return true;
+            }
+
+            IAudioStreamReader nextReader = null;
+            CrossfadeDeck nextDeck = null;
+            try
+            {
+                ReplayGainInfo rg = replayGain ?? ReplayGainInfo.Empty;
+                float linearGain = rg.ComputeLinearGain(_replayGainMode, preventClipping: true);
+                nextReader = AudioStreamReaderFactory.Open(fullPath);
+                var readerLock = new object();
+                ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(nextReader, _mixerSampleRate);
+                nextDeck = new CrossfadeDeck(normalized, nextReader, readerLock, fullPath, rg, linearGain);
+                _mixer.SetPreloadedNextDeck(nextDeck);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                nextDeck?.Dispose();
+                if (nextDeck == null)
+                    nextReader?.Dispose();
+
+                errorMessage = $"Не удалось предзагрузить трек для Gapless: {ex.Message}";
+                return false;
+            }
+        }
+
+        public void ClearPreloadedNextTrack()
+        {
+            if (_disposed)
+                return;
+
+            DualDeckMixerSampleProvider mixer;
+            lock (_streamLock)
+            {
+                mixer = _mixer;
+            }
+
+            mixer?.CancelPreloadedNextDeck();
+        }
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, out string errorMessage) =>
+            TryCrossfadeTo(filePath, durationMs, null, out errorMessage);
+
+        public bool TryCrossfadeTo(string filePath, int durationMs, ReplayGainInfo incomingReplayGain, out string errorMessage)
         {
             errorMessage = null;
             if (_disposed)
@@ -301,7 +518,7 @@ namespace Task_4.Services
 
             if (!_hasMedia || _mixer == null || _equalizer == null)
             {
-                Load(fullPath);
+                Load(fullPath, incomingReplayGain);
                 if (!_hasMedia)
                 {
                     errorMessage = "Не удалось загрузить аудиофайл.";
@@ -316,12 +533,14 @@ namespace Task_4.Services
             CrossfadeDeck nextDeck = null;
             try
             {
+                ReplayGainInfo rg = incomingReplayGain ?? ReplayGainInfo.Empty;
+                float linearGain = rg.ComputeLinearGain(_replayGainMode, preventClipping: true);
                 nextReader = AudioStreamReaderFactory.Open(fullPath);
                 var readerLock = new object();
                 ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
                     nextReader,
-                    AudioFormatNormalizer.DefaultMixerSampleRate);
-                nextDeck = new CrossfadeDeck(normalized, ownedResource: nextReader, readerLock: readerLock, fullPath: fullPath);
+                    _mixerSampleRate);
+                nextDeck = new CrossfadeDeck(normalized, nextReader, readerLock, fullPath, rg, linearGain);
             }
             catch (Exception ex)
             {
@@ -372,11 +591,12 @@ namespace Task_4.Services
                     _activeDeck = nextDeck;
                     _audioReader = nextReader;
                     _loadedFullPath = fullPath;
+                    _currentReplayGain = nextDeck.ReplayGain;
                     _hasMedia = true;
                 }
 
-                if (_waveOut.PlaybackState != NAudio.Wave.PlaybackState.Playing)
-                    _waveOut.Play();
+                if (_outputSession.Player.PlaybackState != NAudio.Wave.PlaybackState.Playing)
+                    _outputSession.Player.Play();
 
                 _timer.Start();
             }
@@ -396,7 +616,16 @@ namespace Task_4.Services
             return true;
         }
 
-        public void Load(string filePath)
+        public void Load(string filePath) => Load(filePath, null);
+
+        public void Load(string filePath, ReplayGainInfo replayGain) =>
+            LoadInternal(filePath, replayGain, suppressMediaOpened: false, preResolvedTarget: null);
+
+        private void LoadInternal(
+            string filePath,
+            ReplayGainInfo replayGain,
+            bool suppressMediaOpened,
+            AudioOutputBackendInfo preResolvedTarget)
         {
             if (_disposed) return;
 
@@ -407,9 +636,10 @@ namespace Task_4.Services
                 return;
             }
 
-            bool canDetachTail = _fadeDurationMs > 0 &&
-                                 _waveOut != null &&
-                                 _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
+            bool canDetachTail = !suppressMediaOpened &&
+                                 _fadeDurationMs > 0 &&
+                                 _outputSession?.Player != null &&
+                                 _outputSession.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
                                  !string.Equals(_loadedFullPath, fullPath, StringComparison.OrdinalIgnoreCase);
 
             if (canDetachTail)
@@ -424,7 +654,17 @@ namespace Task_4.Services
             _isFadingOutToStop = false;
             _userStopped = false;
 
+            AudioOutputBackendInfo targetInfo = preResolvedTarget ??
+                AudioOutputFactory.ResolveTargetFormat(_outputApi, _outputDeviceId, _deviceEnumerator);
+            _mixerSampleRate = targetInfo.SampleRate;
+            _activeOutputInfo = targetInfo;
+
             bool isStream = TrackItem.IsStreamUrl(fullPath);
+            ReplayGainInfo effectiveReplayGain = isStream ? ReplayGainInfo.Empty : (replayGain ?? ReplayGainInfo.Empty);
+            float linearReplayGain = isStream
+                ? 1.0f
+                : effectiveReplayGain.ComputeLinearGain(_replayGainMode, preventClipping: true);
+
             IAudioStreamReader reader = null;
             CrossfadeDeck deck = null;
             try
@@ -457,19 +697,19 @@ namespace Task_4.Services
                 }
 
                 var readerLock = new object();
-                ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(
-                    reader,
-                    AudioFormatNormalizer.DefaultMixerSampleRate);
-                deck = new CrossfadeDeck(normalized, ownedResource: reader, readerLock: readerLock, fullPath: fullPath);
+                ISampleProvider normalized = AudioFormatNormalizer.NormalizeToStereoFloat(reader, _mixerSampleRate);
+                deck = new CrossfadeDeck(normalized, reader, readerLock, fullPath, effectiveReplayGain, linearReplayGain);
 
                 var mixer = new DualDeckMixerSampleProvider(
-                    AudioFormatNormalizer.DefaultMixerSampleRate,
-                    ScheduleDeckDispose);
+                    _mixerSampleRate,
+                    ScheduleDeckDispose,
+                    (finishedDeck, promotedDeck) => HandleGaplessTransition(loadGeneration, finishedDeck, promotedDeck));
                 mixer.SetActiveDeck(deck);
 
                 var equalizer = new EqualizerSampleProvider(mixer);
                 equalizer.Volume = _volume;
                 equalizer.Balance = _balance;
+                equalizer.PreampDb = _preampDb;
                 equalizer.IsEnabled = _equalizerEnabled;
                 equalizer.SetBandGains(_equalizerBandGains);
                 equalizer.ResetFilterState();
@@ -484,6 +724,7 @@ namespace Task_4.Services
                     _equalizer = equalizer;
                     _analyzer = analyzer;
                     _loadedFullPath = fullPath;
+                    _currentReplayGain = effectiveReplayGain;
                     _isLiveStream = isStream;
                     _hasMedia = true;
                 }
@@ -499,7 +740,9 @@ namespace Task_4.Services
                 return;
             }
 
-            MediaOpened?.Invoke(this, EventArgs.Empty);
+            if (!suppressMediaOpened)
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+
             RaisePositionChanged();
         }
 
@@ -542,7 +785,7 @@ namespace Task_4.Services
                 }
 
                 _fadeOperationId++;
-                bool wasAlreadyPlaying = _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing;
+                bool wasAlreadyPlaying = _outputSession.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing;
                 _isFadingOutToPause = false;
                 _isFadingOutToStop = false;
 
@@ -559,7 +802,7 @@ namespace Task_4.Services
                 }
 
                 _userStopped = false;
-                _waveOut.Play();
+                _outputSession.Player.Play();
                 _timer.Start();
             }
             catch (Exception ex)
@@ -580,8 +823,8 @@ namespace Task_4.Services
 
             if (_fadeDurationMs > 0 &&
                 !_isFadingOutToPause &&
-                _waveOut != null &&
-                _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
+                _outputSession?.Player != null &&
+                _outputSession.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
                 _equalizer != null)
             {
                 _isFadingOutToPause = true;
@@ -594,7 +837,7 @@ namespace Task_4.Services
             _isFadingOutToStop = false;
             _equalizer?.CancelFade();
             _timer.Stop();
-            _waveOut?.Pause();
+            _outputSession?.Player.Pause();
             RaisePositionChanged();
         }
 
@@ -614,8 +857,8 @@ namespace Task_4.Services
 
             if (_fadeDurationMs > 0 &&
                 !_isFadingOutToStop &&
-                _waveOut != null &&
-                _waveOut.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
+                _outputSession?.Player != null &&
+                _outputSession.Player.PlaybackState == NAudio.Wave.PlaybackState.Playing &&
                 _equalizer != null)
             {
                 _isFadingOutToStop = true;
@@ -648,29 +891,88 @@ namespace Task_4.Services
             ReleasePlaybackResources();
         }
 
-        private void EnsureWaveOutInitialized()
+        private void EnsureWaveOutInitialized(AudioOutputBackendInfo preResolvedTarget = null)
         {
-            if (_waveOut != null)
+            if (_outputSession != null)
                 return;
 
             int generation = _activeGeneration;
-            var waveOut = new WaveOutEvent { DesiredLatency = 100 };
-            EventHandler<StoppedEventArgs> handler = (s, e) => OnPlaybackStopped(generation, e);
-            waveOut.PlaybackStopped += handler;
+            ISampleProvider root = (ISampleProvider)_analyzer ?? _equalizer;
+            AudioOutputBackendInfo targetInfo = preResolvedTarget ?? _activeOutputInfo;
+            AudioOutputSession session = AudioOutputFactory.CreateAndInitOutput(
+                _outputApi,
+                _outputDeviceId,
+                root,
+                targetInfo,
+                _deviceEnumerator);
 
-            try
-            {
-                waveOut.Init((ISampleProvider)_analyzer ?? _equalizer);
-            }
-            catch
-            {
-                waveOut.PlaybackStopped -= handler;
-                waveOut.Dispose();
-                throw;
-            }
+            EventHandler<StoppedEventArgs> handler = (s, e) => OnPlaybackStopped(generation, e);
+            session.Player.PlaybackStopped += handler;
 
             _playbackStoppedHandler = handler;
-            _waveOut = waveOut;
+            _outputSession = session;
+            _activeOutputInfo = session.Info;
+
+            if (session.Info.IsFallback && !string.IsNullOrWhiteSpace(session.Info.FallbackReason))
+                MarshalUiCallback(() => OutputDeviceFallback?.Invoke(this, new OutputDeviceFallbackEventArgs(session.Info, session.Info.FallbackReason)));
+        }
+
+        private void ApplyReplayGainToAllDecks()
+        {
+            CrossfadeDeck active;
+            CrossfadeDeck preloaded;
+            bool isLive;
+            lock (_streamLock)
+            {
+                active = _activeDeck;
+                preloaded = _mixer?.PreloadedNextDeck;
+                isLive = _isLiveStream;
+            }
+
+            if (active != null)
+            {
+                active.ReplayGainProvider.LinearGain = isLive
+                    ? 1.0f
+                    : active.ReplayGain.ComputeLinearGain(_replayGainMode, preventClipping: true);
+            }
+
+            if (preloaded != null)
+            {
+                preloaded.ReplayGainProvider.LinearGain = preloaded.ReplayGain.ComputeLinearGain(_replayGainMode, preventClipping: true);
+            }
+        }
+
+        private void HandleGaplessTransition(int generation, CrossfadeDeck finishedDeck, CrossfadeDeck promotedDeck)
+        {
+            if (promotedDeck == null)
+                return;
+
+            IAudioStreamReader promotedReader = promotedDeck.OwnedReaderAsStream();
+            string previousPath = finishedDeck?.FullPath ?? string.Empty;
+            string nextPath = promotedDeck.FullPath ?? string.Empty;
+
+            lock (_streamLock)
+            {
+                if (_disposed || _activeGeneration != generation)
+                    return;
+
+                _activeDeck = promotedDeck;
+                if (promotedReader != null)
+                    _audioReader = promotedReader;
+                _loadedFullPath = nextPath;
+                _currentReplayGain = promotedDeck.ReplayGain;
+                _hasMedia = true;
+            }
+
+            MarshalUiCallback(() =>
+            {
+                if (_disposed || _activeGeneration != generation)
+                    return;
+
+                GaplessTransitioned?.Invoke(this, new GaplessTransitionEventArgs(previousPath, nextPath));
+                MediaOpened?.Invoke(this, EventArgs.Empty);
+                RaisePositionChanged();
+            });
         }
 
         private void OnPlaybackStopped(int generation, StoppedEventArgs e)
@@ -721,25 +1023,17 @@ namespace Task_4.Services
             _fadeOperationId++;
             _loadedFullPath = null;
 
-            WaveOutEvent waveOut = _waveOut;
+            AudioOutputSession outputSession = _outputSession;
             EventHandler<StoppedEventArgs> handler = _playbackStoppedHandler;
-            _waveOut = null;
+            _outputSession = null;
             _playbackStoppedHandler = null;
 
-            if (waveOut != null)
+            if (outputSession != null)
             {
                 if (handler != null)
-                    waveOut.PlaybackStopped -= handler;
+                    outputSession.Player.PlaybackStopped -= handler;
 
-                try
-                {
-                    waveOut.Stop();
-                }
-                catch
-                {
-                }
-
-                waveOut.Dispose();
+                outputSession.Dispose();
             }
 
             DualDeckMixerSampleProvider mixer;
@@ -772,7 +1066,7 @@ namespace Task_4.Services
 
                 _isFadingOutToPause = false;
                 _timer.Stop();
-                _waveOut?.Pause();
+                _outputSession?.Player.Pause();
                 RaisePositionChanged();
             }
 
@@ -801,7 +1095,7 @@ namespace Task_4.Services
                 return;
 
             _userStopped = true;
-            _waveOut?.Stop();
+            _outputSession?.Player.Stop();
 
             DualDeckMixerSampleProvider mixer;
             CrossfadeDeck deck;
@@ -813,6 +1107,7 @@ namespace Task_4.Services
                 reader = _audioReader;
             }
 
+            mixer?.CancelPreloadedNextDeck();
             mixer?.CancelOutgoingDeck();
 
             if (deck != null && reader != null)
@@ -848,13 +1143,13 @@ namespace Task_4.Services
             _isFadingOutToStop = false;
             _loadedFullPath = null;
 
-            WaveOutEvent waveOut = _waveOut;
+            AudioOutputSession outputSession = _outputSession;
             EventHandler<StoppedEventArgs> handler = _playbackStoppedHandler;
-            _waveOut = null;
+            _outputSession = null;
             _playbackStoppedHandler = null;
 
-            if (waveOut != null && handler != null)
-                waveOut.PlaybackStopped -= handler;
+            if (outputSession != null && handler != null)
+                outputSession.Player.PlaybackStopped -= handler;
 
             DualDeckMixerSampleProvider mixer;
             EqualizerSampleProvider equalizer;
@@ -873,14 +1168,14 @@ namespace Task_4.Services
 
             analyzer?.Reset();
 
-            if (waveOut == null || mixer == null || equalizer == null)
+            if (outputSession == null || mixer == null || equalizer == null)
             {
-                waveOut?.Dispose();
+                outputSession?.Dispose();
                 mixer?.ClearAllDecks();
                 return;
             }
 
-            var tail = new DetachedFadeOutTail(waveOut, mixer, equalizer, DisposeFadeTailIfCurrent);
+            var tail = new DetachedFadeOutTail(outputSession, mixer, equalizer, DisposeFadeTailIfCurrent);
             lock (_tailLock)
             {
                 _activeFadeTail = tail;
@@ -1006,26 +1301,26 @@ namespace Task_4.Services
 
         private sealed class DetachedFadeOutTail : IDisposable
         {
-            private readonly WaveOutEvent _waveOut;
+            private readonly AudioOutputSession _outputSession;
             private readonly DualDeckMixerSampleProvider _mixer;
             private readonly EqualizerSampleProvider _equalizer;
             private readonly EventHandler<StoppedEventArgs> _playbackStoppedHandler;
             private int _disposed;
 
             public DetachedFadeOutTail(
-                WaveOutEvent waveOut,
+                AudioOutputSession outputSession,
                 DualDeckMixerSampleProvider mixer,
                 EqualizerSampleProvider equalizer,
                 Action<DetachedFadeOutTail> onPlaybackStopped)
             {
-                _waveOut = waveOut;
+                _outputSession = outputSession;
                 _mixer = mixer;
                 _equalizer = equalizer;
 
                 if (onPlaybackStopped != null)
                 {
                     _playbackStoppedHandler = (s, e) => onPlaybackStopped(this);
-                    _waveOut.PlaybackStopped += _playbackStoppedHandler;
+                    _outputSession.Player.PlaybackStopped += _playbackStoppedHandler;
                 }
             }
 
@@ -1035,18 +1330,10 @@ namespace Task_4.Services
                     return;
 
                 if (_playbackStoppedHandler != null)
-                    _waveOut.PlaybackStopped -= _playbackStoppedHandler;
+                    _outputSession.Player.PlaybackStopped -= _playbackStoppedHandler;
 
                 _equalizer.CancelFade();
-                try
-                {
-                    _waveOut.Stop();
-                }
-                catch
-                {
-                }
-
-                _waveOut.Dispose();
+                _outputSession.Dispose();
                 _mixer.ClearAllDecks();
             }
         }

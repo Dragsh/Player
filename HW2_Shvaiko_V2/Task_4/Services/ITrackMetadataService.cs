@@ -47,6 +47,13 @@ namespace Task_4.Services
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Асинхронно читает только теги ReplayGain (Track/Album Gain &amp; Peak, включая Opus R128) для одного аудиофайла.
+        /// </summary>
+        Task<ReplayGainInfo> LoadReplayGainAsync(
+            string filePath,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Асинхронно сохраняет отредактированные теги (название, исполнитель, альбом, год, жанр) в аудиофайл.
         /// </summary>
         Task<TrackTagEditData> SaveTrackTagsAsync(

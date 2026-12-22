@@ -70,6 +70,7 @@ namespace Task_4.Views
             _viewModel.Equalizer.PropertyChanged += Equalizer_PropertyChanged;
             _viewModel.SelectionSyncRequested += ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested += ViewModel_ScrollToTrackRequested;
+            _viewModel.OpenAudioSettingsRequested += ViewModel_OpenAudioSettingsRequested;
             _viewModel.WindowBoundsRestored += ViewModel_WindowBoundsRestored;
             _viewModel.HideToTrayRequested += ViewModel_HideToTrayRequested;
             _viewModel.RestoreWindowRequested += ViewModel_RestoreWindowRequested;
@@ -176,6 +177,7 @@ namespace Task_4.Views
             _viewModel.Equalizer.PropertyChanged -= Equalizer_PropertyChanged;
             _viewModel.SelectionSyncRequested -= ViewModel_SelectionSyncRequested;
             _viewModel.ScrollToTrackRequested -= ViewModel_ScrollToTrackRequested;
+            _viewModel.OpenAudioSettingsRequested -= ViewModel_OpenAudioSettingsRequested;
             _viewModel.WindowBoundsRestored -= ViewModel_WindowBoundsRestored;
             _viewModel.HideToTrayRequested -= ViewModel_HideToTrayRequested;
             _viewModel.RestoreWindowRequested -= ViewModel_RestoreWindowRequested;
@@ -1244,6 +1246,35 @@ namespace Task_4.Views
         private void ViewModel_SelectionSyncRequested(object sender, EventArgs e)
         {
             SyncListBoxSelectionFromViewModel();
+        }
+
+        private AudioSettingsWindow _audioSettingsWindow;
+
+        private void ViewModel_OpenAudioSettingsRequested(object sender, EventArgs e)
+        {
+            if (_audioSettingsWindow != null && _audioSettingsWindow.IsLoaded)
+            {
+                if (_audioSettingsWindow.WindowState == WindowState.Minimized)
+                    _audioSettingsWindow.WindowState = WindowState.Normal;
+                _audioSettingsWindow.Activate();
+                return;
+            }
+
+            AudioSettingsViewModel settingsVm = _viewModel.CreateAudioSettingsViewModel();
+            var window = new AudioSettingsWindow(settingsVm)
+            {
+                Owner = IsLoaded && IsVisible ? this : null
+            };
+            if (window.Owner == null)
+                window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+
+            _audioSettingsWindow = window;
+            window.Closed += (s, args) =>
+            {
+                if (ReferenceEquals(_audioSettingsWindow, window))
+                    _audioSettingsWindow = null;
+            };
+            window.Show();
         }
 
         private void ViewModel_ScrollToTrackRequested(object sender, TrackItem track)

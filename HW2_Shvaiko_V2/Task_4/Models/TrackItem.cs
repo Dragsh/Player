@@ -183,6 +183,43 @@ namespace Task_4.Models
 
         public string Path { get; set; }
 
+        public double? ReplayGainTrackGainDb { get; set; }
+
+        public double? ReplayGainTrackPeak { get; set; }
+
+        public double? ReplayGainAlbumGainDb { get; set; }
+
+        public double? ReplayGainAlbumPeak { get; set; }
+
+        [XmlIgnore]
+        public bool HasReplayGainData =>
+            ReplayGainTrackGainDb.HasValue ||
+            ReplayGainTrackPeak.HasValue ||
+            ReplayGainAlbumGainDb.HasValue ||
+            ReplayGainAlbumPeak.HasValue;
+
+        public ReplayGainInfo GetReplayGainInfo() =>
+            HasReplayGainData
+                ? new ReplayGainInfo(ReplayGainTrackGainDb, ReplayGainTrackPeak, ReplayGainAlbumGainDb, ReplayGainAlbumPeak)
+                : ReplayGainInfo.Empty;
+
+        public void ApplyReplayGainInfo(ReplayGainInfo info)
+        {
+            if (info == null)
+            {
+                ReplayGainTrackGainDb = null;
+                ReplayGainTrackPeak = null;
+                ReplayGainAlbumGainDb = null;
+                ReplayGainAlbumPeak = null;
+                return;
+            }
+
+            ReplayGainTrackGainDb = info.TrackGainDb;
+            ReplayGainTrackPeak = info.TrackPeak;
+            ReplayGainAlbumGainDb = info.AlbumGainDb;
+            ReplayGainAlbumPeak = info.AlbumPeak;
+        }
+
         public string StationName
         {
             get => _stationName;
@@ -436,7 +473,11 @@ namespace Task_4.Models
             StationName = StationName ?? string.Empty,
             Duration = IsStream ? LiveDurationLabel : (Duration ?? "00:00"),
             BitRate = BitRate ?? "000",
-            Khz = Khz ?? "00,0"
+            Khz = Khz ?? "00,0",
+            ReplayGainTrackGainDb = ReplayGainTrackGainDb,
+            ReplayGainTrackPeak = ReplayGainTrackPeak,
+            ReplayGainAlbumGainDb = ReplayGainAlbumGainDb,
+            ReplayGainAlbumPeak = ReplayGainAlbumPeak
         };
 
         protected virtual void OnPropertyChanged([CallerMemberName] string propertyName = null)
